@@ -1,19 +1,28 @@
 package render
 
 import "base:runtime"
+import "core:math"
 import "core:math/linalg"
+import "core:slice"
 import "vendor:wgpu"
 
-// The player's avatar. The page reads the VRM file and moves its bones; the face is
-// morphed here, and the rest happens in avatar.wgsl.
+import "puppet"
+import "vrm"
+import "vrm/reader"
+
+// The player's avatar. `puppet` moves it, `vrm` works out the rest of the model, and
+// the face is morphed here. Skinning and shading happen in avatar.wgsl.
 @(private)
 Avatar :: struct {
 	pose:                                                 Avatar_Pose,
-	shapes:                                               [dynamic]Avatar_Shape,
-	toons:                                                [dynamic]Toon_Bindings,
-	parts:                                                [dynamic]Avatar_Part, // In drawing order.
-	joints:                                               wgpu.Buffer, // Nil without an avatar.
-	joint_count:                                          int,
+	using current:                                        Avatar_File,
+	next:                                                 Avatar_File, // Until the page has decoded its pictures.
+	puppet:                                               puppet.Puppet,
+	pictures:                                             []Texture_Id,
+	surfaces:                                             []Avatar_Surface, // By shape.
+	toons:                                                []Toon_Bindings, // By material.
+	parts:                                                []Avatar_Part, // In drawing order.
+	joints:                                               wgpu.Buffer,
 	joint_bindings:                                       wgpu.BindGroup,
 	shadow:                                               wgpu.TextureView,
 	frame_layout, joint_layout, toon_layout, cast_layout: wgpu.BindGroupLayout,
@@ -31,7 +40,14 @@ Presence :: enum {
 	Seen,
 }
 
-// How the avatar moved since the last frame. Matches `poseAvatar` in src/renderAvatar.ts.
+// The pictures of the model point into the file.
+@(private)
+Avatar_File :: struct {
+	model: ^vrm.Model, // Nil without an avatar.
+	bytes: [^]byte,
+}
+
+// How the avatar moved since the last frame.
 @(private)
 Avatar_Pose :: struct {
 	player:      [3]f32, // On the ground.
@@ -44,7 +60,6 @@ Avatar_Pose :: struct {
 	_:           f32,
 	head_motion: matrix[4, 4]f32, // From where the head is to where it was.
 }
-#assert(size_of(Avatar_Pose) == 128)
 
 // The end of `Frame`.
 @(private)
@@ -63,37 +78,14 @@ FAR_BELOW :: [3]f32{0, -100, 0}
 @(private)
 NO_AVATAR :: Avatar_Frame{eyes = FAR_BELOW, neck = FAR_BELOW}
 
-// Several parts can share a shape.
 @(private)
-Avatar_Shape :: struct {
-	points:  []Avatar_Point, // At rest.
-	morphs:  [dynamic][]Avatar_Offset,
-	weights: [dynamic]f32, // That `surface` was last morphed by.
-	surface: wgpu.Buffer, // Of `Avatar_Point`.
-	skin:    wgpu.Buffer, // Of `Avatar_Skin`.
+Avatar_Surface :: struct {
+	weights:  []f64, // That `vertices` was last morphed by.
+	vertices: wgpu.Buffer, // Of `vrm.Vertex`.
+	skinning: wgpu.Buffer,
 }
 
-@(private)
-Avatar_Point :: struct {
-	position, normal: [3]f32,
-}
-
-@(private)
-Avatar_Skin :: struct {
-	uv:      [2]f32,
-	joints:  [4]u16,
-	weights: [4]f32,
-}
-#assert(size_of(Avatar_Skin) == 32)
-
-// What a morph adds to one vertex. The vertices it leaves alone are left out.
-@(private)
-Avatar_Offset :: struct {
-	vertex:      u32,
-	using point: Avatar_Point,
-}
-
-// Matches `Toon` in avatar.wgsl and `toonNumbers` in src/renderAvatar.ts.
+// Matches `Toon` in avatar.wgsl.
 @(private)
 Toon :: struct {
 	color:                [3]f32,
@@ -117,7 +109,7 @@ Toon :: struct {
 	cutoff:               f32,
 	is_outline_on_screen: b32,
 	_:                    [2]f32,
-	uvs:                  [9][3][4]f32, // By map, then column. The last row is unused.
+	uvs:                  [vrm.Map_Slot][3][4]f32, // By column. The last row is unused.
 }
 #assert(size_of(Toon) == 576)
 
@@ -128,29 +120,42 @@ Toon_Bindings :: struct {
 }
 
 @(private)
-Veil :: enum i32 {
-	None,
-	Sheer, // Blends over what is behind it.
-	Dense, // Also hides what is drawn behind it later.
-}
-
-@(private)
 Avatar_Layer :: struct {
-	veil:       Veil,
+	veil:       vrm.Veil,
 	cull:       wgpu.CullMode,
 	is_outline: bool,
 }
 
 @(private)
 Avatar_Part :: struct {
-	shape, toon: int,
-	indices:     wgpu.Buffer,
-	count:       u32,
+	using part:  vrm.Part,
+	buffer:      wgpu.Buffer, // Of `indices`.
 	is_veil:     bool,
 	casts:       bool,
 	two_sided:   bool,
 	// The back, the front and the outline, as far as it has them.
 	layers:      [dynamic; 3]wgpu.RenderPipeline,
+}
+
+@(private)
+AVATAR_HEIGHT    :: 1.69
+@(private)
+AVATAR_CLEARANCE :: .012
+
+// For the console. The page tells the player.
+@(private, rodata)
+avatar_errors := #partial [reader.Error]cstring {
+	.Not_A_Binary_Gltf       = "Not a binary glTF file",
+	.Damaged_Gltf            = "Damaged glTF, or one with parts in other files",
+	.Damaged_Extension       = "Damaged VRM extension",
+	.Unsupported_Compression = "Unsupported compression",
+	.Unsupported_Material    = "Unsupported material",
+	.Unsupported_Mesh        = "Unsupported mesh",
+	.Missing_Vrm             = "Missing VRM extension",
+	.Missing_Bones           = "Missing bones",
+	.Invalid_Legs            = "Invalid leg bones",
+	.Circular_Constraints    = "Constraints in a circle",
+	.No_Height               = "Invalid avatar bounds",
 }
 
 // The avatar has its own exposure: these stand in for the sun's color in each year.
@@ -226,15 +231,15 @@ avatar_bind :: proc(a: ^Avatar, comparison: wgpu.Sampler) {
 }
 
 @(private, rodata)
-avatar_point_attributes := [?]wgpu.VertexAttribute {
-	{format = .Float32x3, offset = u64(offset_of(Avatar_Point, position)), shaderLocation = 0},
-	{format = .Float32x3, offset = u64(offset_of(Avatar_Point, normal)), shaderLocation = 1},
+avatar_vertex_attributes := [?]wgpu.VertexAttribute {
+	{format = .Float32x3, offset = u64(offset_of(vrm.Vertex, position)), shaderLocation = 0},
+	{format = .Float32x3, offset = u64(offset_of(vrm.Vertex, normal)), shaderLocation = 1},
 }
 @(private, rodata)
-avatar_skin_attributes := [?]wgpu.VertexAttribute {
-	{format = .Float32x2, offset = u64(offset_of(Avatar_Skin, uv)), shaderLocation = 2},
-	{format = .Uint16x4, offset = u64(offset_of(Avatar_Skin, joints)), shaderLocation = 3},
-	{format = .Float32x4, offset = u64(offset_of(Avatar_Skin, weights)), shaderLocation = 4},
+avatar_skinning_attributes := [?]wgpu.VertexAttribute {
+	{format = .Float32x2, offset = u64(offset_of(vrm.Skinning, uv)), shaderLocation = 2},
+	{format = .Uint16x4, offset = u64(offset_of(vrm.Skinning, joints)), shaderLocation = 3},
+	{format = .Float32x4, offset = u64(offset_of(vrm.Skinning, weights)), shaderLocation = 4},
 }
 
 @(private, require_results)
@@ -242,15 +247,15 @@ avatar_buffers :: proc() -> [2]wgpu.VertexBufferLayout {
 	return {
 		{
 			stepMode       = .Vertex,
-			arrayStride    = size_of(Avatar_Point),
-			attributeCount = len(avatar_point_attributes),
-			attributes     = raw_data(&avatar_point_attributes),
+			arrayStride    = size_of(vrm.Vertex),
+			attributeCount = len(avatar_vertex_attributes),
+			attributes     = raw_data(&avatar_vertex_attributes),
 		},
 		{
 			stepMode       = .Vertex,
-			arrayStride    = size_of(Avatar_Skin),
-			attributeCount = len(avatar_skin_attributes),
-			attributes     = raw_data(&avatar_skin_attributes),
+			arrayStride    = size_of(vrm.Skinning),
+			attributeCount = len(avatar_skinning_attributes),
+			attributes     = raw_data(&avatar_skinning_attributes),
 		},
 	}
 }
@@ -295,106 +300,243 @@ avatar_layer :: proc(a: ^Avatar, layer: Avatar_Layer) -> wgpu.RenderPipeline {
 	return pipeline
 }
 
-// Make way for an avatar with this many joints. Its shapes, materials and parts
-// follow, and it appears with its first pose.
+// Read a VRM file, which comes from `render_alloc`. It joins the station with
+// `render_avatar_show`. Returns what is wrong with it, or nil.
 @(export)
-render_avatar :: proc "c" (joints: i32) {
+render_avatar_open :: proc "c" (bytes: [^]byte, size: i32) -> cstring {
+	context = runtime.default_context()
+	defer free_all(context.temp_allocator)
+	next := &r.avatar.next
+	avatar_close(next)
+	model, err := reader.read(bytes[:size], AVATAR_HEIGHT, AVATAR_CLEARANCE)
+	if err != .None {
+		free(bytes)
+		return avatar_errors[err]
+	}
+	next^ = {model, bytes}
+	return nil
+}
+
+// The `index`th picture of the avatar that was opened last, or nil after the last one.
+// The page decodes them, as `loadAvatar` does in src/renderAvatar.ts.
+@(export)
+render_avatar_picture :: proc "c" (index: i32) -> ^vrm.Picture {
+	context = runtime.default_context()
+	model := r.avatar.next.model
+	return &model.pictures[index] if int(index) < len(model.pictures) else nil
+}
+
+// Replace the avatar with the one that was opened last. `pictures` holds a number from
+// `render_picture` for each of its pictures. It appears with its first move.
+@(export)
+render_avatar_show :: proc "c" (pictures: [^]Texture_Id) {
 	context = runtime.default_context()
 	a := &r.avatar
+	avatar_clear(a)
+	a.current, a.next = a.next, {}
+	m := a.model
+	a.pictures = pictures[:len(m.pictures)]
+	puppet.puppet_init(&a.puppet, m)
+
+	size := u64(m.joint_count) * size_of(vrm.Joint)
+	a.joints = wgpu.DeviceCreateBuffer(r.device, &{usage = {.Storage, .CopyDst}, size = size})
+	a.joint_bindings = bind_group(a.joint_layout, {{buffer = a.joints, size = size}})
+	a.surfaces = make([]Avatar_Surface, len(m.shapes))
+	for &surface, i in a.surfaces {
+		shape := m.shapes[i]
+		surface = {
+			weights  = make([]f64, len(shape.morphs)),
+			vertices = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Vertex, .CopyDst}}, shape.vertices),
+			skinning = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Vertex}}, shape.skinning),
+		}
+	}
+	a.toons = make([]Toon_Bindings, len(m.materials))
+	for &toon, i in a.toons {
+		toon = toon_bind(a, m.materials[i])
+	}
+	a.parts = make([]Avatar_Part, len(m.parts))
+	for &part, i in a.parts {
+		part = avatar_part(a, m.parts[i])
+	}
+}
+
+// Move the avatar for the next frame. `is_cut` tells that it has jumped here. `blend`
+// is how far it is into streaming, and zero without a webcam. `lens` is where the
+// camera is, and `face`, `body` and `hands` what the webcam sees, or nil.
+// Everything comes from `render_alloc`.
+@(export)
+render_avatar_move :: proc "c" (
+	motion: ^puppet.Motion,
+	opacity: f32,
+	is_cut: b32,
+	blend: f64,
+	lens: ^vrm.Vector,
+	face: ^puppet.Face,
+	body: ^puppet.Body,
+	hands: [^]puppet.Hand, hand_count: i32,
+) {
+	context = runtime.default_context()
+	defer free_all(context.temp_allocator)
+	defer free(motion)
+	defer free(lens)
+	defer free(face)
+	defer free(body)
+	defer free(hands)
+	a := &r.avatar
+	if a.model == nil {
+		return
+	}
+	a.puppet.is_cut ||= bool(is_cut)
+	stream := puppet.Stream{blend = blend, lens = lens^, face = face, body = body, hands = hands[:hand_count]}
+	view := puppet.advance(&a.puppet, a.model, motion^, &stream if blend > 0 else nil)
+	a.pose = {
+		player      = linalg.array_cast(motion.position, f32),
+		opacity     = opacity,
+		eyes        = linalg.array_cast(view.eyes, f32),
+		neck        = linalg.array_cast(view.neck, f32),
+		head        = linalg.array_cast(view.head, f32),
+		head_motion = vrm.Joint(view.head_motion),
+	}
+
+	joints := make([]vrm.Joint, a.model.joint_count, context.temp_allocator)
+	vrm.write_joints(a.model, joints)
+	wgpu.QueueWriteBuffer(r.queue, a.joints, 0, raw_data(joints), uint(len(joints) * size_of(vrm.Joint)))
+	for toon, i in a.toons {
+		numbers := toon_numbers(a.model.materials[i])
+		wgpu.QueueWriteBuffer(r.queue, toon.uniform, 0, &numbers, size_of(Toon))
+	}
+	for &surface, i in a.surfaces {
+		shape := a.model.shapes[i]
+		avatar_morph(&surface, shape, a.model.weights[shape.weights])
+	}
+}
+
+@(private)
+avatar_close :: proc(file: ^Avatar_File) {
+	if file.model != nil {
+		vrm.destroy(file.model)
+		free(file.bytes)
+		file^ = {}
+	}
+}
+
+@(private)
+avatar_clear :: proc(a: ^Avatar) {
+	if a.model == nil {
+		return
+	}
 	release :: proc(buffer: wgpu.Buffer) {
 		wgpu.BufferDestroy(buffer)
 		wgpu.BufferRelease(buffer)
 	}
-	for shape in a.shapes {
-		release(shape.surface)
-		release(shape.skin)
-		for morph in shape.morphs {
-			delete(morph)
-		}
-		delete(shape.morphs)
-		delete(shape.weights)
-		delete(shape.points)
+	for surface in a.surfaces {
+		release(surface.vertices)
+		release(surface.skinning)
+		delete(surface.weights)
 	}
 	for toon in a.toons {
 		wgpu.BindGroupRelease(toon.bindings)
 		release(toon.uniform)
 	}
 	for part in a.parts {
-		release(part.indices)
+		release(part.buffer)
 	}
-	if a.joints != nil {
-		wgpu.BindGroupRelease(a.joint_bindings)
-		release(a.joints)
+	for picture in a.pictures {
+		picture_discard(picture)
 	}
-	clear(&a.shapes)
-	clear(&a.toons)
-	clear(&a.parts)
+	wgpu.BindGroupRelease(a.joint_bindings)
+	release(a.joints)
+	delete(a.surfaces)
+	delete(a.toons)
+	delete(a.parts)
+	delete(a.pictures)
+	avatar_close(&a.current)
 	a.pose.opacity = 0
-	a.joint_count = int(joints)
-	size := u64(joints) * size_of(matrix[4, 4]f32)
-	a.joints = wgpu.DeviceCreateBuffer(r.device, &{usage = {.Storage, .CopyDst}, size = size})
-	a.joint_bindings = bind_group(a.joint_layout, {{buffer = a.joints, size = size}})
 }
 
-// Add a shape. Like everything handed over here, the arrays come from `render_alloc`
-// and are Odin's from then on.
-@(export)
-render_avatar_shape :: proc "c" (points: [^]Avatar_Point, skin: [^]Avatar_Skin, vertices: i32) {
-	context = runtime.default_context()
-	append(&r.avatar.shapes, Avatar_Shape{
-		points  = points[:vertices],
-		surface = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Vertex, .CopyDst}}, points[:vertices]),
-		skin    = upload_buffer({.Vertex}, skin[:vertices]),
-	})
-}
-
-// Add a morph to the latest shape.
-@(export)
-render_avatar_morph :: proc "c" (offsets: [^]Avatar_Offset, count: i32) {
-	context = runtime.default_context()
-	shape := &r.avatar.shapes[len(r.avatar.shapes) - 1]
-	append(&shape.morphs, offsets[:count])
-	append(&shape.weights, 0)
-}
-
-// Add a material. Its numbers come with each pose.
-@(export)
-render_avatar_toon :: proc "c" (maps: ^[9]Texture_Id, wrap: wgpu.AddressMode) {
-	context = runtime.default_context()
-	defer free(maps)
-	toon := Toon_Bindings{
-		uniform = wgpu.DeviceCreateBuffer(r.device, &{usage = {.Uniform, .CopyDst}, size = size_of(Toon)}),
-	}
-	sampler := surface_sampler(wrap, 1)
+// The uniform is filled with each move.
+@(private, require_results)
+toon_bind :: proc(a: ^Avatar, material: vrm.Material) -> (toon: Toon_Bindings) {
+	toon.uniform = wgpu.DeviceCreateBuffer(r.device, &{usage = {.Uniform, .CopyDst}, size = size_of(Toon)})
+	modes := [vrm.Wrap]wgpu.AddressMode{.Repeat = .Repeat, .Mirror = .MirrorRepeat, .Clamp = .ClampToEdge}
+	sampler := surface_sampler(modes[material.wrap], 1)
 	defer wgpu.SamplerRelease(sampler)
 	entries: [11]wgpu.BindGroupEntry
 	entries[0] = {buffer = toon.uniform, size = size_of(Toon)}
-	for id, i in maps {
-		entries[i + 1] = {textureView = texture_view(id)}
+	for picture, slot in material.maps {
+		entries[int(slot) + 1] = {textureView = texture_view(-1 if picture == vrm.NONE else a.pictures[picture])}
+	}
+	if material.is_unlit {
+		// All of its color is glow.
+		entries[int(vrm.Map_Slot.Glow) + 1] = entries[int(vrm.Map_Slot.Color) + 1]
 	}
 	entries[10] = {sampler = sampler}
-	toon.bindings = bind_group(r.avatar.toon_layout, entries[:])
-	append(&r.avatar.toons, toon)
+	toon.bindings = bind_group(a.toon_layout, entries[:])
+	return
 }
 
-// Add a part, on top of the ones before it. `shape` and `toon` count from zero.
-@(export)
-render_avatar_part :: proc "c" (
-	shape, toon: i32,
-	indices: [^]u32, count: i32,
-	veil: Veil,
-	two_sided, outlined, casts: b32,
-) {
-	context = runtime.default_context()
-	a := &r.avatar
+@(private, require_results)
+toon_numbers :: proc(m: vrm.Material) -> (toon: Toon) {
+	color :: proc(m: vrm.Material, tint: vrm.Tint) -> [3]f32 {
+		return linalg.array_cast(m.now.tints[tint], f32)
+	}
+	has :: proc(m: vrm.Material, slot: vrm.Map_Slot) -> bool {
+		return m.maps[slot] != vrm.NONE
+	}
+	toon.opacity = 1 if m.veil == .None else f32(m.now.opacity)
+	toon.cutoff = f32(m.cutoff)
+	for placing, slot in m.now.placings {
+		// Turned around the corner of the image, and then moved.
+		s, c := math.sincos(placing.rotation)
+		toon.uvs[slot] = {
+			{f32(placing.scale.x * c), f32(-placing.scale.y * s), 0, 0},
+			{f32(placing.scale.x * s), f32(placing.scale.y * c), 0, 0},
+			{f32(placing.offset.x), f32(placing.offset.y), 1, 0},
+		}
+	}
+	if m.is_unlit {
+		toon.glow = color(m, .Color)
+		toon.uvs[.Glow] = toon.uvs[.Color]
+		return
+	}
+	toon.color = color(m, .Color)
+	toon.shade_color = color(m, .Shade)
+	toon.toony = f32(m.toony)
+	toon.glow = color(m, .Glow) * f32(m.glow_strength)
+	toon.shift = f32(m.shift)
+	if has(m, .Matcap) {
+		toon.matcap = color(m, .Matcap)
+	}
+	if has(m, .Shift) {
+		toon.shift_strength = f32(m.shift_strength)
+	}
+	toon.rim = color(m, .Rim)
+	toon.rim_lift = f32(m.rim_lift)
+	toon.outline_color = color(m, .Outline)
+	toon.outline_width = f32(m.outline_width)
+	if has(m, .Normal) {
+		// The tangents that the shader derives point the other way along V.
+		toon.normal_strength = f32(m.normal_strength) * [2]f32{1, -1}
+	}
+	toon.rim_power = f32(m.rim_power)
+	toon.rim_lit = f32(m.rim_lit)
+	toon.scroll = linalg.array_cast(m.scroll, f32)
+	toon.turn = f32(m.turn)
+	toon.outline_lit = f32(m.outline_lit)
+	toon.is_outline_on_screen = m.outline == .Screen
+	return
+}
+
+@(private, require_results)
+avatar_part :: proc(a: ^Avatar, source: vrm.Part) -> Avatar_Part {
+	material := a.model.materials[source.material]
+	veil, two_sided := material.veil, material.is_two_sided
 	part := Avatar_Part{
-		shape     = int(shape),
-		toon      = int(toon),
-		indices   = upload_buffer({.Index}, indices[:count]),
-		count     = u32(count),
+		part      = source,
+		buffer    = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Index}}, source.indices),
 		is_veil   = veil != .None,
-		casts     = bool(casts),
-		two_sided = bool(two_sided),
+		casts     = veil != .Sheer || material.cutoff > 0,
+		two_sided = two_sided,
 	}
 	if veil == .None {
 		append(&part.layers, avatar_layer(a, {cull = .None if two_sided else .Back}))
@@ -404,65 +546,36 @@ render_avatar_part :: proc "c" (
 		}
 		append(&part.layers, avatar_layer(a, {veil = veil, cull = .Back}))
 	}
-	if outlined {
+	if material.outline != .None {
 		append(&part.layers, avatar_layer(a, {veil = veil, cull = .Front, is_outline = true}))
 	}
-	append(&a.parts, part)
-}
-
-// Move the avatar for the next frame. `weights` holds one for each morph of each
-// shape, and `toons` every material in turn.
-@(export)
-render_avatar_pose :: proc "c" (pose: ^Avatar_Pose, joints: [^]matrix[4, 4]f32, weights: [^]f32, toons: [^]Toon) {
-	context = runtime.default_context()
-	a := &r.avatar
-	defer free(pose)
-	defer free(joints)
-	defer free(weights)
-	defer free(toons)
-	a.pose = pose^
-	wgpu.QueueWriteBuffer(r.queue, a.joints, 0, joints, uint(a.joint_count * size_of(joints[0])))
-	for toon, i in a.toons {
-		wgpu.QueueWriteBuffer(r.queue, toon.uniform, 0, &toons[i], size_of(Toon))
-	}
-	first := 0
-	for &shape in a.shapes {
-		count := len(shape.weights)
-		avatar_morph(&shape, weights[first:][:count])
-		first += count
-	}
+	return part
 }
 
 @(private)
-avatar_morph :: proc(shape: ^Avatar_Shape, weights: []f32) {
-	is_same := true
-	for weight, i in weights {
-		is_same &&= weight == shape.weights[i]
-	}
-	if is_same {
+avatar_morph :: proc(surface: ^Avatar_Surface, shape: vrm.Shape, weights: []f64) {
+	if slice.equal(surface.weights, weights) {
 		return
 	}
-	copy(shape.weights[:], weights)
-	points := make([]Avatar_Point, len(shape.points))
-	defer delete(points)
-	copy(points, shape.points)
+	copy(surface.weights, weights)
+	vertices := slice.clone(shape.vertices, context.temp_allocator)
 	for weight, i in weights {
 		if weight == 0 {
 			continue
 		}
 		for offset in shape.morphs[i] {
-			point := &points[offset.vertex]
-			point.position += offset.position * weight
-			point.normal += offset.normal * weight
+			vertex := &vertices[offset.vertex]
+			vertex.position += offset.position * f32(weight)
+			vertex.normal += offset.normal * f32(weight)
 		}
 	}
-	wgpu.QueueWriteBuffer(r.queue, shape.surface, 0, raw_data(points), uint(len(points) * size_of(Avatar_Point)))
+	wgpu.QueueWriteBuffer(r.queue, surface.vertices, 0, raw_data(vertices), uint(slice.size(vertices)))
 }
 
 // It still casts its shadow while it cannot be seen.
 @(private, require_results)
 avatar_presence :: proc(a: Avatar) -> Presence {
-	if a.joints == nil {
+	if a.model == nil {
 		return .Absent
 	}
 	return .Seen if a.pose.opacity > 0 else .Unseen
@@ -543,13 +656,13 @@ avatar_draw_over :: proc(a: ^Avatar, encoder: wgpu.CommandEncoder, color, depth:
 
 @(private)
 part_draw :: proc(a: ^Avatar, part: Avatar_Part, pass: wgpu.RenderPassEncoder, layers: []wgpu.RenderPipeline) {
-	shape := a.shapes[part.shape]
-	wgpu.RenderPassEncoderSetBindGroup(pass, 2, a.toons[part.toon].bindings)
-	wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, shape.surface, 0, wgpu.BufferGetSize(shape.surface))
-	wgpu.RenderPassEncoderSetVertexBuffer(pass, 1, shape.skin, 0, wgpu.BufferGetSize(shape.skin))
-	wgpu.RenderPassEncoderSetIndexBuffer(pass, part.indices, .Uint32, 0, wgpu.BufferGetSize(part.indices))
+	surface := a.surfaces[part.shape]
+	wgpu.RenderPassEncoderSetBindGroup(pass, 2, a.toons[part.material].bindings)
+	wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, surface.vertices, 0, wgpu.BufferGetSize(surface.vertices))
+	wgpu.RenderPassEncoderSetVertexBuffer(pass, 1, surface.skinning, 0, wgpu.BufferGetSize(surface.skinning))
+	wgpu.RenderPassEncoderSetIndexBuffer(pass, part.buffer, .Uint32, 0, wgpu.BufferGetSize(part.buffer))
 	for layer in layers {
 		wgpu.RenderPassEncoderSetPipeline(pass, layer)
-		wgpu.RenderPassEncoderDrawIndexed(pass, part.count, 1, 0, 0, 0)
+		wgpu.RenderPassEncoderDrawIndexed(pass, u32(len(part.indices)), 1, 0, 0, 0)
 	}
 }

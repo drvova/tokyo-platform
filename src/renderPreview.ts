@@ -115,6 +115,13 @@ try {
   const odin=await loadRenderer()
   odin.render_resize(width,height)
   const {camera,train,avatar,render}=await loadStation(odin)
+  const sample=await fetch(import.meta.env.BASE_URL+'AvatarSample_L.vrm')
+  await odin.loadAvatar(await sample.arrayBuffer())
+  // `createAvatar` takes dropped files as well, for the other side.
+  addEventListener('drop',e=>{
+    const file=e.dataTransfer?.files[0]
+    if(file)file.arrayBuffer().then(odin.loadAvatar).catch(report)
+  })
 
   let time=0,drawn=0,dustTime=0,walking=0
   const draw=()=>{
@@ -125,7 +132,8 @@ try {
     drawn=time
     steps.cycle+=dt*2*Math.PI
     avatar.update(dt,time,steps,0)
-    odin.poseAvatar(avatar)
+    const {root,opacity}=avatar
+    odin.moveAvatar({time,dt,position:root.position,yaw:root.rotation.y,crouch:0,steps,opacity,isCut:false})
     const {position:{x,y,z},rotation}=camera
     const {x:seconds,y:night,z:disk,w:crossingZ}=transit.field.value
     odin.render_eclipse(seconds,night,disk,crossingZ)

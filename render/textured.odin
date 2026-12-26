@@ -226,9 +226,8 @@ render_picture :: proc "c" (width, height: u32, srgb, mipmapped: b32) -> Texture
 }
 
 // Free a picture that nothing draws anymore. Its number is not used again.
-@(export)
-render_discard :: proc "c" (picture: Texture_Id) {
-	context = runtime.default_context()
+@(private)
+picture_discard :: proc(picture: Texture_Id) {
 	image := &r.pictures[int(picture) - len(Asset)]
 	destroy_image(image^)
 	image^ = {}
