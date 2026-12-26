@@ -45,5 +45,7 @@ fn openness(place: vec2f, p: vec3f, pixel: vec2f) -> f32 {
     direction = golden * direction;
   }
   let position = (post.camera * vec4f(p, 1)).xyz;
-  return mix(clamp(1 - blocked * .128, .34, 1.), 1, soften(position, .85, .78));
+  // Splats are seen with their own shade, and their depth is rough.
+  let is_splat = all(position > frame.splats_low) && all(position < frame.splats_high);
+  return mix(clamp(1 - blocked * .128, .34, 1.), 1, max(soften(position, .85, .78), f32(is_splat)));
 }

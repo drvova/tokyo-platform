@@ -5,6 +5,8 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "shaders": "odin run shapes/shaders -vet -strict-style -out:shapes/shaders/shaders -- shapes/kernels.odin shapes/generated",
+    "prestation": "npm run shaders",
     "station": "cp $(odin root)/core/sys/wasm/js/odin.js $(odin root)/vendor/wgpu/wgpu.js station/ && odin build station -target:js_wasm32 -extra-linker-flags:--export-table -o:speed -vet -strict-style -out:station/station.wasm",
     "tracking": "odin build tracking -target:js_wasm32 -o:speed -vet -strict-style -out:tracking/tracking.wasm",
     "wasm": "npm run station && npm run tracking",
@@ -13,6 +15,7 @@
     "render:test": "odin test render/cull -vet -strict-style -o:speed -out:render/render-test && odin test render/zstd -vet -strict-style -out:render/render-test && odin test render/ktx2 -vet -strict-style -out:render/render-test && odin test render/vrm -vet -strict-style -out:render/render-test && odin test render/puppet -vet -strict-style -out:render/render-test && odin test render/webcam -vet -strict-style -out:render/render-test && odin test render/perf -vet -strict-style -out:render/render-test && odin test render/screen -vet -strict-style -out:render/render-test",
     "audio:test": "odin test audio -vet -strict-style -out:audio/audio-test",
     "ui:test": "odin test ui -vet -strict-style -out:ui/ui-test",
+    "shapes:test": "odin test shapes -vet -strict-style -out:shapes/shapes-test",
     "bake:test": "odin test scripts/bake -o:speed -vet -strict-style -out:scripts/bake/bake-test",
     "predev": "npm run wasm",
     "dev": "vite --port 5326 --strictPort",

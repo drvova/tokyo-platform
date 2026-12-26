@@ -18,6 +18,7 @@ Station :: struct {
 	using elements: Elements,
 	world:          sim.World,
 	avatar:         Avatar,
+	shape_request:  int, // How many PLY files have been dropped.
 	camera:         Camera,
 	is_phone:       bool,
 	is_building:    bool, // Or done with that.

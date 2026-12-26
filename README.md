@@ -12,6 +12,8 @@ On desktop, click to start in first person. Press **V** or click the view button
 
 The initial avatar is `public/AvatarSample_L.vrm`. Press **Esc** to release the mouse, then drop a self-contained `.vrm` file anywhere on the page to replace it. Dropped models stay in the browser. **R** restarts the walk with the current avatar. Reload the page to restore the default.
 
+Drop a `.ply` file to place it on the floor in front of you: trained Gaussian splats, a triangle mesh or a cloud of points, with up to two million points and four million triangles. It is scaled to about the height of a person, as such files do not tell their unit, and lit by the station. It casts no shadow and can be walked through. The next one replaces it.
+
 In 2126, press **F** to switch all water reflections between SSR and planar.
 
 Press **P** or click **Stats & quality** to see the render resolution and effective pixel ratio. Press **Esc** to release the pointer. On desktop, select **PixelRatio** to render at 0.50×–2.00× the viewport dimensions, subject to the GPU texture size limit. **Auto** follows the display up to 1.60× and about 3.5 million pixels. The browser remembers your selection.
@@ -39,7 +41,22 @@ The site runs on [Odin](https://odin-lang.org), compiled to WebAssembly by `npm 
 
 `station/` starts them all and is the page around them: its buttons, keys and pointers, the webcam and dropped avatars. `tracking/` is a second, small program that asks MediaPipe about the pictures of the webcam, in workers. A browser only lets WebAssembly out through JavaScript, so `web/web.js` hands both programs whatever they ask of it, and knows nothing of the station. `station/main.js` and `tracking/tracking.js` only start them.
 
-After editing any of them, run `npm run station`, or `npm run tracking` for that one, and reload the page. `npm run sim:test`, `npm run model:test`, `npm run render:test`, `npm run audio:test` and `npm run ui:test` test them natively. The rest needs a browser.
+After editing any of them, run `npm run station`, or `npm run tracking` for that one, and reload the page. `npm run sim:test`, `npm run model:test`, `npm run render:test`, `npm run audio:test`, `npm run ui:test` and `npm run shapes:test` test them natively. The rest needs a browser.
+
+### Splats, meshes and triangles on every GPU
+
+`shapes/kernels.odin` has the structs of splats, vertices and triangles and the math that draws them, once. Odin compiles it for the processor, where the tests check it. `shapes/shaders/` reads the same file with Odin's own parser and writes it in the languages of GPUs. `npm run shaders` does so by itself, and `npm run dev` and `npm run build` start with it. The result is in `shapes/generated/`:
+
+| Language | For | Files |
+| --- | --- | --- |
+| WGSL | WebGPU, and this site | `kernels.wgsl`, `splat.wgsl`, `mesh.wgsl`, `triangle.wgsl` |
+| GLSL 3.30 | OpenGL | `splat.vert`, `splat.frag` and so on |
+| GLSL ES 3.00 | WebGL 2 | `splat.es.vert`, `splat.es.frag` and so on |
+| HLSL | Direct3D 11 and later | `splat.hlsl` and so on |
+| MSL | Metal | `splat.metal` and so on |
+| TSL | Three.js | `shapes.js` |
+
+All of them read the same bytes: a buffer of `shapes.Splat`, `shapes.Vertex` or `shapes.Triangle`, and one `shapes.View` as the uniforms. In TSL, `layouts` in `shapes.js` tells where each field is. A kernel holds only definitions and a `return`. Anything that would mean something different in one of the languages stops the build and names its line.
 
 `npm run bake` and `npm run bake -- --future` trace the indirect light of the station again, into `public/daylight.bin` and `public/afterlight.bin`. Chrome paints the signs for it, and `scripts/bake/` does the rest natively on all cores, which `npm run bake:test` tests.
 

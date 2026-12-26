@@ -20,11 +20,14 @@ Camera :: enum {
 	Failed,
 }
 
-// What becomes of a VRM file that is dropped.
+// What becomes of a file that is dropped: an avatar, or a shape to put into the station.
 Avatar :: enum {
 	Loading,
 	Failed,
 	Wrong_File,
+	Loading_Shape,
+	Shape_Failed,
+	Shape_Too_Large,
 }
 
 // Where the page has text that depends on more than the language, or that is not in an
@@ -60,8 +63,8 @@ labels := #partial [Place]Words{
 
 @(private, rodata)
 canvas := Words{
-	.Japanese = "高円寺駅のホーム。クリックして開始。マウスで視点を回転。TPS と配信ではホイールでズーム。WASD で移動、Shift で走る、C でかがむ、V で FPS、TPS、配信の順に視点を切り替え、N で顔の正面を設定、T で時代を切り替え、R で最初から、M で消音、P で負荷表示、H で操作表示、Esc でマウスを解放。VRM ファイルをドロップしてアバターを変更。2126年は F で水面反射を切り替え。",
-	.English  = "Kōenji Station platform. Click to start. Look around with the mouse. Zoom with the wheel in third-person and stream modes. Use WASD to move, Shift to run, C to crouch, V to cycle through first-person, third-person and stream modes, N to recenter your face, T to switch years, R to restart, M to mute, P to toggle stats, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars. In 2126, press F to switch water reflections.",
+	.Japanese = "高円寺駅のホーム。クリックして開始。マウスで視点を回転。TPS と配信ではホイールでズーム。WASD で移動、Shift で走る、C でかがむ、V で FPS、TPS、配信の順に視点を切り替え、N で顔の正面を設定、T で時代を切り替え、R で最初から、M で消音、P で負荷表示、H で操作表示、Esc でマウスを解放。VRM ファイルをドロップしてアバターを変更。PLY ファイルをドロップして立体を目の前に置く。2126年は F で水面反射を切り替え。",
+	.English  = "Kōenji Station platform. Click to start. Look around with the mouse. Zoom with the wheel in third-person and stream modes. Use WASD to move, Shift to run, C to crouch, V to cycle through first-person, third-person and stream modes, N to recenter your face, T to switch years, R to restart, M to mute, P to toggle stats, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars, or a PLY file to place its splats or mesh in front of you. In 2126, press F to switch water reflections.",
 }
 
 @(private, rodata)
@@ -102,7 +105,10 @@ camera := [Camera]Words{
 
 @(private, rodata)
 avatar := [Avatar]Words{
-	.Loading    = {.Japanese = "VRM を読み込み中…", .English = "Loading VRM…"},
-	.Failed     = {.Japanese = "読み込めませんでした。別の VRM をドロップしてください。", .English = "Could not load avatar. Drop another VRM file."},
-	.Wrong_File = {.Japanese = ".vrm ファイルをドロップしてください。", .English = "Drop a .vrm file."},
+	.Loading         = {.Japanese = "VRM を読み込み中…", .English = "Loading VRM…"},
+	.Failed          = {.Japanese = "読み込めませんでした。別の VRM をドロップしてください。", .English = "Could not load avatar. Drop another VRM file."},
+	.Wrong_File      = {.Japanese = ".vrm か .ply のファイルをドロップしてください。", .English = "Drop a .vrm or .ply file."},
+	.Loading_Shape   = {.Japanese = "PLY を読み込み中…", .English = "Loading PLY…"},
+	.Shape_Failed    = {.Japanese = "読み込めませんでした。別の PLY をドロップしてください。", .English = "Could not load it. Drop another PLY file."},
+	.Shape_Too_Large = {.Japanese = "PLY が大きすぎます。", .English = "This PLY file is too large."},
 }

@@ -89,8 +89,12 @@ Frame :: struct {
 	mirror_share:     [2]f32,
 	mirror_level:     f32,
 	uses_mirrors:     b32,
+	splats_low:       [3]f32,
+	_:                f32,
+	splats_high:      [3]f32,
+	_:                f32,
 }
-#assert(size_of(Frame) == 352)
+#assert(size_of(Frame) == 384)
 
 // As in sim/timeline.odin.
 @(private)
@@ -169,6 +173,7 @@ Renderer :: struct {
 	sky:            Sky,
 	debris:         Debris,
 	dust:           Dust,
+	exhibit:        Exhibit,
 	plants:         Plants,
 	drifters:       Drifters,
 	water:          Water,
@@ -258,13 +263,13 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	r.frame_layout = bind_group_layout({
 		uniform_entry(0),
 		uniform_entry(1),
-		depth_texture_entry(2),
-		shadow_sampler_entry(3),
-		depth_texture_entry(4),
+		seen_by_vertices(depth_texture_entry(2)),
+		seen_by_vertices(shadow_sampler_entry(3)),
+		seen_by_vertices(depth_texture_entry(4)),
 		uniform_entry(5),
-		texture_entry(6, ._3D),
+		seen_by_vertices(texture_entry(6, ._3D)),
 		texture_entry(7, ._2D),
-		sampler_entry(8),
+		seen_by_vertices(sampler_entry(8)),
 		texture_entry(9, .Cube),
 		uniform_entry(10),
 		sampler_entry(11),
@@ -300,6 +305,7 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	sky_init(&r.sky)
 	debris_init(&r.debris)
 	dust_init(&r.dust)
+	exhibit_init(&r.exhibit)
 	plants_init(&r.plants)
 	drifters_init(&r.drifters)
 	water_init(&r.water)
@@ -576,6 +582,8 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		mirror_share = r.target.mirrors.puddles / r.target.mirrors.size,
 		mirror_level = scene.mirror_level.? or_else -1000,
 		uses_mirrors = b32(r.uses_mirrors),
+		splats_low   = r.exhibit.low,
+		splats_high  = r.exhibit.high,
 	}, size_of(Frame))
 	train := Placement{origin = {model.TRAIN_X, 0, scene.train_nose}, is_train = true}
 	wgpu.QueueWriteBuffer(r.queue, r.placements[.Train], 0, &train, size_of(train))
@@ -638,9 +646,14 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		avatar_draw(&r.avatar, pass, scene.era, false)
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
 	}
+	exhibit_draw_mesh(&r.exhibit, pass)
 	sky_draw(&r.sky, pass, scene.era)
 	farther := sort_transparent(&r.textured, scene.view, train.origin)
 	textured_draw(&r.textured, r.textured.transparent[:farther], pass, views)
+	if r.exhibit.count > 0 {
+		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
+		exhibit_draw_splats(&r.exhibit, pass, scene.view, is_reflected)
+	}
 	if is_dusty {
 		dust_draw(r.dust, pass)
 	}
