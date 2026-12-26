@@ -1,6 +1,7 @@
 /*
 Deterministic half of the walk: the timetable, the player's movement and
-stride, collision, and the camera. The page supplies input and draws the result.
+stride, collision, the camera, and what keys and pointers do to them. The page
+passes on its events and draws the result.
 
 State lives in one static `World`. Nothing here allocates, so the page can keep
 views of the shared structs for as long as the module lives. `sim_field`
@@ -18,7 +19,6 @@ world: World
 Shared :: enum i32 {
 	Timeline,
 	Steps,
-	Input,
 	Output,
 }
 
@@ -51,7 +51,6 @@ sim_field :: proc "c" (shared: Shared, index: i32) -> ^Shared_Field {
 	switch shared {
 	case .Timeline: base = world.timeline
 	case .Steps:    base = world.steps
-	case .Input:    base = world.input
 	case .Output:   base = world.output
 	}
 	field := reflect.struct_field_at(base.id, int(index))
@@ -88,8 +87,10 @@ sim_advance :: proc "c" (dt, nose, viewer_z: f64, streaming: bool) {
 	timeline_advance(&world.timeline, dt, nose, viewer_z, streaming)
 }
 
+// `fov` is vertical, in degrees.
 @(export)
-sim_update :: proc "c" (dt, time: f64) {
+sim_update :: proc "c" (dt, time, fov: f64) {
+	world.input = controls_read(world.controls, fov)
 	world_update(&world, dt, time)
 }
 
@@ -98,24 +99,92 @@ sim_restart :: proc "c" () {
 	world_restart(&world)
 }
 
+// Let go of the keys.
 @(export)
 sim_halt :: proc "c" () {
-	player_halt(&world)
+	world_halt(&world)
 }
 
 @(export)
-sim_release_heading :: proc "c" () {
-	player_release_heading(&world)
+sim_next_mode :: proc "c" () {
+	world_next_mode(&world)
 }
 
 @(export)
-sim_look :: proc "c" (dx, dy: f64) {
-	player_look(&world, dx, dy)
+sim_key_press :: proc "c" (key: Key) -> Action {
+	return key_press(&world, key)
 }
 
 @(export)
-sim_next_mode :: proc "c" (moving: bool) {
-	world_next_mode(&world, moving)
+sim_key_release :: proc "c" (key: Key) {
+	key_release(&world, key)
+}
+
+// Returns whether the player crouches until the next time.
+@(export)
+sim_toggle_crouch :: proc "c" () -> bool {
+	world.controls.crouch_toggle = !world.controls.crouch_toggle
+	return world.controls.crouch_toggle
+}
+
+@(export)
+sim_pointer_press :: proc "c" (id: i32, kind: Pointer_Kind, primary: bool, x, y: f64) -> Reactions {
+	return pointer_press(&world, id, kind, primary, {x, y})
+}
+
+// `height` is that of the canvas.
+@(export)
+sim_pointer_move :: proc "c" (id: i32, x, y, height: f64) {
+	pointer_move(&world, id, {x, y}, height)
+}
+
+@(export)
+sim_pointer_release :: proc "c" (id: i32) {
+	pointer_release(&world, id)
+}
+
+// Let go of the mouse, the stick and whatever else looks around. Returns the pointer that
+// did, or -1.
+@(export)
+sim_drop_pointers :: proc "c" () -> i32 {
+	return controls_drop_pointers(&world.controls)
+}
+
+@(export)
+sim_mouse_move :: proc "c" (dx, dy: f64, locked: bool) {
+	mouse_move(&world, {dx, dy}, locked)
+}
+
+@(export)
+sim_mouse_release :: proc "c" () {
+	world.controls.is_dragging = false
+}
+
+@(export)
+sim_stick_press :: proc "c" (id: i32) -> bool {
+	return stick_press(&world.controls, id)
+}
+
+// Moves the stick if the pointer has it. `x` and `y` are from its middle, and one at its
+// rim. Returns where the knob is, or nil. The result is valid until the next call.
+@(export)
+sim_stick_move :: proc "c" (id: i32, x, y: f64) -> ^[2]f64 {
+	@(static) knob: [2]f64
+	if world.controls.stick_pointer != id {
+		return nil
+	}
+	knob = stick_move(&world.controls, {x, y})
+	return &knob
+}
+
+// Returns whether the pointer had the stick.
+@(export)
+sim_stick_release :: proc "c" (id: i32) -> bool {
+	if world.controls.stick_pointer != id {
+		return false
+	}
+	stick_release(&world.controls)
+	return true
 }
 
 @(export)
@@ -123,13 +192,10 @@ sim_wheel :: proc "c" (delta: f64) {
 	chase_wheel(&world.chase, delta)
 }
 
-@(export)
-sim_orbit :: proc "c" (yaw, pitch: f64) {
-	chase_orbit(&world.chase, yaw, pitch)
-}
-
 // Return the stream camera to the front of the avatar.
 @(export)
 sim_front :: proc "c" () {
-	world.chase.orbit = {}
+	if world.chase.mode == .Stream {
+		world.chase.orbit = {}
+	}
 }

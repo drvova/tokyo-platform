@@ -4,7 +4,7 @@ import "core:math"
 
 SENSITIVITY :: 0.00192
 
-// Written by the page before every update.
+// What the controls ask for in an update.
 Input :: struct {
 	// Movement in camera axes, -1..1 each. Keys and the stick may add up.
 	strafe, forward: f64,
@@ -53,6 +53,7 @@ World :: struct {
 	steps:     Step_Cycle,
 	chase:     Chase,
 	obstacles: Obstacles,
+	controls:  Controls,
 	input:     Input,
 	output:    Output,
 }
@@ -80,10 +81,17 @@ world_restart :: proc "contextless" (w: ^World) {
 	chase_restart(&w.chase)
 	steps_reset(&w.steps)
 	timeline_restart(&w.timeline)
+	w.controls.crouch_toggle = false
 	player_halt(w)
 }
 
-// Drop movement when input is lost.
+// Let go of the keys when input is lost.
+world_halt :: proc "contextless" (w: ^World) {
+	w.controls.held = {}
+	player_halt(w)
+}
+
+@(private)
 player_halt :: proc "contextless" (w: ^World) {
 	w.player.held_yaw = nil
 	w.player.velocity = 0
@@ -103,9 +111,9 @@ player_look :: proc "contextless" (w: ^World, dx, dy: f64) {
 	p.tilt = clamp(p.tilt - clamp(dy, -350, 350) * SENSITIVITY, -1.08, 0.42)
 }
 
-// Cycle the camera. `moving` keeps the same world-space movement while the
-// camera swings around.
-world_next_mode :: proc "contextless" (w: ^World, moving: bool) {
+// Cycle the camera. Held movement keys keep the same world-space movement while
+// the camera swings around, and running carries over too.
+world_next_mode :: proc "contextless" (w: ^World) {
 	p := &w.player
 	chase_next_mode(&w.chase)
 	publish_mode(w)
@@ -113,7 +121,8 @@ world_next_mode :: proc "contextless" (w: ^World, moving: bool) {
 	if w.chase.mode == .Third_Person {
 		return
 	}
-	if !moving {
+	w.controls.held &= MOVEMENT | RUNNING
+	if w.controls.held & MOVEMENT == {} {
 		p.velocity = 0
 	} else if p.held_yaw == nil {
 		p.held_yaw = w.chase.view_yaw

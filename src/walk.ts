@@ -5,48 +5,41 @@ import type { stationUI } from './ui'
 import type { createAvatar } from './avatar'
 import type { Renderer } from './render'
 
-const isMovementKey=(code:string)=>/^Key[WASD]$/.test(code)
-const isRunKey=(code:string)=>code==='ShiftLeft'||code==='ShiftRight'
+// Match `Key`, `Pointer_Kind` and `Reaction` in sim/controls.odin.
+const keyCodes=[
+  'KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','KeyC',
+  'ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
+  'KeyF','KeyH','KeyM','KeyN','KeyP','KeyR','KeyT','KeyV','Escape'
+]
+const pointerKinds=['mouse','touch','pen']
+const reaction={begin:1,focus:2,capture:4,lock:8}
 
 export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<typeof stationUI>,avatar?:ReturnType<typeof createAvatar>) {
-  const {call,input,output,moments}=sim
+  const {call,output,moments}=sim
   for(const {x,z,w,d,height} of odin.obstacles){
     if(!call.sim_add_obstacle(x,z,w,d,height))throw Error('Too many obstacles')
   }
   const cam=avatar?.cam
-  const keys=new Set<string>()
   const help=(show:boolean)=>document.body.classList.toggle('help',show)
-  let dragging=false, crouchToggle=false
-  let lookPointerId:number|null=null, lookX=0, lookY=0
-  let stickPointerId:number|null=null, stickX=0, stickY=0
   const stick=document.getElementById('stick')
   const stickKnob=document.getElementById('stickKnob')
   const btnCrouch=document.getElementById('btnCrouch')
   const btnMute=document.getElementById('btnMute')
   const btnRestart=document.getElementById('btnRestart')
   function resetStick(){
-    stickPointerId=null
-    stickX=0; stickY=0
     stick?.classList.remove('active')
     if(stickKnob)stickKnob.style.transform=''
   }
-  function updateStick(clientX:number,clientY:number){
+  function moveStick({pointerId,clientX,clientY}:PointerEvent){
     if(!stick||!stickKnob)return
     const rect=stick.getBoundingClientRect()
     const radius=rect.width*.34
-    const dx=clientX-(rect.left+rect.width*.5)
-    const dy=clientY-(rect.top+rect.height*.5)
-    const dist=Math.hypot(dx,dy)
-    const clamped=Math.min(dist,radius)
-    const nx=dist>0?dx/dist:0, ny=dist>0?dy/dist:0
-    const mag=clamped/radius
-    stickKnob.style.transform=`translate(${(nx*clamped).toFixed(1)}px,${(ny*clamped).toFixed(1)}px)`
-    if(mag<.08){stickX=0;stickY=0}
-    else{
-      const scaled=(mag-.08)/.92
-      stickX=nx*scaled
-      stickY=-ny*scaled
-    }
+    const knob=sim.moveStick(
+      pointerId,
+      (clientX-(rect.left+rect.width*.5))/radius,
+      (clientY-(rect.top+rect.height*.5))/radius
+    )
+    if(knob)stickKnob.style.transform=`translate(${(knob[0]*radius).toFixed(1)}px,${(knob[1]*radius).toFixed(1)}px)`
   }
   function listen(){
     audio.audio_start(transit.age,moments.reveal,moments.collapse,moments.duration)
@@ -58,20 +51,17 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
     if(!output.stream)help(false)
   }
   function resetPointer(){
-    dragging=false
-    if(lookPointerId!==null && canvas.hasPointerCapture(lookPointerId))canvas.releasePointerCapture(lookPointerId)
-    lookPointerId=null
+    const looking=call.sim_drop_pointers()
+    if(canvas.hasPointerCapture(looking))canvas.releasePointerCapture(looking)
     resetStick()
   }
   function clear(){
     resetPointer()
-    keys.clear()
     call.sim_halt()
   }
   function restart(){
     call.sim_restart()
     avatar?.restart()
-    crouchToggle=false
     btnCrouch?.setAttribute('aria-pressed','false')
     ui.resetCrossing()
     begin()
@@ -79,14 +69,10 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
   }
   function nextMode(){
     if(!cam)return
-    // Run keys and movement carry over. Other held keys, the stick and
-    // drags don't, except between FPS and TPS.
+    // The stick and drags don't carry over, except between FPS and TPS.
     const enteringTPS=output.first_person
-    if(!enteringTPS){
-      resetPointer()
-      for(const code of keys)if(!isMovementKey(code) && !isRunKey(code))keys.delete(code)
-    }
-    call.sim_next_mode([...keys].some(isMovementKey))
+    if(!enteringTPS)resetPointer()
+    call.sim_next_mode()
     document.body.classList.toggle('fps',output.first_person)
     document.body.classList.toggle('streaming',output.stream)
     help(!locked() || output.stream)
@@ -108,41 +94,20 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
   window.addEventListener('focus',()=>{if(transit.running)listen()})
   canvas.addEventListener('pointerdown',event=>{
     if(!document.body.classList.contains('ready'))return
-    if(output.stream || event.pointerType==='touch'){
-      if(output.stream){
-        if(event.pointerType!=='mouse'||event.button!==0)return
-        canvas.focus()
-      }else begin()
-      if(lookPointerId===null){
-        lookPointerId=event.pointerId
-        lookX=event.clientX
-        lookY=event.clientY
-        try { canvas.setPointerCapture(event.pointerId) } catch { /* ignore */ }
-      }
-      return
-    }
-    if(event.button!==0)return
-    dragging=true
-    begin()
-    canvas.focus()
-    if(!locked()) {
+    const {pointerId,pointerType,button,clientX,clientY}=event
+    const reactions=call.sim_pointer_press(pointerId,pointerKinds.indexOf(pointerType),button===0,clientX,clientY)
+    if(reactions&reaction.begin)begin()
+    if(reactions&reaction.focus)canvas.focus()
+    if(reactions&reaction.capture)try { canvas.setPointerCapture(pointerId) } catch { /* ignore */ }
+    if(reactions&reaction.lock && !locked()) {
       // Drag and arrow-key look remain usable in embedded browser windows.
       try {void canvas.requestPointerLock?.()?.catch(()=>{})} catch { /* drag */ }
     }
   })
-  canvas.addEventListener('pointermove',event=>{
-    if(event.pointerId===lookPointerId){
-      const dx=event.clientX-lookX, dy=event.clientY-lookY
-      lookX=event.clientX; lookY=event.clientY
-      if(output.stream){
-        const sensitivity=Math.PI/canvas.clientHeight
-        call.sim_orbit(dx*sensitivity,dy*sensitivity)
-      }else call.sim_look(dx*1.45,dy*1.45)
-    }
+  canvas.addEventListener('pointermove',({pointerId,clientX,clientY})=>{
+    call.sim_pointer_move(pointerId,clientX,clientY,canvas.clientHeight)
   })
-  const endLook=(event:PointerEvent)=>{
-    if(event.pointerId===lookPointerId)lookPointerId=null
-  }
+  const endLook=({pointerId}:PointerEvent)=>call.sim_pointer_release(pointerId)
   canvas.addEventListener('wheel',e=>{
     e.preventDefault()
     call.sim_wheel(e.deltaY)
@@ -150,36 +115,29 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
   canvas.addEventListener('pointerup',endLook)
   canvas.addEventListener('pointercancel',endLook)
   canvas.addEventListener('lostpointercapture',endLook)
-  canvas.addEventListener('dblclick',()=>{if(output.stream)call.sim_front()})
+  canvas.addEventListener('dblclick',()=>call.sim_front())
   // iOS Safari reliably unlocks AudioContext on touchend as well as pointerdown.
   canvas.addEventListener('touchend',()=>{if(transit.running)listen()},{passive:true})
 
   if(stick){
     stick.addEventListener('pointerdown',event=>{
-      if(!document.body.classList.contains('ready') || stickPointerId!==null)return
+      if(!document.body.classList.contains('ready') || !call.sim_stick_press(event.pointerId))return
       event.stopPropagation()
       begin()
-      stickPointerId=event.pointerId
       stick.classList.add('active')
       try { stick.setPointerCapture(event.pointerId) } catch { /* ignore */ }
-      updateStick(event.clientX,event.clientY)
+      moveStick(event)
     })
-    stick.addEventListener('pointermove',event=>{
-      if(event.pointerId!==stickPointerId)return
-      event.stopPropagation()
-      updateStick(event.clientX,event.clientY)
-    })
-    const endStick=(event:PointerEvent)=>{
-      if(event.pointerId===stickPointerId)resetStick()
+    stick.addEventListener('pointermove',moveStick)
+    const endStick=({pointerId}:PointerEvent)=>{
+      if(call.sim_stick_release(pointerId))resetStick()
     }
     stick.addEventListener('pointerup',endStick)
     stick.addEventListener('pointercancel',endStick)
   }
 
-  window.addEventListener('pointerup',()=>{dragging=false})
-  window.addEventListener('mousemove',e=>{
-    if(!output.stream && (locked()||dragging))call.sim_look(e.movementX,e.movementY)
-  })
+  window.addEventListener('pointerup',()=>call.sim_mouse_release())
+  window.addEventListener('mousemove',e=>call.sim_mouse_move(e.movementX,e.movementY,locked()))
   function cross(){
     ui.acknowledgeTravel()
     if(!output.stream)begin()
@@ -189,48 +147,38 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
   document.querySelectorAll('#cross,#mobileCross,#returnHint').forEach(button=>button.addEventListener('click',cross))
   btnCrouch?.addEventListener('click',()=>{
     begin()
-    crouchToggle=!crouchToggle
-    btnCrouch.setAttribute('aria-pressed',String(crouchToggle))
+    btnCrouch.setAttribute('aria-pressed',String(!!call.sim_toggle_crouch()))
   })
+  function toggleMute(){
+    btnMute?.setAttribute('aria-pressed',String(!!audio.audio_toggle()))
+  }
   btnMute?.addEventListener('click',()=>{
     begin()
-    btnMute.setAttribute('aria-pressed',String(!!audio.audio_toggle()))
+    toggleMute()
   })
   btnRestart?.addEventListener('click',restart)
+  // In the order of `Action` in sim/controls.odin. The first is to do nothing.
+  const actions=[
+    undefined,begin,ui.toggleReflections,()=>help(!document.body.classList.contains('help')),
+    toggleMute,ui.togglePerf,cross,()=>{clear();help(true)},nextMode,()=>cam?.recenter(),restart
+  ]
+  const prevented=[begin,cross]
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||!document.body.classList.contains('ready'))return
     if(e.target instanceof HTMLSelectElement && e.code.startsWith('Arrow'))return
-    if(e.code==='KeyF'){ui.toggleReflections();return}
-    if(e.code==='KeyH'){document.body.classList.toggle('help'); return}
-    if(e.code==='KeyM'){const muted=!!audio.audio_toggle();btnMute?.setAttribute('aria-pressed',String(muted));return}
-    if(e.code==='KeyP'){ui.togglePerf();return}
-    if(e.code==='KeyT'){e.preventDefault();cross();return}
-    if(e.code==='Escape'){clear();help(true);return}
-    if(e.code==='KeyV'){nextMode();return}
-    const streaming=output.stream
-    if(streaming && e.code==='KeyN'){cam?.recenter();return}
-    if(!streaming && e.code==='KeyR'){restart();return}
-    const lookOrCrouch=!streaming && /^(KeyC|Arrow(Up|Down|Left|Right))$/.test(e.code)
-    if(!isMovementKey(e.code) && !isRunKey(e.code) && !lookOrCrouch)return
-    e.preventDefault()
-    if(isMovementKey(e.code))call.sim_release_heading()
-    keys.add(e.code)
-    begin()
+    const key=keyCodes.indexOf(e.code)
+    const act=key<0?undefined:actions[call.sim_key_press(key)]
+    if(!act)return
+    if(prevented.includes(act))e.preventDefault()
+    act()
   })
   window.addEventListener('keyup',e=>{
-    if(keys.delete(e.code) && isMovementKey(e.code))call.sim_release_heading()
+    const key=keyCodes.indexOf(e.code)
+    if(key>=0)call.sim_key_release(key)
   })
-  const down=(code:string)=>Number(keys.has(code))
   // Returns where the camera is, and how fast the player moves.
   function update(dt:number,t:number,fov:number){
-    input.look_x=down('ArrowRight')-down('ArrowLeft')
-    input.look_y=down('ArrowDown')-down('ArrowUp')
-    input.strafe=down('KeyD')-down('KeyA')+stickX
-    input.forward=down('KeyW')-down('KeyS')+stickY
-    input.run=[...keys].some(isRunKey) || Math.hypot(stickX,stickY)>.85
-    input.crouch=crouchToggle || keys.has('KeyC')
-    input.fov=fov
-    call.sim_update(dt,t)
+    call.sim_update(dt,t,fov)
     const {x,z,blend,camera_x,camera_y,camera_z}=output
     if(output.footfall){
       const {foot_x,foot_z,foot_side,foot_speed}=output
