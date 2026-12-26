@@ -34,15 +34,19 @@ DEPTH_FORMAT   :: wgpu.TextureFormat.Depth32Float
 DISPLAY_FORMAT :: wgpu.TextureFormat.BGRA8Unorm
 
 @(private)
-SUN_DIRECTION :: [3]f32{.55, .245, -.8} // Not normalized.
+SUN_DIRECTION     :: [3]f32{.55, .245, -.8} // Not normalized.
 @(private)
-SUN_POWER     :: [3]f32{15.8, 9.18, 4.77}
+SUN_POWER         :: [3]f32{15.8, 9.18, 4.77}
 @(private)
-FOG_COLOR     :: [3]f32{.65, .556, .46}
+FOG_COLOR         :: [3]f32{.65, .556, .46}
 @(private)
-FOG_DENSITY   :: .0076
+FOG_DENSITY       :: .0076
 @(private)
-MIRROR        :: .88
+NIGHT_FOG_COLOR   :: [3]f32{.037, .082, .106}
+@(private)
+NIGHT_FOG_DENSITY :: .0106
+@(private)
+MIRROR            :: .88
 
 // Matches station.wgsl.
 @(private)
@@ -59,6 +63,10 @@ NEAR :: .045
 @(private)
 FAR  :: 420
 
+// What every shader lit by the station starts with.
+@(private)
+STATION_SHADER :: #load("station.wgsl", string) + #load("eclipse.wgsl", string)
+
 // Matches `Frame` in station.wgsl.
 @(private)
 Frame :: struct {
@@ -70,9 +78,19 @@ Frame :: struct {
 	sun_power:        [3]f32,
 	mirror:           f32,
 	fog_color:        [3]f32,
-	_:                f32,
+	seconds:          f32,
+	viewport:         [2]f32,
+	night, disk:      f32,
+	crossing_z:       f32,
+	_:                [3]f32,
 }
-#assert(size_of(Frame) == 192)
+#assert(size_of(Frame) == 224)
+
+// As in sim/timeline.odin.
+@(private)
+Eclipse :: struct {
+	seconds, night, disk, crossing_z: f32,
+}
 
 // What a mesh belongs to.
 @(private)
@@ -108,6 +126,8 @@ Renderer :: struct {
 	pictures:       [dynamic]wgpu.TextureView, // From `render_picture`.
 	output:         wgpu.RenderPipeline,
 	sky:            Sky,
+	debris:         Debris,
+	eclipse:        Eclipse,
 	reflections:    wgpu.Texture,
 	mirror:         f32, // Strength of the reflections. Zero until `render_reflections`.
 	clamped:        wgpu.Sampler,
@@ -120,7 +140,7 @@ Target :: struct {
 	color, depth:           wgpu.Texture,
 	color_view, depth_view: wgpu.TextureView,
 	bindings:               wgpu.BindGroup,
-	aspect:                 f32,
+	size:                   [2]f32,
 }
 
 @(private)
@@ -196,6 +216,8 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	paint_init(&r.paint)
 	textured_init(&r.textured)
 	sky_init(&r.sky)
+	debris_init(&r.debris)
+	r.eclipse.seconds = -1
 	r.output = create_pipeline(#load("output.wgsl", string), {}, {}, DISPLAY_FORMAT, false)
 
 	r.loading = ~{}
@@ -290,7 +312,7 @@ render_resize :: proc "c" (width, height: u32) {
 		destroy_texture(r.target.color)
 		destroy_texture(r.target.depth)
 	}
-	t := Target{aspect = f32(width) / f32(height)}
+	t := Target{size = {f32(width), f32(height)}}
 	size := wgpu.Extent3D{width, height, 1}
 	t.color = create_texture(SCENE_FORMAT, size, usage = {.RenderAttachment, .TextureBinding})
 	t.depth = create_texture(DEPTH_FORMAT, size, usage = {.RenderAttachment})
@@ -314,7 +336,7 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, train_nose: f32) {
 	eye := [3]f32{x, y, z}
 	encoder := wgpu.DeviceCreateCommandEncoder(r.device)
 	defer wgpu.CommandEncoderRelease(encoder)
-	projection := projection_matrix(fov, r.target.aspect, NEAR, FAR)
+	projection := projection_matrix(fov, r.target.size.x / r.target.size.y, NEAR, FAR)
 	bodies := bit_set[Body]{.Station}
 	if train_nose - TRAIN_LENGTH < TRAIN_EXIT {
 		bodies += {.Train}
@@ -341,6 +363,13 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, train_nose: f32) {
 	wgpu.QueueSubmit(r.queue, {commands})
 }
 
+// Set how far the eclipse has come, for every later frame. `seconds` is negative
+// outside one.
+@(export)
+render_eclipse :: proc "c" (seconds, night, disk, crossing_z: f32) {
+	r.eclipse = {seconds, night, disk, crossing_z}
+}
+
 // Record the sky and everything in `bodies`, in linear light. The uniforms are
 // written at once, so submit `encoder` before drawing another view.
 @(private)
@@ -360,8 +389,13 @@ draw_scene :: proc(
 		sun         = linalg.normalize(SUN_DIRECTION),
 		sun_power   = SUN_POWER,
 		mirror      = r.mirror,
-		fog_color   = FOG_COLOR,
-		fog_density = FOG_DENSITY,
+		fog_color   = linalg.lerp(FOG_COLOR, NIGHT_FOG_COLOR, r.eclipse.night),
+		fog_density = linalg.lerp(f32(FOG_DENSITY), NIGHT_FOG_DENSITY, r.eclipse.night),
+		seconds     = r.eclipse.seconds,
+		viewport    = r.target.size,
+		night       = r.eclipse.night,
+		disk        = r.eclipse.disk,
+		crossing_z  = r.eclipse.crossing_z,
 	}, size_of(Frame))
 	train := Placement{origin = {TRAIN_X, 0, train_nose}, is_train = true}
 	wgpu.QueueWriteBuffer(r.queue, r.placements[.Train], 0, &train, size_of(train))
@@ -386,9 +420,17 @@ draw_scene :: proc(
 	pavings_draw(&r.paving, pass)
 	paint_draw(&r.paint, pass, bodies)
 	textured_draw(&r.textured, r.textured.opaque[:], pass, bodies)
+	floats := debris_floats(&r.debris)
+	if floats {
+		tickets_draw(&r.debris, pass)
+	}
 	sky_draw(&r.sky, pass)
-	sort_transparent(&r.textured, view, train.origin)
-	textured_draw(&r.textured, r.textured.transparent[:], pass, bodies)
+	farther := sort_transparent(&r.textured, view, train.origin)
+	textured_draw(&r.textured, r.textured.transparent[:farther], pass, bodies)
+	if floats {
+		embers_draw(&r.debris, pass)
+	}
+	textured_draw(&r.textured, r.textured.transparent[farther:], pass, bodies)
 	wgpu.RenderPassEncoderEnd(pass)
 }
 

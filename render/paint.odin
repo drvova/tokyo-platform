@@ -38,7 +38,7 @@ paint_init :: proc(paint: ^Paint) {
 		{format = .Float32, offset = u64(offset_of(Paint_Vertex, glow)), shaderLocation = 7},
 	}
 	paint.pipeline = create_pipeline(
-		#load("station.wgsl", string) + #load("instance.wgsl", string) + #load("paint.wgsl", string),
+		STATION_SHADER + #load("instance.wgsl", string) + #load("paint.wgsl", string),
 		{r.frame_layout, paint.layout},
 		{
 			{

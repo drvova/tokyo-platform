@@ -79,9 +79,10 @@ fn leaves(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4
   // Henyey-Greenstein scattering, mostly forwards.
   let phase = (1 - .52 * .52) * pow(max(.01, 1 + .52 * .52 - ahead * 2 * .52), -1.5);
   let filtered = transmission * exp(-depth * .42 * (1 - abs(behind)));
-  let through = sun / PI * filtered * max(0., (behind + .24) / 1.24) * (.63 + phase * .33)
-    + probe_light(s.position, -s.normal) * transmission * .46;
-  let color = add_fog(lit(s, sun) + through, in.clip);
+  var light = reflected(s, sun);
+  light.key += sun / PI * filtered * max(0., (behind + .24) / 1.24) * (.63 + phase * .33);
+  light.bounce += probe_light(s.position, -s.normal) * transmission * .46;
+  let color = leaving(s, light, in.clip);
   if (base.a <= finish.cutoff) {
     discard;
   }

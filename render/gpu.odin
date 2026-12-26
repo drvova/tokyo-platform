@@ -1,5 +1,6 @@
 package render
 
+import "core:math/bits"
 import "vendor:wgpu"
 
 // Matches `Instance` in instance.wgsl.
@@ -140,6 +141,14 @@ bind_group :: proc(layout: wgpu.BindGroupLayout, entries: []wgpu.BindGroupEntry)
 	})
 }
 
+// How a mesh's color joins what is behind it, scaled by its alpha.
+@(private)
+Blend :: enum {
+	None,
+	Over,
+	Add,
+}
+
 // Compile `source`, starting at `vertex` and `fragment`. Without `layouts`
 // the bindings come from the shader. A positive `depth_bias` pulls the mesh
 // nearer. Blended meshes leave the depth buffer alone.
@@ -153,7 +162,7 @@ create_pipeline :: proc(
 	fragment := "fragment",
 	cull := wgpu.CullMode.Back,
 	depth_bias: i32 = 0,
-	blend := false,
+	blend := Blend.None,
 ) -> wgpu.RenderPipeline {
 	module := shader_module(source)
 	defer wgpu.ShaderModuleRelease(module)
@@ -166,13 +175,14 @@ create_pipeline :: proc(
 	}
 	reversed_depth := wgpu.DepthStencilState {
 		format            = DEPTH_FORMAT,
-		depthWriteEnabled = .False if blend else .True,
+		depthWriteEnabled = .True if blend == .None else .False,
 		depthCompare      = .GreaterEqual,
 		depthBias         = depth_bias,
 	}
-	over := wgpu.BlendState {
-		color = {operation = .Add, srcFactor = .SrcAlpha, dstFactor = .OneMinusSrcAlpha},
-		alpha = {operation = .Add, srcFactor = .One, dstFactor = .OneMinusSrcAlpha},
+	color_scale: wgpu.BlendFactor = .OneMinusSrcAlpha if blend == .Over else .One
+	blending := wgpu.BlendState {
+		color = {operation = .Add, srcFactor = .SrcAlpha, dstFactor = color_scale},
+		alpha = {operation = .Add, srcFactor = .One, dstFactor = color_scale},
 	}
 	return wgpu.DeviceCreateRenderPipeline(r.device, &{
 		layout = layout,
@@ -189,7 +199,59 @@ create_pipeline :: proc(
 			module      = module,
 			entryPoint  = fragment,
 			targetCount = 1,
-			targets     = &wgpu.ColorTargetState{format = format, blend = &over if blend else nil, writeMask = wgpu.ColorWriteMaskFlags_All},
+			targets     = &wgpu.ColorTargetState{format = format, blend = &blending if blend != .None else nil, writeMask = wgpu.ColorWriteMaskFlags_All},
 		},
 	})
+}
+
+// Levels from `width` by `height` down to a single texel.
+@(private, require_results)
+full_levels :: proc(width, height: u32) -> u32 {
+	return u32(bits.log2(uint(max(width, height)))) + 1
+}
+
+// Halve each level of `texture` into the next. It needs RenderAttachment usage.
+@(private)
+fill_mipmaps :: proc(texture: wgpu.Texture, format: wgpu.TextureFormat, levels: u32) {
+	pipeline := create_pipeline(#load("mipmap.wgsl", string), {}, {}, format, false)
+	defer wgpu.RenderPipelineRelease(pipeline)
+	layout := wgpu.RenderPipelineGetBindGroupLayout(pipeline, 0)
+	defer wgpu.BindGroupLayoutRelease(layout)
+	encoder := wgpu.DeviceCreateCommandEncoder(r.device)
+	defer wgpu.CommandEncoderRelease(encoder)
+	level_view :: proc(texture: wgpu.Texture, format: wgpu.TextureFormat, level: u32) -> wgpu.TextureView {
+		return wgpu.TextureCreateView(texture, &{
+			format          = format,
+			dimension       = ._2D,
+			baseMipLevel    = level,
+			mipLevelCount   = 1,
+			arrayLayerCount = 1,
+			aspect          = .All,
+		})
+	}
+	for level in 1 ..< levels {
+		source := level_view(texture, format, level - 1)
+		defer wgpu.TextureViewRelease(source)
+		target := level_view(texture, format, level)
+		defer wgpu.TextureViewRelease(target)
+		bindings := bind_group(layout, {{textureView = source}, {sampler = r.clamped}})
+		defer wgpu.BindGroupRelease(bindings)
+		pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
+			colorAttachmentCount = 1,
+			colorAttachments = &wgpu.RenderPassColorAttachment{
+				view       = target,
+				depthSlice = wgpu.DEPTH_SLICE_UNDEFINED,
+				loadOp     = .Clear,
+				storeOp    = .Store,
+			},
+		})
+		defer wgpu.RenderPassEncoderRelease(pass)
+		wgpu.RenderPassEncoderSetPipeline(pass, pipeline)
+		wgpu.RenderPassEncoderSetBindGroup(pass, 0, bindings)
+		wgpu.RenderPassEncoderDraw(pass, 3, 1, 0, 0)
+		wgpu.RenderPassEncoderEnd(pass)
+	}
+	commands := wgpu.CommandEncoderFinish(encoder)
+	defer wgpu.CommandBufferRelease(commands)
+	wgpu.QueueSubmit(r.queue, {commands})
 }

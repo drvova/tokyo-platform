@@ -1,4 +1,5 @@
 // Sunrise sky: a panorama over a hand-made gradient, with the sun's disc and glow.
+// The eclipse covers it.
 
 @group(1) @binding(0) var panorama: texture_2d<f32>;
 @group(1) @binding(1) var around: sampler;
@@ -38,5 +39,9 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let disc = 1 - smoothstep(.007, .009, d);
   let halo = vec3f(1, .465, .091) * (.047 / (d * d + .014) + disc * 38);
   let glow = vec3f(1, .53, .19) * min(vec3f(.53), light * .049) * exp(d * -2.9);
-  return vec4f(base + halo + glow, 1);
+  var sky = base + halo + glow;
+  if (frame.night > 0) {
+    sky = eclipsed_sky(ray, sky);
+  }
+  return vec4f(sky, 1);
 }

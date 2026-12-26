@@ -11,6 +11,12 @@ struct Frame {
   sun_power: vec3f,
   mirror: f32, // Strength of the reflections.
   fog_color: vec3f,
+  // The eclipse, as in sim/timeline.odin.
+  seconds: f32, // Since the crossing, or negative outside one.
+  viewport: vec2f, // Pixels.
+  night: f32,
+  disk: f32,
+  crossing_z: f32,
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var probes: texture_3d<f32>;
@@ -165,11 +171,17 @@ fn add_fog(color: vec3f, clip: vec4f) -> vec3f {
 
 // Radiance leaving a surface towards the eye, after fog.
 fn shade(s: Surface, clip: vec4f) -> vec3f {
-  return add_fog(lit(s, sunlight(s.position, s.position + s.normal * .008, clip.xy)), clip);
+  let sun = sunlight(s.position, s.position + s.normal * .008, clip.xy);
+  return leaving(s, reflected(s, sun), clip);
 }
 
-// The same before fog, in the sunlight `arriving`.
-fn lit(s: Surface, arriving: vec3f) -> vec3f {
+// The same for a surface whose reflected light is known.
+fn leaving(s: Surface, light: Lit, clip: vec4f) -> vec3f {
+  return add_fog(eclipsed(s, light) + s.emission * electricity(s.position), clip);
+}
+
+// Light reflected towards the eye by daylight, in the sunlight `arriving`.
+fn reflected(s: Surface, arriving: vec3f) -> Lit {
   let bend = (frame.view * vec4f(s.geometry_normal, 0)).xyz;
   let curvature = max(abs(dpdx(bend)), abs(dpdy(bend)));
   let roughness = min(max(s.roughness, .045) + max(curvature.x, max(curvature.y, curvature.z)), 1.);
@@ -195,5 +207,5 @@ fn lit(s: Surface, arriving: vec3f) -> vec3f {
   let indirect = probe_light(s.position, s.normal) * (diffuse * (1 - dielectric.single - dielectric.multiple)
     + mix(dielectric.multiple, metal.multiple, s.metalness))
     + reflected_light(to_eye, s.normal, roughness) * mix(dielectric.single, metal.single, s.metalness);
-  return direct + indirect + s.emission;
+  return Lit(direct, indirect);
 }

@@ -1,7 +1,6 @@
 package render
 
 import "base:runtime"
-import "core:math/bits"
 import "core:slice"
 import "vendor:wgpu"
 
@@ -73,7 +72,7 @@ Textured_Mesh :: struct {
 	variant:           Variant,
 	center:            [3]f32,
 	body:              Body,
-	depth:             f32, // In view space, set by `sort_transparent`.
+	depth:             f32, // Towards the viewer from the origin, set by `sort_transparent`.
 }
 
 @(private)
@@ -99,7 +98,7 @@ textured_init :: proc(t: ^Textured) {
 		case .Leaves:  fragment = "leaves"
 		}
 		pipeline = create_pipeline(
-			#load("station.wgsl", string) + #load("textured.wgsl", string),
+			STATION_SHADER + #load("textured.wgsl", string),
 			{r.frame_layout, t.layout},
 			{{
 				stepMode       = .Vertex,
@@ -112,7 +111,7 @@ textured_init :: proc(t: ^Textured) {
 			fragment,
 			cull = .None if variant == .Leaves || variant == .Two_Sided_Glass else .Back,
 			depth_bias = 4 if variant == .Decal else 0,
-			blend = variant == .Glass || variant == .Two_Sided_Glass,
+			blend = .Over if variant == .Glass || variant == .Two_Sided_Glass else .None,
 		)
 	}
 	white := create_texture(.RGBA8Unorm, {1, 1, 1})
@@ -135,16 +134,19 @@ textured_draw :: proc(t: ^Textured, meshes: []Textured_Mesh, pass: wgpu.RenderPa
 	}
 }
 
-// Glass blends over what is behind it, so the farthest is drawn first.
-@(private)
-sort_transparent :: proc(t: ^Textured, view: matrix[4, 4]f32, train: [3]f32) {
+// Glass blends over what is behind it, so the farthest is drawn first. Returns how
+// many meshes are farther than the middle of the platform, at the origin.
+@(private, require_results)
+sort_transparent :: proc(t: ^Textured, view: matrix[4, 4]f32, train: [3]f32) -> (farther: int) {
 	for &mesh in t.transparent {
 		center := mesh.center + (train if mesh.body == .Train else 0)
 		mesh.depth = view[2, 0] * center.x + view[2, 1] * center.y + view[2, 2] * center.z
+		farther += int(mesh.depth < 0)
 	}
 	slice.stable_sort_by(t.transparent[:], proc(a, b: Textured_Mesh) -> bool {
 		return a.depth < b.depth
 	})
+	return
 }
 
 // Add a textured mesh to every later frame. Takes ownership of the memory, which
@@ -204,51 +206,11 @@ texture_view :: proc(id: Texture_Id) -> wgpu.TextureView {
 render_picture :: proc "c" (width, height: u32, srgb: b32) -> Texture_Id {
 	context = runtime.default_context()
 	format := wgpu.TextureFormat.RGBA8UnormSrgb if srgb else .RGBA8Unorm
-	levels := u32(bits.log2(uint(max(width, height)))) + 1
+	levels := full_levels(width, height)
 	texture := create_texture(format, {width, height, 1}, levels, usage = {.TextureBinding, .CopyDst, .RenderAttachment})
 	copy_canvas(r.queue, texture)
 
-	pipeline := create_pipeline(#load("mipmap.wgsl", string), {}, {}, format, false)
-	defer wgpu.RenderPipelineRelease(pipeline)
-	layout := wgpu.RenderPipelineGetBindGroupLayout(pipeline, 0)
-	defer wgpu.BindGroupLayoutRelease(layout)
-	encoder := wgpu.DeviceCreateCommandEncoder(r.device)
-	defer wgpu.CommandEncoderRelease(encoder)
-	level_view :: proc(texture: wgpu.Texture, format: wgpu.TextureFormat, level: u32) -> wgpu.TextureView {
-		return wgpu.TextureCreateView(texture, &{
-			format          = format,
-			dimension       = ._2D,
-			baseMipLevel    = level,
-			mipLevelCount   = 1,
-			arrayLayerCount = 1,
-			aspect          = .All,
-		})
-	}
-	for level in 1 ..< levels {
-		source := level_view(texture, format, level - 1)
-		defer wgpu.TextureViewRelease(source)
-		target := level_view(texture, format, level)
-		defer wgpu.TextureViewRelease(target)
-		bindings := bind_group(layout, {{textureView = source}, {sampler = r.clamped}})
-		defer wgpu.BindGroupRelease(bindings)
-		pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
-			colorAttachmentCount = 1,
-			colorAttachments = &wgpu.RenderPassColorAttachment{
-				view       = target,
-				depthSlice = wgpu.DEPTH_SLICE_UNDEFINED,
-				loadOp     = .Clear,
-				storeOp    = .Store,
-			},
-		})
-		defer wgpu.RenderPassEncoderRelease(pass)
-		wgpu.RenderPassEncoderSetPipeline(pass, pipeline)
-		wgpu.RenderPassEncoderSetBindGroup(pass, 0, bindings)
-		wgpu.RenderPassEncoderDraw(pass, 3, 1, 0, 0)
-		wgpu.RenderPassEncoderEnd(pass)
-	}
-	commands := wgpu.CommandEncoderFinish(encoder)
-	defer wgpu.CommandBufferRelease(commands)
-	wgpu.QueueSubmit(r.queue, {commands})
+	fill_mipmaps(texture, format, levels)
 
 	append(&r.pictures, wgpu.TextureCreateView(texture))
 	return Texture_Id(len(Asset) + len(r.pictures) - 1)

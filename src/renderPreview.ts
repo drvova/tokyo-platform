@@ -9,6 +9,8 @@ import { illuminate } from './illumination'
 import { buildModel } from './model'
 import { loadRenderer, type Renderer } from './render'
 import { buildTrain, runTrain } from './train'
+import { print, suspendedDebris } from './lift'
+import { sim } from './sim'
 import { transit } from './transit'
 
 // Compares the station at sunrise as drawn by Odin and by three.js.
@@ -32,6 +34,7 @@ async function loadStation(odin:Renderer) {
   odin.render_reflections(nose.value)
   const train=await buildTrain()
   odin.drawMeshes(train.children.filter(o=>o instanceof T.Mesh),true)
+  odin.floatDebris(print())
 
   const probes=await loadProbes()
   lightMaterials(model,probes)
@@ -41,12 +44,16 @@ async function loadStation(odin:Renderer) {
   await illuminate(scene,renderer,await readTexture('sunrise'),()=>{},new PMREMGenerator(renderer),()=>{})
   // Neither side has the train in its reflections.
   scene.add(train)
+  const showDebris=suspendedDebris(scene)
   const camera=new T.PerspectiveCamera(61,width/height,.045,420)
   camera.rotation.order='YXZ'
   // The capture's target is still bound.
   renderer.setRenderTarget(null)
   await renderer.compileAsync(scene,camera)
-  return {camera,train,render:()=>renderer.render(scene,camera)}
+  return {camera,train,render:()=>{
+    showDebris()
+    renderer.render(scene,camera)
+  }}
 }
 
 // A WebGPU canvas can be read only in the task that drew it.
@@ -72,6 +79,8 @@ try {
 
   const draw=()=>{
     const {position:{x,y,z},rotation}=camera
+    const {x:seconds,y:night,z:disk,w:crossingZ}=transit.field.value
+    odin.render_eclipse(seconds,night,disk,crossingZ)
     odin.render_frame(x,y,z,rotation.y,rotation.x,camera.fov*Math.PI/180,nose.value)
     const ours=pixels('odin')
     render()
@@ -92,13 +101,19 @@ try {
     }
     canvas('difference').getContext('2d')!.putImageData(difference,0,0)
     status.textContent=`Mean difference ${(sum/(width*height*3)).toFixed(4)} of 255, worst ${worst}, `
-      +`${(changed/(width*height)*100).toFixed(3)}% of pixels off by more than 1`
+      +`${(changed/(width*height)*100).toFixed(3)}% of pixels off by more than 1. `
+      +(transit.seconds<0?'No eclipse':`Eclipse at ${transit.seconds.toFixed(1)} s`)
   }
 
   camera.position.set(2.36,1.563,10.26)
   camera.rotation.set(-.17,.046,0)
-  let seconds=0
-  runTrain(train,seconds)
+  // Meeting the train sets off the eclipse, as on the site.
+  const advance=(dt:number)=>{
+    transit.advance(dt,camera.position.z,false)
+    runTrain(train,transit.railSeconds)
+  }
+  sim.call.sim_restart()
+  advance(0)
   draw()
 
   let queued=false
@@ -117,10 +132,12 @@ try {
     redraw()
   })
   addEventListener('keydown',e=>{
-    const wait={q:-.5,e:.5}[e.key]
-    if(wait){
-      seconds=Math.max(0,seconds+wait)
-      runTrain(train,seconds)
+    if(e.key==='q'||e.key==='e'){
+      if(e.key==='q'){
+        sim.call.sim_restart()
+        transit.age.value=0
+        advance(0)
+      }else advance(.5)
       redraw()
       return
     }

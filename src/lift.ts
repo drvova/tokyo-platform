@@ -10,7 +10,7 @@ import { random } from './parts'
 import { collapse, transit } from './transit'
 
 // These impossible return tickets are only visible between the two wave fronts.
-function print() {
+export function print() {
   const sheet=document.createElement('canvas')
   sheet.width=640
   sheet.height=320

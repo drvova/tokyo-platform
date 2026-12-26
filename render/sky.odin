@@ -11,9 +11,9 @@ Sky :: struct {
 
 @(private)
 sky_init :: proc(sky: ^Sky) {
-	sky.layout = bind_group_layout({texture_entry(0, ._2D), sampler_entry(1)})
+	sky.layout = bind_group_layout({texture_entry(0, ._2D), sampler_entry(1), texture_entry(2, ._2D), sampler_entry(3)})
 	sky.pipeline = create_pipeline(
-		#load("station.wgsl", string) + #load("sky.wgsl", string),
+		STATION_SHADER + #load("singularity.wgsl", string) + #load("sky.wgsl", string),
 		{r.frame_layout, sky.layout},
 		{},
 		SCENE_FORMAT,
@@ -33,7 +33,27 @@ sky_bind :: proc(sky: ^Sky) {
 			lodMaxClamp   = 32,
 			maxAnisotropy = 1,
 		})},
+		{textureView = wgpu.TextureCreateView(create_eddies())},
+		{sampler = surface_sampler(.Repeat, 1)},
 	})
+}
+
+// Even noise for the eclipse's clouds, stars and gas.
+@(private, require_results)
+create_eddies :: proc() -> wgpu.Texture {
+	SIZE :: 256
+	texels := make([]byte, SIZE * SIZE * 4)
+	defer delete(texels)
+	seed := Random(4413)
+	for &texel in texels {
+		texel = byte(random(&seed) * 256)
+	}
+	levels := full_levels(SIZE, SIZE)
+	size := wgpu.Extent3D{SIZE, SIZE, 1}
+	texture := create_texture(.RGBA8Unorm, size, levels, usage = {.TextureBinding, .CopyDst, .RenderAttachment})
+	write_texture(texture, 0, texels, SIZE * 4, SIZE, size)
+	fill_mipmaps(texture, .RGBA8Unorm, levels)
+	return texture
 }
 
 // Fills whatever the pass has left empty, so it follows everything opaque.

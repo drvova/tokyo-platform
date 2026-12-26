@@ -13,14 +13,18 @@ export type Renderer={
   render_frame(x:number,y:number,z:number,yaw:number,pitch:number,fov:number,trainNose:number):void
   // Captures what has been added so far, for reflections in every later frame.
   render_reflections(trainNose:number):void
+  // Outside an eclipse `seconds` is negative. The arguments are `transit.field`.
+  render_eclipse(seconds:number,night:number,disk:number,crossingZ:number):void
   // Draws the static shadow map once. Later changes to the meshes have no effect.
   castShadows(meshes:Mesh[]):void
   // Adds the station's batched meshes to every later frame, in their own materials
   // rather than `lightMaterials`'s. Odin lays the platform paving itself. It also
   // moves the train, whose meshes come from `buildTrain`.
   drawMeshes(meshes:Mesh[],isTrain?:boolean):void
+  // Lets tickets with this printed on them, and embers, float during the eclipse.
+  floatDebris(ticket:Texture):void
 }
-type Exports=Omit<Renderer,'castShadows'|'drawMeshes'> & {
+type Exports=Omit<Renderer,'castShadows'|'drawMeshes'|'floatDebris'> & {
   memory:WebAssembly.Memory
   render_alloc(size:number):number
   render_cast(positions:number,vertices:number,indices:number,count:number,instances:number,copies:number,twoSided:boolean):void
@@ -29,6 +33,7 @@ type Exports=Omit<Renderer,'castShadows'|'drawMeshes'> & {
   render_paint(vertices:number,vertexCount:number,indices:number,count:number,instances:number,copies:number,isTrain:boolean):void
   render_textured(vertices:number,vertexCount:number,indices:number,count:number,material:number,isTrain:boolean):void
   render_picture(width:number,height:number,srgb:boolean):number
+  render_debris(print:number):void
   render_loaded(asset:number,data:number,size:number):void
 }
 // Defined by the two scripts above, which ship with the Odin compiler.
@@ -233,7 +238,8 @@ export function loadRenderer():Promise<Renderer> {
       ready:()=>resolve({
         ...memory.exports,
         castShadows:meshes=>castShadows(memory.exports,meshes),
-        drawMeshes
+        drawMeshes,
+        floatDebris:ticket=>memory.exports.render_debris(textureId(ticket))
       }),
       fail:(at:number,length:number)=>{
         const error=Error(memory.loadString(at,length))
