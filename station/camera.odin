@@ -104,8 +104,14 @@ camera_start :: proc() {
 
 @(private="file")
 on_refused :: proc(session: rawptr, error: web.Value) {
-	if is_now(session) {
-		fail_camera(.Denied if web.get_text(error, "name") == "NotAllowedError" else .Camera, error)
+	if !is_now(session) {
+		return
+	}
+	// The visitor knows that they have refused.
+	if web.get_text(error, "name") == "NotAllowedError" {
+		fail_camera(.Denied)
+	} else {
+		fail_camera(.Camera, error)
 	}
 }
 
