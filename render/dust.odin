@@ -1,0 +1,46 @@
+package render
+
+import "vendor:wgpu"
+
+// Dust over the platform in 2026, and pollen in 2126. dust.wgsl moves it.
+@(private)
+Dust :: struct {
+	pipeline: wgpu.RenderPipeline,
+	specks:   wgpu.Buffer,
+}
+
+@(private)
+SPECKS :: 2300
+
+@(private)
+dust_init :: proc(d: ^Dust) {
+	d.pipeline = create_pipeline(
+		STATION_SHADER + #load("dust.wgsl", string),
+		{r.frame_layout},
+		{{
+			stepMode       = .Instance,
+			arrayStride    = size_of([3]f32),
+			attributeCount = 1,
+			attributes     = &wgpu.VertexAttribute{format = .Float32x3},
+		}},
+		SCENE_FORMAT,
+		true,
+		blend = .Add,
+	)
+
+	seed := Random(4338)
+	specks := make([][3]f32, SPECKS)
+	for &speck in specks {
+		speck.x = f32(random(&seed) * 9 - 4.5)
+		speck.y = f32(random(&seed) * 3.4 + .13)
+		speck.z = f32(random(&seed) * 108 - 54)
+	}
+	d.specks = upload_buffer({.Vertex}, specks)
+}
+
+@(private)
+dust_draw :: proc(d: Dust, pass: wgpu.RenderPassEncoder) {
+	wgpu.RenderPassEncoderSetPipeline(pass, d.pipeline)
+	wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, d.specks, 0, wgpu.BufferGetSize(d.specks))
+	wgpu.RenderPassEncoderDraw(pass, 6, SPECKS, 0, 0)
+}

@@ -78,7 +78,7 @@ Frame :: struct {
 	crossing_z:       f32,
 	is_future:        b32,
 	time:             f32,
-	_:                f32,
+	dust_time:        f32,
 	using avatar:     Avatar_Frame,
 }
 #assert(size_of(Frame) == 336)
@@ -124,6 +124,7 @@ Renderer :: struct {
 	pictures:       [dynamic]Image, // From `render_picture`.
 	sky:            Sky,
 	debris:         Debris,
+	dust:           Dust,
 	plants:         Plants,
 	drifters:       Drifters,
 	water:          Water,
@@ -228,6 +229,7 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	textured_init(&r.textured)
 	sky_init(&r.sky)
 	debris_init(&r.debris)
+	dust_init(&r.dust)
 	plants_init(&r.plants)
 	drifters_init(&r.drifters)
 	water_init(&r.water)
@@ -337,8 +339,9 @@ render_resize :: proc "c" (width, height: u32) {
 // Draw the next frame, `time` seconds after the start. Angles and the vertical field
 // of view are in radians, and speeds in meters per second. `age` runs from 0 in 2026
 // to 1 in 2126. Between the two, both are drawn and one turns into the other.
+// `dust_time` is `time` as the dust of 2026 lives it, which slows down with the train.
 @(export)
-render_frame :: proc "c" (x, y, z, yaw, pitch, fov, time, walking, train_nose, train_speed, age: f32) {
+render_frame :: proc "c" (x, y, z, yaw, pitch, fov, time, walking, train_nose, train_speed, age, dust_time: f32) {
 	context = runtime.default_context()
 	display := wgpu.SurfaceGetCurrentTexture(r.surface)
 	defer wgpu.TextureRelease(display.texture)
@@ -381,7 +384,7 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, time, walking, train_nose, t
 		if presence != .Absent {
 			avatar_cast(&r.avatar, encoder)
 		}
-		draw_scene(encoder, t.color.view, t.depth.view, eye, shot.view, shifted, era, bodies, train_nose, time, .Unseen if is_fading else presence, age)
+		draw_scene(encoder, t.color.view, t.depth.view, eye, shot.view, shifted, era, bodies, train_nose, time, .Unseen if is_fading else presence, age, dust_time if era == .Present else time)
 		if is_fading {
 			post_backdrop(&r.post, t, encoder, era, shot)
 			avatar_draw_over(&r.avatar, encoder, t.color.view, t.depth.view, era)
@@ -427,8 +430,10 @@ draw_scene :: proc(
 	train_nose, time: f32,
 	avatar := Presence.Absent,
 	age: f32 = 0,
+	dust_time: Maybe(f32) = nil, // Nil for a scene without dust.
 ) {
 	daylight := daylights[era]
+	drift, is_dusty := dust_time.?
 	eclipse := r.eclipse if era == .Present else {seconds = -1}
 	wgpu.QueueWriteBuffer(r.queue, r.frame, 0, &Frame{
 		view        = view,
@@ -447,6 +452,7 @@ draw_scene :: proc(
 		crossing_z  = eclipse.crossing_z,
 		is_future   = era == .Future,
 		time        = time,
+		dust_time   = drift,
 		avatar      = avatar_frame(r.avatar, era, age) if avatar != .Absent else NO_AVATAR,
 	}, size_of(Frame))
 	train := Placement{origin = {TRAIN_X, 0, train_nose}, is_train = true}
@@ -489,6 +495,9 @@ draw_scene :: proc(
 	sky_draw(&r.sky, pass, era)
 	farther := sort_transparent(&r.textured, view, train.origin)
 	textured_draw(&r.textured, r.textured.transparent[:farther], pass, bodies)
+	if is_dusty {
+		dust_draw(r.dust, pass)
+	}
 	if floats {
 		embers_draw(&r.debris, pass)
 	}

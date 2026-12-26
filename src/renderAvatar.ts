@@ -207,8 +207,9 @@ export function avatarHandler(
     if(!avatar.vrm)return
     if(avatar.vrm!==vrm){
       const old=vrm && loaded.toons.flatMap(maps)
+      // Only once it has loaded, so that a failure is not followed by a pose for its parts.
+      loaded=load(avatar.vrm)
       vrm=avatar.vrm
-      loaded=load(vrm)
       for(const texture of old??[])if(texture)discard(texture)
     }
     const {joints,skeletons,rigid,morphed,morphs,toons}=loaded

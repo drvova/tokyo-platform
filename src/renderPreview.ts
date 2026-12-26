@@ -5,7 +5,8 @@ import { batchScene } from './batch'
 import { checkTextureSupport, readTexture } from './ktx'
 import { loadSurfaces } from './surface'
 import { lightMaterials, loadProbes } from './materials'
-import { nose } from './daylight'
+import { nose, trainSpeed } from './daylight'
+import { dust } from './dust'
 import { illuminate } from './illumination'
 import { optics } from './optics'
 import { ageMaps, breeze } from './patina'
@@ -69,6 +70,7 @@ async function loadStation(odin:Renderer) {
   const laterSun=await illuminate(later,renderer,await readTexture('summer'),()=>{},filter,()=>{},true)
   // Neither side has the train in its reflections.
   scene.add(train)
+  const drift=dust(scene,sun),pollen=dust(later,laterSun)
   const showDebris=suspendedDebris(scene)
   const camera=new T.PerspectiveCamera(61,width/height,.045,420)
   camera.rotation.order='YXZ'
@@ -81,8 +83,10 @@ async function loadStation(odin:Renderer) {
   await avatar.ready
   const film=optics(renderer,camera,{scene,sun},{scene:later,sun:laterSun},weather,avatar)
   film.resize(width,height,1)
-  return {camera,train,avatar,render:(time:number,walking:number)=>{
+  return {camera,train,avatar,render:(time:number,walking:number,dustTime:number)=>{
     showDebris()
+    drift(dustTime)
+    pollen(time)
     breeze.value=time
     swim(time)
     fall(time)
@@ -112,22 +116,24 @@ try {
   odin.render_resize(width,height)
   const {camera,train,avatar,render}=await loadStation(odin)
 
-  let time=0,posed=0,walking=0
+  let time=0,drawn=0,dustTime=0,walking=0
   const draw=()=>{
     // The avatar walks on the spot, a step each half a second.
     const {steps}=sim
     steps.weight=1
-    steps.cycle+=(time-posed)*2*Math.PI
-    avatar.update(time-posed,time,steps,0)
-    posed=time
+    const dt=time-drawn
+    drawn=time
+    steps.cycle+=dt*2*Math.PI
+    avatar.update(dt,time,steps,0)
     odin.poseAvatar(avatar)
     const {position:{x,y,z},rotation}=camera
     const {x:seconds,y:night,z:disk,w:crossingZ}=transit.field.value
     odin.render_eclipse(seconds,night,disk,crossingZ)
-    const trainSpeed=transit.running?transit.velocity.value:0
-    odin.render_frame(x,y,z,rotation.y,rotation.x,camera.fov*Math.PI/180,time,walking,nose.value,trainSpeed,transit.age.value)
+    const speed=transit.running?transit.velocity.value:0
+    dustTime+=dt*(transit.running?speed/trainSpeed:1)
+    odin.render_frame(x,y,z,rotation.y,rotation.x,camera.fov*Math.PI/180,time,walking,nose.value,speed,transit.age.value,dustTime)
     const ours=pixels('odin')
-    render(time,walking)
+    render(time,walking,dustTime)
     walking=0
     const theirs=pixels('three')
     const difference=new ImageData(width,height)

@@ -19,6 +19,7 @@ struct Frame {
   crossing_z: f32,
   is_future: u32, // Whether this is 2126.
   time: f32, // Seconds, for the breeze and the water.
+  dust_time: f32, // Seconds, for the dust.
   // Into the avatar's shadow map: texture coordinates, then depth. Zero without one.
   avatar_projection: mat4x4f,
   // Between the avatar's eyes and at the throat, far below the ground without one.

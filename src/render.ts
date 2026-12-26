@@ -21,7 +21,8 @@ export type Renderer={
   render_frame(
     x:number,y:number,z:number,yaw:number,pitch:number,fov:number,
     time:number,walking:number,trainNose:number,trainSpeed:number,
-    age:number // From 0 in 2026 to 1 in 2126.
+    age:number, // From 0 in 2026 to 1 in 2126.
+    dustTime:number // `time` for the dust of 2026, which slows down with the train.
   ):void
   // Captures what has been added to one of `eras` so far, for reflections in its
   // later frames.
