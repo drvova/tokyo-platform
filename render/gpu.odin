@@ -2,10 +2,30 @@ package render
 
 import "vendor:wgpu"
 
-@(private)
-Vertex :: struct {
-	position, normal: [3]f32,
-	uv:               [2]f32,
+// Matches `Instance` in instance.wgsl.
+@(private, rodata)
+instance_attributes := [4]wgpu.VertexAttribute {
+	{format = .Float32x4, offset = 0, shaderLocation = 1},
+	{format = .Float32x4, offset = 16, shaderLocation = 2},
+	{format = .Float32x4, offset = 32, shaderLocation = 3},
+	{format = .Float32x4, offset = 48, shaderLocation = 4},
+}
+
+@(private, require_results)
+instance_layout :: proc() -> wgpu.VertexBufferLayout {
+	return {
+		stepMode       = .Instance,
+		arrayStride    = size_of(matrix[4, 4]f32),
+		attributeCount = len(instance_attributes),
+		attributes     = raw_data(&instance_attributes),
+	}
+}
+
+// Frees `data`, which came from the page through `render_alloc`.
+@(private, require_results)
+upload_buffer :: proc(usage: wgpu.BufferUsageFlags, data: []$T) -> wgpu.Buffer {
+	defer delete(data)
+	return wgpu.DeviceCreateBufferWithData(r.device, &{usage = usage}, data)
 }
 
 @(private, require_results)

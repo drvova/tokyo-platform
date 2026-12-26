@@ -73,6 +73,7 @@ Renderer :: struct {
 	sun:            wgpu.Buffer,
 	shadows:        Shadows,
 	floor:          Floor,
+	paint:          Paint,
 	output:         wgpu.RenderPipeline,
 	target:         Target,
 }
@@ -150,6 +151,7 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	r.sun = wgpu.DeviceCreateBufferWithData(device, &{usage = {.Uniform}}, sun_projection)
 	shadows_init(&r.shadows)
 	floor_init(&r.floor)
+	paint_init(&r.paint)
 	r.output = create_pipeline(#load("output.wgsl", string), {}, {}, DISPLAY_FORMAT, false)
 
 	r.loading = ~{}
@@ -182,6 +184,7 @@ create_bindings :: proc() {
 		})},
 	})
 	floor_bind(&r.floor)
+	paint_bind(&r.paint)
 }
 
 // Memory for the page to copy a file into, released by `render_loaded`.
@@ -285,6 +288,7 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, train_nose: f32) {
 		defer wgpu.RenderPassEncoderRelease(pass)
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.frame_bindings)
 		floor_draw(&r.floor, pass)
+		paint_draw(&r.paint, pass)
 		wgpu.RenderPassEncoderEnd(pass)
 	}
 	{

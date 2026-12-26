@@ -10,8 +10,8 @@ import { buildModel } from './model'
 import { loadRenderer } from './render'
 import { transit } from './transit'
 
-// Compares the platform floor, under the shadows of the whole station, as drawn
-// by Odin and by three.js.
+// Compares the surfaces the Odin renderer can draw with three.js, both under the
+// shadows of the whole station.
 const canvas=(id:string)=>document.querySelector<HTMLCanvasElement>('#'+id)!
 const status=document.querySelector('#status')!
 const {width,height}=canvas('odin')
@@ -28,10 +28,12 @@ async function loadReference() {
   model.updateMatrixWorld()
   const meshes=model.children.filter(o=>o instanceof T.Mesh)
   const casters=meshes.filter(o=>o.castShadow)
-  const floor=new T.Group().add(...meshes.filter(o=>o.material.userData.finish==='floor'))
-  lightMaterials(floor,await loadProbes())
+  const floor=meshes.filter(o=>o.material.userData.finish==='floor')
+  const paint=meshes.filter(o=>o.material.userData.finish==='paint' || o instanceof T.InstancedMesh)
+  const lit=new T.Group().add(...floor,...paint)
+  lightMaterials(lit,await loadProbes())
   // Everything else is needed only in the shadow map.
-  const unseen=new T.Group().add(...casters.filter(o=>o.parent!==floor).map(o=>{
+  const unseen=new T.Group().add(...casters.filter(o=>o.parent!==lit).map(o=>{
     const {side,alphaTest,map}=o.material
     const mesh=o.clone()
     mesh.material=new T.MeshBasicMaterial({side,alphaTest,map:alphaTest?map:null,colorWrite:false,depthWrite:false})
@@ -43,13 +45,13 @@ async function loadReference() {
   const scene=new T.Scene()
   scene.background=haze
   scene.fog=new T.FogExp2(haze,.0076)
-  scene.add(floor,unseen,sun,sun.target)
+  scene.add(lit,unseen,sun,sun.target)
   const camera=new T.PerspectiveCamera(61,width/height,.045,420)
   camera.rotation.order='YXZ'
   await renderer.compileAsync(scene,camera)
   renderer.render(scene,camera)
   unseen.visible=false
-  return {camera,casters,render:()=>renderer.render(scene,camera)}
+  return {camera,casters,paint,render:()=>renderer.render(scene,camera)}
 }
 
 // A WebGPU canvas can be read only in the task that drew it.
@@ -69,9 +71,10 @@ function report(error:unknown) {
 }
 
 try {
-  const [odin,{camera,casters,render}]=await Promise.all([loadRenderer(),loadReference()])
+  const [odin,{camera,casters,paint,render}]=await Promise.all([loadRenderer(),loadReference()])
   odin.render_resize(width,height)
   odin.castShadows(casters)
+  odin.drawPaint(paint)
 
   const draw=()=>{
     const {position:{x,y,z},rotation}=camera

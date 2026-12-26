@@ -10,15 +10,8 @@ struct Cut_Out {
 @group(1) @binding(1) var alpha: texture_2d<f32>;
 @group(1) @binding(2) var clamped: sampler;
 
-struct Instance {
-  @location(1) x: vec4f,
-  @location(2) y: vec4f,
-  @location(3) z: vec4f,
-  @location(4) origin: vec4f,
-}
-
-fn project(position: vec3f, i: Instance) -> vec4f {
-  return sun_projection * mat4x4f(i.x, i.y, i.z, i.origin) * vec4f(position, 1);
+fn project(position: vec3f, instance: Instance) -> vec4f {
+  return sun_projection * vec4f(place(position, instance), 1);
 }
 
 @vertex

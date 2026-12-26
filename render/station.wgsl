@@ -19,16 +19,8 @@ struct Frame {
 @group(0) @binding(5) var shadow_map: texture_depth_2d;
 @group(0) @binding(6) var shadow_sampler: sampler_comparison;
 
-struct Varyings {
-  @builtin(position) clip: vec4f,
-  @location(0) position: vec3f,
-  @location(1) normal: vec3f,
-  @location(2) uv: vec2f,
-}
-
-@vertex
-fn vertex(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f) -> Varyings {
-  return Varyings(frame.projection * frame.view * vec4f(position, 1), position, normal, uv);
+fn project(position: vec3f) -> vec4f {
+  return frame.projection * (frame.view * vec4f(position, 1));
 }
 
 const PI = 3.141592653589793;
@@ -37,7 +29,7 @@ const PROBE_ORIGIN = vec3f(-7.75, -.75, -55.75);
 const PROBE_PITCH = .5;
 const TRAIN_LENGTH = 240.;
 // Reflectance of a dielectric seen head on.
-const F0 = .04;
+const DIELECTRIC = .04;
 
 // Tangent frame from screen derivatives, so meshes need no tangents. BC5
 // stores x and y; z follows from unit length.
@@ -113,38 +105,60 @@ fn specular_lobe(roughness: f32, nl: f32, nv: f32, nh: f32) -> f32 {
   return visibility * a2 / (d * d * PI);
 }
 
-// Radiance leaving a rough, non-metallic surface towards the eye, after fog.
-// `normal` includes the normal map.
-fn shade(in: Varyings, color: vec3f, surface_roughness: f32, normal: vec3f) -> vec3f {
-  let position = in.position;
-  let geometry_normal = normalize(in.normal);
-  let bend = (frame.view * vec4f(geometry_normal, 0)).xyz;
-  let curvature = max(abs(dpdx(bend)), abs(dpdy(bend)));
-  let roughness = min(max(surface_roughness, .045) + max(curvature.x, max(curvature.y, curvature.z)), 1.);
+struct Surface {
+  position: vec3f,
+  geometry_normal: vec3f, // Before normal mapping.
+  normal: vec3f,
+  color: vec3f,
+  roughness: f32,
+  metalness: f32,
+  emission: vec3f,
+}
 
-  let to_eye = normalize(frame.eye - position);
-  let nv = saturate(dot(normal, to_eye));
-  let dfg = textureSampleLevel(dfg_table, clamped, vec2f(roughness, nv), 0).xy;
+// Light reflected once, and light bounced again between facets, by a surface
+// lit evenly from all sides. After Fdez-Aguera.
+struct Scattering {
+  single: vec3f,
+  multiple: vec3f,
+}
+
+fn scatter(f0: vec3f, dfg: vec2f) -> Scattering {
   let escaped = 1 - (dfg.x + dfg.y);
+  let single = f0 * dfg.x + dfg.y;
+  let average = f0 + (1 - f0) * .047619;
+  return Scattering(single, single * average / (1 - escaped * average) * escaped);
+}
 
-  let nl = saturate(dot(normal, frame.sun));
+// Radiance leaving a surface towards the eye, after fog. `clip` is the
+// fragment's position builtin.
+fn shade(s: Surface, clip: vec4f) -> vec3f {
+  let bend = (frame.view * vec4f(s.geometry_normal, 0)).xyz;
+  let curvature = max(abs(dpdx(bend)), abs(dpdy(bend)));
+  let roughness = min(max(s.roughness, .045) + max(curvature.x, max(curvature.y, curvature.z)), 1.);
+  let diffuse = s.color * (1 - s.metalness);
+  let f0 = mix(vec3f(DIELECTRIC), s.color, s.metalness);
+
+  let to_eye = normalize(frame.eye - s.position);
+  let nv = saturate(dot(s.normal, to_eye));
+  let dfg = textureSampleLevel(dfg_table, clamped, vec2f(roughness, nv), 0).xy;
+
+  let nl = saturate(dot(s.normal, frame.sun));
   let half_way = normalize(frame.sun + to_eye);
   let vh = saturate(dot(to_eye, half_way));
   let grazing = exp2((-5.55473 * vh - 6.98316) * vh);
-  let fresnel = F0 * (1 - grazing) + grazing;
-  let sun = nl * frame.sun_power * train_shadow(position) * station_shadow(position, normal, in.clip.xy);
-  let lobe = specular_lobe(roughness, nl, nv, saturate(dot(normal, half_way)));
-  let repeated = 1 + F0 * (1 / (1 - escaped) - 1);
-  let direct = sun * (color / PI * (1 - fresnel) + fresnel * lobe * repeated);
+  let transmitted = 1 - mix(DIELECTRIC, 1., grazing);
+  let sun = nl * frame.sun_power * train_shadow(s.position) * station_shadow(s.position, s.normal, clip.xy);
+  let lobe = specular_lobe(roughness, nl, nv, saturate(dot(s.normal, half_way)));
+  let repeated = 1 + f0 * (1 / (dfg.x + dfg.y) - 1);
+  let direct = sun * (diffuse / PI * transmitted + mix(f0, vec3f(1), grazing) * lobe * repeated);
 
-  // Light bounced more than once between facets, after Fdez-Aguera.
-  let single = F0 * dfg.x + dfg.y;
-  let average = F0 + (1 - F0) * .047619;
-  let multiple = single * average / (1 - escaped * average) * escaped;
-  let indirect = probe_light(position, normal) * (color * (1 - single - multiple) + multiple);
+  let dielectric = scatter(vec3f(DIELECTRIC), dfg);
+  let metal = scatter(s.color, dfg);
+  let indirect = probe_light(s.position, s.normal) * (diffuse * (1 - dielectric.single - dielectric.multiple)
+    + mix(dielectric.multiple, metal.multiple, s.metalness));
 
   // `clip.w` holds the reciprocal of the distance in front of the eye.
-  let depth = 1 / in.clip.w;
+  let depth = 1 / clip.w;
   let fog = 1 - exp(-frame.fog_density * frame.fog_density * depth * depth);
-  return mix(direct + indirect, frame.fog_color, fog);
+  return mix(direct + indirect + s.emission, frame.fog_color, fog);
 }

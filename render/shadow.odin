@@ -47,17 +47,13 @@ shadows_init :: proc(s: ^Shadows) {
 	s.bindings = bind_group(sun_layout, {{buffer = r.sun, size = size_of(matrix[4, 4]f32)}})
 	s.cut_out_layout = bind_group_layout({uniform_entry(0), texture_entry(1, ._2D), sampler_entry(2)})
 
-	module := shader_module(#load("shadow.wgsl", string))
+	module := shader_module(#load("instance.wgsl", string) + #load("shadow.wgsl", string))
 	defer wgpu.ShaderModuleRelease(module)
 	position := wgpu.VertexAttribute{format = .Float32x3, shaderLocation = 0}
-	columns: [4]wgpu.VertexAttribute
-	for &column, i in columns {
-		column = {format = .Float32x4, offset = u64(i * size_of([4]f32)), shaderLocation = u32(i + 1)}
-	}
 	uv := wgpu.VertexAttribute{format = .Float32x2, shaderLocation = 5}
 	buffers := [?]wgpu.VertexBufferLayout {
 		{stepMode = .Vertex, arrayStride = size_of([3]f32), attributeCount = 1, attributes = &position},
-		{stepMode = .Instance, arrayStride = size_of(matrix[4, 4]f32), attributeCount = 4, attributes = raw_data(&columns)},
+		instance_layout(),
 		{stepMode = .Vertex, arrayStride = size_of([2]f32), attributeCount = 1, attributes = &uv},
 	}
 	for &kind, cut_out in s.pipelines {
@@ -184,12 +180,6 @@ render_shadows :: proc "c" () {
 	}
 	delete(s.casters)
 	s.casters = nil
-}
-
-@(private, require_results)
-upload_buffer :: proc(usage: wgpu.BufferUsageFlags, data: []$T) -> wgpu.Buffer {
-	defer delete(data)
-	return wgpu.DeviceCreateBufferWithData(r.device, &{usage = usage}, data)
 }
 
 // World to the shadow map's clip space, with depth 1 nearest the sun.

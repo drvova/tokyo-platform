@@ -14,6 +14,18 @@ struct Finish {
 
 const TILE = vec2f(.295, .59);
 
+struct Varyings {
+  @builtin(position) clip: vec4f,
+  @location(0) position: vec3f,
+  @location(1) normal: vec3f,
+  @location(2) uv: vec2f,
+}
+
+@vertex
+fn vertex(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f) -> Varyings {
+  return Varyings(project(position), position, normal, uv);
+}
+
 @fragment
 fn fragment(in: Varyings) -> @location(0) vec4f {
   let ground = in.position.xz;
@@ -44,10 +56,11 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let roughness = clamp(finish.roughness * base.a - .105 + random * .072 + grout * .35
     + abs(pits - .09) * .34 + (1 - scuffs) * .36, .32, .94);
 
-  let mapped = perturb_normal(normalize(in.normal), in.position, in.uv,
+  let geometry_normal = normalize(in.normal);
+  let mapped = perturb_normal(geometry_normal, in.position, in.uv,
     textureSample(normal_map, repeating, in.uv).xy, finish.normal_strength);
   let slope = sign(from_center) * bevel;
   let normal = normalize(mapped + vec3f(slope.x, 0, slope.y) * .184);
 
-  return vec4f(shade(in, color, roughness, normal), 1);
+  return vec4f(shade(Surface(in.position, geometry_normal, normal, color, roughness, 0, vec3f()), in.clip), 1);
 }

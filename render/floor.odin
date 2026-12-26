@@ -11,6 +11,12 @@ Floor :: struct {
 	vertices, indices: wgpu.Buffer,
 }
 
+@(private)
+Floor_Vertex :: struct {
+	position, normal: [3]f32,
+	uv:               [2]f32,
+}
+
 // Matches `Finish` in floor.wgsl.
 @(private)
 Finish :: struct {
@@ -40,7 +46,7 @@ FLOOR_REPEAT :: 3.54
 
 @(private)
 floor_init :: proc(floor: ^Floor) {
-	vertices: [len(floor_slabs) * 4]Vertex
+	vertices: [len(floor_slabs) * 4]Floor_Vertex
 	indices: [len(floor_slabs) * 6]u16
 	for slab, i in floor_slabs {
 		// Positions in metres give separate slabs one continuous surface.
@@ -65,16 +71,16 @@ floor_init :: proc(floor: ^Floor) {
 		sampler_entry(5),
 	})
 	attributes := [?]wgpu.VertexAttribute {
-		{format = .Float32x3, offset = u64(offset_of(Vertex, position)), shaderLocation = 0},
-		{format = .Float32x3, offset = u64(offset_of(Vertex, normal)), shaderLocation = 1},
-		{format = .Float32x2, offset = u64(offset_of(Vertex, uv)), shaderLocation = 2},
+		{format = .Float32x3, offset = u64(offset_of(Floor_Vertex, position)), shaderLocation = 0},
+		{format = .Float32x3, offset = u64(offset_of(Floor_Vertex, normal)), shaderLocation = 1},
+		{format = .Float32x2, offset = u64(offset_of(Floor_Vertex, uv)), shaderLocation = 2},
 	}
 	floor.pipeline = create_pipeline(
 		#load("station.wgsl", string) + #load("floor.wgsl", string),
 		{r.frame_layout, floor.layout},
 		{{
 			stepMode       = .Vertex,
-			arrayStride    = size_of(Vertex),
+			arrayStride    = size_of(Floor_Vertex),
 			attributeCount = len(attributes),
 			attributes     = raw_data(&attributes),
 		}},
