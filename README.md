@@ -2,6 +2,8 @@
 
 Walk through Tokyo’s Kōenji Station at sunset in 2026 or in the summer of 2126.
 
+This is an [Odin](https://odin-lang.org) and WebGPU port of [norio/tokyo-platform](https://github.com/norio/tokyo-platform), which was made with TypeScript and Three.js.
+
 [Play the demo](https://drvova.github.io/tokyo-platform/) · [Start in 2126](https://drvova.github.io/tokyo-platform/?year=2126)
 
 Mobile devices run in first person without loading VRM avatars to reduce memory usage. Move with the left stick and drag to look around.
