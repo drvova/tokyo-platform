@@ -8,15 +8,15 @@ import type { WebcamExports } from './webcam'
 import { yieldPage } from './startup'
 import { StartupError } from './ui'
 
-// The largest texture or canvas that every WebGPU device has.
-export const maxSize=8192
-
 // Page side of the Odin package in render/. It draws to the page's only canvas.
 export type Renderer={
-  render_resize(width:number,height:number):void
+  // Suits the canvas to a window of so many CSS pixels, each `density` pixels of the screen.
+  // `chosen` is how many to draw for each instead, or zero. Returns the vertical field of
+  // view in degrees.
+  render_fit(width:number,height:number,density:number,chosen:number):number
   // Draws the frame `time` seconds after the start, on top of the ones before it.
   render_frame(
-    x:number,y:number,z:number,yaw:number,pitch:number,roll:number,fov:number,
+    x:number,y:number,z:number,yaw:number,pitch:number,roll:number,
     time:number,walking:number, // Speed on foot.
     trainNose:number,trainSpeed:number,
     age:number, // From 0 in 2026 to 1 in 2126.
@@ -41,7 +41,7 @@ export type Renderer={
   // between `begin` and `end`, and `now` is in milliseconds.
   render_perf_show(visible:boolean):void
   render_perf_begin(now:number):void
-  render_perf_end(now:number,width:number,heap:number,future:boolean):void
+  render_perf_end(now:number,heap:number,future:boolean):void
   // What the last frame took. `gpuMs` is zero where the GPU cannot tell.
   stats():{draws:number,triangles:number,gpuMs:number}
   // Waits until the GPU has done everything asked of it so far.
@@ -61,7 +61,7 @@ type Exports=Omit<Renderer,'build'|'obstacles'|'loadAvatar'|'moveAvatar'|'see'|'
   render_settle():void
   render_build(trainNose:number):number
   render_picture(width:number,height:number,srgb:boolean,mipmapped:boolean):number
-  render_loaded(asset:number,data:number,size:number):void
+  render_loaded(asset:number,data:number,size:number):number
 }
 // Defined by the two scripts above, which ship with the Odin compiler.
 type OdinRuntime={
@@ -94,7 +94,6 @@ export function loadRenderer(onProgress:(loaded:number)=>void,onLost:(error:Star
   const {odin}=window as unknown as {odin:OdinRuntime}
   const memory=new odin.WasmMemoryInterface()
   const gpu=new odin.WebGPUInterface(memory)
-  const assets=new Map<string,number>()
   const {canvases,imports:canvas}=canvasHandler(memory)
   const obstacles:{x:number,z:number,w:number,d:number,height:number}[]=[]
   // What `render_picture` copies.
@@ -121,19 +120,15 @@ export function loadRenderer(onProgress:(loaded:number)=>void,onLost:(error:Star
   }
 
   return new Promise((resolve,reject)=>{
-    let arrived=0
     const load=async(asset:number,name:string)=>{
       const bytes=await read(name)
-      onProgress(++arrived/assets.size)
-      memory.exports.render_loaded(asset,give(memory.exports,bytes),bytes.length)
+      onProgress(memory.exports.render_loaded(asset,give(memory.exports,bytes),bytes.length))
     }
     odin.runWasm(url,null,{wgpu:gpu.getInterface(),canvas,page:{
       // Matches `Limits` in render/render.odin.
       limits:()=>Number(isMobile) | Number(forceNoBC)<<1,
       load:(asset:number,at:number,length:number)=>{
-        const name=memory.loadString(at,length)
-        assets.set(name,asset)
-        load(asset,name).catch(reject)
+        load(asset,memory.loadString(at,length)).catch(reject)
       },
       block:(x:number,z:number,w:number,d:number,height:number)=>{
         obstacles.push({x,z,w,d,height})

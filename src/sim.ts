@@ -7,8 +7,8 @@ type Procedures={
   sim_moments():number
   sim_add_obstacle(x:number,z:number,w:number,d:number,height:number):number
   sim_travel():void
-  sim_advance(dt:number,nose:number,viewerZ:number,streaming:boolean):void
-  sim_update(dt:number,time:number,fov:number):void
+  sim_advance(now:number):number
+  sim_update(dt:number,fov:number):void
   sim_restart():void
   sim_halt():void
   sim_next_mode():void
@@ -32,7 +32,7 @@ type Procedures={
 const layout={
   timeline:{
     flags:['running','future'],
-    numbers:['rail_seconds','seconds','impact_z','age','rate','night','disk']
+    numbers:['time','dust_time','rail_seconds','nose','train_speed','seconds','impact_z','age','night','disk']
   },
   steps:{
     flags:[],

@@ -15,14 +15,41 @@ crossing_runs_once_and_ends_in_the_future :: proc(t: ^testing.T) {
 	crossings := 0
 	for _ in 0 ..< 60 * 60 {
 		before := timeline.seconds
-		// The nose passes the viewer after about 12 s of the timetable.
-		timeline_advance(&timeline, FRAME, -180 + 14.85 * timeline.rail_seconds, 0, false)
+		timeline_advance(&timeline, FRAME, 0, false)
 		crossings += int(before < 0 && timeline.seconds >= 0)
 		testing.expect(t, timeline.rate >= 0 && timeline.night >= 0 && timeline.night <= 1)
 	}
 	testing.expect_value(t, crossings, 1)
 	testing.expect_value(t, timeline.age, 1)
 	testing.expect_value(t, timeline.seconds, -1)
+}
+
+@(test)
+long_pauses_count_as_one_step :: proc(t: ^testing.T) {
+	timeline: Timeline
+	timeline_init(&timeline)
+	testing.expect_value(t, timeline_tick(&timeline, 5000), 0)
+	testing.expect(t, abs(timeline_tick(&timeline, 5020) - 0.02) < 1e-12)
+	testing.expect_value(t, timeline_tick(&timeline, 90000), 0.072)
+	testing.expect_value(t, timeline_tick(&timeline, 80000), 0)
+	testing.expect(t, abs(timeline.time - 0.092) < 1e-12)
+}
+
+@(test)
+dust_and_train_stop_in_the_crossing :: proc(t: ^testing.T) {
+	timeline: Timeline
+	timeline_init(&timeline)
+	testing.expect(t, abs(timeline.nose + 76.05) < 1e-9)
+	timeline_restart(&timeline)
+	timeline.seconds = 5
+	timeline_advance(&timeline, FRAME, 0, false)
+	testing.expect_value(t, timeline.train_speed, 0)
+	testing.expect_value(t, timeline.dust_time, 0)
+	timeline.running = false
+	timeline_advance(&timeline, FRAME, 0, false)
+	testing.expect_value(t, timeline.dust_time, FRAME)
+	timeline.rail_seconds = HEADWAY
+	testing.expect(t, abs(train_nose(timeline.rail_seconds) + 76.05) < 1e-9)
 }
 
 @(test)
@@ -33,7 +60,7 @@ travelling_by_hand_prevents_the_crossing :: proc(t: ^testing.T) {
 	timeline_travel(&timeline)
 	timeline_travel(&timeline)
 	for _ in 0 ..< 60 * 30 {
-		timeline_advance(&timeline, FRAME, 0, 0, false)
+		timeline_advance(&timeline, FRAME, 0, false)
 		testing.expect_value(t, timeline.seconds, -1)
 	}
 	testing.expect_value(t, timeline.age, 0)

@@ -35,10 +35,9 @@ render_perf_begin :: proc "c" (now: f64) {
 	r.perf_start = time.tick_now()
 }
 
-// After that. `width` is that of the canvas in CSS pixels, and `heap` what the page uses
-// of its memory in bytes.
+// After that. `heap` is what the page uses of its memory in bytes.
 @(export)
-render_perf_end :: proc "c" (now, width, heap: f64, future: b32) {
+render_perf_end :: proc "c" (now, heap: f64, future: b32) {
 	context = runtime.default_context()
 	cpu_ms := time.duration_milliseconds(time.tick_since(r.perf_start))
 	means, is_due := perf.end(&r.perf, now, cpu_ms)
@@ -52,7 +51,7 @@ render_perf_end :: proc "c" (now, width, heap: f64, future: b32) {
 		triangles = r.stats.triangles,
 		heap      = heap,
 		size      = r.target.size,
-		scale     = f64(r.target.size.x) / width,
+		scale     = r.scale,
 	}
 	if future {
 		reading.water = .Mirrored if r.uses_mirrors else .Screen

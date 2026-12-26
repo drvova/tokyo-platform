@@ -82,16 +82,22 @@ sim_travel :: proc "c" () {
 	timeline_travel(&world.timeline)
 }
 
+// Moves the timetable on to the frame of `now`, in milliseconds. Returns the seconds since
+// the one before.
 @(export)
-sim_advance :: proc "c" (dt, nose, viewer_z: f64, streaming: bool) {
-	timeline_advance(&world.timeline, dt, nose, viewer_z, streaming)
+sim_advance :: proc "c" (now: f64) -> f64 {
+	dt := timeline_tick(&world.timeline, now)
+	// Hold the crossing while leaving stream mode, too.
+	streaming := world.output.stream || world.output.blend > 0
+	timeline_advance(&world.timeline, dt, world.output.z, streaming)
+	return dt
 }
 
-// `fov` is vertical, in degrees.
+// Moves the player and the camera. `fov` is vertical, in degrees.
 @(export)
-sim_update :: proc "c" (dt, time, fov: f64) {
+sim_update :: proc "c" (dt, fov: f64) {
 	world.input = controls_read(world.controls, fov)
-	world_update(&world, dt, time)
+	world_update(&world, dt, world.timeline.time)
 }
 
 @(export)

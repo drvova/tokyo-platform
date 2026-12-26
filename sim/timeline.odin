@@ -9,17 +9,27 @@ DURATION :: 14.65
 
 // The train's nose reaches the viewer this far ahead of them.
 CROSSING_LEAD :: 6
+TRAIN_SPEED   :: 14.85 // Meters per second.
 AGE_SECONDS   :: 3.35
+
+// A train passes this often, in seconds.
+@(private)
+HEADWAY :: 58
 
 // One crossing per playthrough. The clock for the train can stop while the
 // camera, player's footfalls, and objects caught in the tide keep moving.
 Timeline :: struct {
+	last:         Maybe(f64), // When the last frame was.
+	time:         f64, // Seconds since the first frame, but for longer pauses.
+	dust_time:    f64, // Slows down with the train.
 	running:      bool,
 	triggered:    bool,
 	future:       bool,
 	// Manual travel takes priority, including during a crossing.
 	manual:       bool,
 	rail_seconds: f64,
+	nose:         f64, // Where the front of the train is along the platform.
+	train_speed:  f64, // Meters per second.
 	// Seconds from the crossing, or -1 outside one.
 	seconds:      f64,
 	impact_z:     f64,
@@ -33,7 +43,7 @@ Timeline :: struct {
 }
 
 timeline_init :: proc "contextless" (t: ^Timeline) {
-	t^ = {seconds = -1, rate = 1}
+	t^ = {seconds = -1, rate = 1, nose = train_nose(0), train_speed = TRAIN_SPEED}
 }
 
 // Travelling back leaves the train timetable running without rearming the event.
@@ -53,8 +63,26 @@ timeline_restart :: proc "contextless" (t: ^Timeline) {
 	t.running = true
 }
 
-timeline_advance :: proc "contextless" (t: ^Timeline, dt, nose, viewer_z: f64, streaming: bool) {
-	if !streaming && !t.triggered && t.running && nose >= viewer_z + CROSSING_LEAD && t.rail_seconds > 0 {
+@(private, require_results)
+train_nose :: proc "contextless" (rail_seconds: f64) -> f64 {
+	// Out of sight in the south.
+	START :: -180
+	return math.mod(rail_seconds + 7, HEADWAY) * TRAIN_SPEED + START
+}
+
+// Returns the seconds since the frame before, at most what still looks like one step.
+// `now` is in milliseconds.
+@(require_results)
+timeline_tick :: proc "contextless" (t: ^Timeline, now: f64) -> (dt: f64) {
+	LONGEST :: 0.072
+	dt = clamp((now - (t.last.? or_else now)) * 0.001, 0, LONGEST)
+	t.last = now
+	t.time += dt
+	return
+}
+
+timeline_advance :: proc "contextless" (t: ^Timeline, dt, viewer_z: f64, streaming: bool) {
+	if !streaming && !t.triggered && t.running && train_nose(t.rail_seconds) >= viewer_z + CROSSING_LEAD && t.rail_seconds > 0 {
 		t.seconds = 0
 		t.impact_z = viewer_z
 		t.triggered = true
@@ -81,6 +109,9 @@ timeline_advance :: proc "contextless" (t: ^Timeline, dt, nose, viewer_z: f64, s
 		t.rail_seconds += dt * rate
 	}
 	t.rate = rate if t.running else 0
+	t.nose = train_nose(t.rail_seconds)
+	t.train_speed = TRAIN_SPEED * t.rate
+	t.dust_time += dt * (rate if t.running else 1)
 	t.night = math.smoothstep(0.47, 1.3, s) * (1 - math.smoothstep(COLLAPSE - 0.08, COLLAPSE + 0.74, s))
 	size := math.smoothstep(REVEAL, REVEAL + 0.9, s) * (1 - math.smoothstep(10.94, COLLAPSE, s))
 	ring := max(0, s - REVEAL - 0.89)

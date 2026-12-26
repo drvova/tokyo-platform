@@ -1,5 +1,4 @@
 import { audio } from './audio'
-import { transit } from './transit'
 import { sim } from './sim'
 import { texts } from './texts'
 import type { stationUI } from './ui'
@@ -16,7 +15,7 @@ const pointerKinds=['mouse','touch','pen']
 const reaction={begin:1,focus:2,capture:4,lock:8}
 
 export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<typeof stationUI>,avatar?:ReturnType<typeof createAvatar>) {
-  const {call,output,moments}=sim
+  const {call,output,moments,timeline}=sim
   for(const {x,z,w,d,height} of odin.obstacles){
     if(!call.sim_add_obstacle(x,z,w,d,height))throw Error('Too many obstacles')
   }
@@ -43,11 +42,11 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
     if(knob)stickKnob.style.transform=`translate(${(knob[0]*radius).toFixed(1)}px,${(knob[1]*radius).toFixed(1)}px)`
   }
   function listen(){
-    audio.audio_start(transit.age,moments.reveal,moments.collapse,moments.duration)
+    audio.audio_start(timeline.age,moments.reveal,moments.collapse,moments.duration)
   }
   const locked=()=>document.pointerLockElement===canvas
   function begin(){
-    transit.running=true
+    timeline.running=true
     listen()
     if(!output.stream)help(false)
   }
@@ -92,7 +91,7 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
     help(!locked())
   })
   window.addEventListener('blur',()=>{clear();audio.audio_pause()})
-  window.addEventListener('focus',()=>{if(transit.running)listen()})
+  window.addEventListener('focus',()=>{if(timeline.running)listen()})
   canvas.addEventListener('pointerdown',event=>{
     if(!document.body.classList.contains('ready'))return
     const {pointerId,pointerType,button,clientX,clientY}=event
@@ -118,7 +117,7 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
   canvas.addEventListener('lostpointercapture',endLook)
   canvas.addEventListener('dblclick',()=>call.sim_front())
   // iOS Safari reliably unlocks AudioContext on touchend as well as pointerdown.
-  canvas.addEventListener('touchend',()=>{if(transit.running)listen()},{passive:true})
+  canvas.addEventListener('touchend',()=>{if(timeline.running)listen()},{passive:true})
 
   if(stick){
     stick.addEventListener('pointerdown',event=>{
@@ -142,7 +141,7 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
   function cross(){
     ui.acknowledgeTravel()
     if(!output.stream)begin()
-    transit.travel()
+    call.sim_travel()
     canvas.focus()
   }
   document.querySelectorAll('#cross,#mobileCross,#returnHint').forEach(button=>button.addEventListener('click',cross))
@@ -178,17 +177,17 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
     if(key>=0)call.sim_key_release(key)
   })
   // Returns where the camera is, and how fast the player moves.
-  function update(dt:number,t:number,fov:number){
-    call.sim_update(dt,t,fov)
+  function update(dt:number,fov:number){
+    call.sim_update(dt,fov)
     const {x,z,blend,camera_x,camera_y,camera_z}=output
     if(output.footfall){
       const {foot_x,foot_z,foot_side,foot_speed}=output
-      const wet=transit.age>.5?odin.render_footstep(foot_x,foot_z,t):0
-      audio.audio_step(foot_speed,wet,foot_side,Math.abs(x)>2.95,transit.age)
+      const wet=timeline.age>.5?odin.render_footstep(foot_x,foot_z,timeline.time):0
+      audio.audio_step(foot_speed,wet,foot_side,Math.abs(x)>2.95,timeline.age)
     }
-    audio.audio_update(x,z,output.view_yaw,transit.nose,transit.seconds,transit.age,transit.night)
+    audio.audio_update(x,z,output.view_yaw,timeline.nose,timeline.seconds,timeline.age,timeline.night)
     // The avatar looks at the lens, not at its shaking.
-    avatar?.update(dt,t,blend>0?{lens:[camera_x,camera_y,camera_z],blend}:undefined)
+    avatar?.update(dt,timeline.time,blend>0?{lens:[camera_x,camera_y,camera_z],blend}:undefined)
     return {
       x:camera_x,y:camera_y+output.shake_y,z:camera_z,
       yaw:output.camera_yaw+output.shake_yaw,
@@ -197,10 +196,5 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
       speed:output.motion
     }
   }
-  return {
-    update,
-    get z(){return output.z},
-    // Hold the automatic train event while leaving stream mode.
-    get streaming(){return output.stream || output.blend>0}
-  }
+  return {update}
 }

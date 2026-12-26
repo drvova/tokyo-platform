@@ -33,7 +33,7 @@ export function perfMonitor(odin: Renderer, initialVisible: boolean, resize: () 
     toggle: () => show(!document.body.classList.contains('perf')),
     begin: odin.render_perf_begin,
     end(now: number, future: boolean) {
-      odin.render_perf_end(now, window.visualViewport?.width ?? innerWidth, memory?.usedJSHeapSize ?? 0, future)
+      odin.render_perf_end(now, memory?.usedJSHeapSize ?? 0, future)
     }
   }
 }

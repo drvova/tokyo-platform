@@ -8,7 +8,7 @@ const mobile=process.argv.includes('--mobile')
 const dir='.cache/'+(process.argv.slice(2).find(a=>!a.startsWith('--'))||'profile')
 const plugin={name:'measure',enforce:'pre',transform(src,id){
   if(id.endsWith('/src/main.ts'))return src
-    .replace('frame(prev)','window.bench={odin,sim};frame(prev)')
+    .replace('frame(performance.now())','window.bench={odin,sim};frame(performance.now())')
     .replaceAll('requestAnimationFrame(frame)','void 0')
 }}
 const server=await createServer({plugins:[plugin],server:{host:'127.0.0.1',port:5379,strictPort:true,watch:null,hmr:false}})
@@ -69,15 +69,13 @@ try{
     await page.evaluate(async([name,age,x,z,yaw,pitch])=>{
       const {odin,sim}=window.bench
       const nose=name==='train'?22:-61.2
-      const aspect=innerWidth/innerHeight
-      const fov=(68-(aspect-1)*9)*Math.PI/180
       odin.render_eclipse(-1,0,0,0)
       odin.render_mirrors(name==='planar')
       window.bench.draw=i=>{
         const time=9.55+i/60
         odin.moveAvatar({time,dt:1/60,position:{x:sim.output.x,y:0,z:sim.output.z},yaw:sim.output.facing,crouch:0,
           steps:sim.steps,opacity:Number(name.startsWith('avatar')),isCut:i===-15})
-        odin.render_frame(x,1.564,z-i*.022,yaw+i*.0017,pitch,0,fov,time,0,nose+i*14.85/60,14.85,age,time)
+        odin.render_frame(x,1.564,z-i*.022,yaw+i*.0017,pitch,0,time,0,nose+i*14.85/60,14.85,age,time)
       }
       odin.render_time(false)
       for(let i=-15;i<=0;i++)window.bench.draw(i)

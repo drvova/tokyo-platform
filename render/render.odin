@@ -16,6 +16,7 @@ import "core:math/linalg"
 import "core:time"
 import "cull"
 import "perf"
+import "screen"
 import "vendor:wgpu"
 import "webcam"
 
@@ -169,6 +170,8 @@ Renderer :: struct {
 	perf:           perf.Meter,
 	perf_start:     time.Tick, // Of the page's work on the frame.
 	target:         Target, // Remade whenever the canvas changes size.
+	scale:          f64, // Pixels of the canvas for each one of CSS.
+	fov:            f32, // Vertical, in radians.
 }
 
 @(private)
@@ -357,15 +360,16 @@ render_alloc :: proc "c" (size: i32) -> [^]byte {
 	return raw_data(make([]byte, size))
 }
 
+// Returns the share of the files that have arrived.
 @(export)
-render_loaded :: proc "c" (asset: Asset, data: [^]byte, size: i32) {
+render_loaded :: proc "c" (asset: Asset, data: [^]byte, size: i32) -> f32 {
 	context = runtime.default_context()
 	file := data[:size]
 	defer delete(file)
 	texture, ok := upload_asset(asset, file)
 	if !ok {
 		fail(.Mistake, fmt.tprintf("Cannot read %s", asset_names[asset]))
-		return
+		return 0
 	}
 	r.textures[asset] = wgpu.TextureCreateView(texture)
 	r.loading -= {asset}
@@ -373,11 +377,26 @@ render_loaded :: proc "c" (asset: Asset, data: [^]byte, size: i32) {
 		create_bindings()
 		ready()
 	}
+	return 1 - f32(card(r.loading)) / len(Asset)
 }
 
+// Suit the canvas to a window of so many CSS pixels, each `density` pixels of the screen.
+// `chosen` is how many to draw for each instead, or zero. Returns the vertical field of
+// view in degrees.
 @(export)
-render_resize :: proc "c" (width, height: u32) {
+render_fit :: proc "c" (width, height, density, chosen: f64) -> f64 {
 	context = runtime.default_context()
+	fit := screen.fit({width, height}, density, chosen, .Memory in r.limits)
+	r.fov = f32(fit.fov * math.PI / 180)
+	r.scale = f64(fit.size.x) / width
+	if r.target.size != {f32(fit.size.x), f32(fit.size.y)} {
+		resize(expand_values(fit.size))
+	}
+	return fit.fov
+}
+
+@(private)
+resize :: proc(width, height: u32) {
 	wgpu.SurfaceConfigure(r.surface, &{
 		device      = r.device,
 		usage       = {.RenderAttachment},
@@ -392,12 +411,12 @@ render_resize :: proc "c" (width, height: u32) {
 }
 
 // Draw the next frame, `time` seconds after the start. The camera turns by `yaw`, then
-// `pitch`, then `roll`. Angles and the vertical field
-// of view are in radians, and speeds in meters per second. `age` runs from 0 in 2026
-// to 1 in 2126. Between the two, both are drawn and one turns into the other.
+// `pitch`, then `roll`. Angles are in radians, and speeds in meters per second. `age`
+// runs from 0 in 2026 to 1 in 2126. Between the two, both are drawn and one turns into
+// the other.
 // `dust_time` is `time` as the dust of 2026 lives it, which slows down with the train.
 @(export)
-render_frame :: proc "c" (x, y, z, yaw, pitch, roll, fov, time, walking, train_nose, train_speed, age, dust_time: f32) {
+render_frame :: proc "c" (x, y, z, yaw, pitch, roll, time, walking, train_nose, train_speed, age, dust_time: f32) {
 	context = runtime.default_context()
 	r.stats.draws, r.stats.triangles = 0, 0
 	timer_begin(&r.timer)
@@ -411,7 +430,7 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, roll, fov, time, walking, train_n
 	eye := [3]f32{x, y, z}
 	shot := Shot{
 		view        = view_matrix(eye, yaw, pitch, roll),
-		projection  = projection_matrix(fov, t.size.x / t.size.y, NEAR, FAR),
+		projection  = projection_matrix(r.fov, t.size.x / t.size.y, NEAR, FAR),
 		time        = time,
 		walking     = walking,
 		train_speed = train_speed,
