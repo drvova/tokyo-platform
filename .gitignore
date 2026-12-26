@@ -3,5 +3,9 @@ dist/
 .cache/
 /sim/sim.wasm
 /sim/sim-test
+/render/render.wasm
+/render/render-test
+/render/odin.js
+/render/wgpu.js
 /previews/
 *.log

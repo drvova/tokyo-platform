@@ -35,4 +35,6 @@ npm run dev
 
 The timetable, movement, collision and camera are an Odin package in `sim/`, compiled to WebAssembly by `npm run dev` and `npm run build`. After editing it, run `npm run sim` to rebuild and `npm run sim:test` to test it natively. Rendering is TypeScript with three.js.
 
+An Odin WebGPU renderer is being built in `render/`. So far it draws the platform floor and is not part of the site. Run `npm run render`, then open `/render.html` on the development server to compare it with three.js. `npm run render:test` tests its texture decoding.
+
 [MIT License](LICENSE) · [Asset credits](CREDITS.md)

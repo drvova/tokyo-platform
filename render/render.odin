@@ -1,0 +1,310 @@
+/*
+WebGPU renderer for the station.
+
+The page fetches files and draws canvas textures. Everything else happens here:
+decoding, geometry, uniforms and passes. The scene is drawn in linear light to
+a half-float target with a reversed depth buffer, then encoded for display.
+*/
+package render
+
+import "base:runtime"
+import "core:fmt"
+import "core:math"
+import "core:math/linalg"
+import "vendor:wgpu"
+
+foreign import page "page"
+
+@(default_calling_convention = "contextless", private)
+foreign page {
+	// Answered by `render_loaded` with the file, or RGBA rows for `Scuffs`.
+	load :: proc(asset: Asset, name: string) ---
+	ready :: proc() ---
+	fail :: proc(message: string) ---
+}
+
+@(private)
+SCENE_FORMAT   :: wgpu.TextureFormat.RGBA16Float
+@(private)
+DEPTH_FORMAT   :: wgpu.TextureFormat.Depth32Float
+@(private)
+DISPLAY_FORMAT :: wgpu.TextureFormat.BGRA8Unorm
+
+@(private)
+SUN_DIRECTION :: [3]f32{.55, .245, -.8} // Not normalized.
+@(private)
+SUN_POWER     :: [3]f32{15.8, 9.18, 4.77}
+@(private)
+FOG_COLOR     :: [3]f32{.65, .556, .46}
+@(private)
+FOG_DENSITY   :: .0076
+
+@(private)
+NEAR :: .045
+@(private)
+FAR  :: 420
+
+// Matches `Frame` in station.wgsl.
+@(private)
+Frame :: struct {
+	view, projection: matrix[4, 4]f32,
+	eye:              [3]f32,
+	train_nose:       f32,
+	sun:              [3]f32,
+	fog_density:      f32,
+	sun_power:        [3]f32,
+	_:                f32,
+	fog_color:        [3]f32,
+	_:                f32,
+}
+#assert(size_of(Frame) == 192)
+
+@(private)
+Renderer :: struct {
+	instance:       wgpu.Instance,
+	surface:        wgpu.Surface,
+	device:         wgpu.Device,
+	queue:          wgpu.Queue,
+	loading:        bit_set[Asset],
+	textures:       [Asset]wgpu.TextureView,
+	frame:          wgpu.Buffer,
+	frame_layout:   wgpu.BindGroupLayout,
+	frame_bindings: wgpu.BindGroup,
+	floor:          Floor,
+	output:         wgpu.RenderPipeline,
+	target:         Target,
+}
+
+// Remade whenever the canvas changes size.
+@(private)
+Target :: struct {
+	color, depth:           wgpu.Texture,
+	color_view, depth_view: wgpu.TextureView,
+	bindings:               wgpu.BindGroup,
+	aspect:                 f32,
+}
+
+@(private)
+r: Renderer
+
+main :: proc() {
+	r.instance = wgpu.CreateInstance()
+	r.surface = wgpu.InstanceCreateSurface(r.instance, &{
+		nextInChain = &wgpu.SurfaceSourceCanvasHTMLSelector{
+			sType    = .SurfaceSourceCanvasHTMLSelector,
+			selector = "#odin",
+		},
+	})
+	wgpu.InstanceRequestAdapter(
+		r.instance,
+		&{compatibleSurface = r.surface, powerPreference = .HighPerformance},
+		{callback = on_adapter},
+	)
+}
+
+@(private)
+on_adapter :: proc "c" (status: wgpu.RequestAdapterStatus, adapter: wgpu.Adapter, message: string, _, _: rawptr) {
+	if status != .Success {
+		fail(message)
+		return
+	}
+	if !wgpu.AdapterHasFeature(adapter, .TextureCompressionBC) {
+		fail("This GPU cannot sample BC textures")
+		return
+	}
+	features := [?]wgpu.FeatureName{.TextureCompressionBC}
+	wgpu.AdapterRequestDevice(adapter, &{
+		requiredFeatureCount = len(features),
+		requiredFeatures     = raw_data(&features),
+		uncapturedErrorCallbackInfo = {callback = on_error},
+	}, {callback = on_device})
+}
+
+@(private)
+on_error :: proc "c" (_: ^wgpu.Device, _: wgpu.ErrorType, message: string, _, _: rawptr) {
+	fail(message)
+}
+
+@(private)
+on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, message: string, _, _: rawptr) {
+	context = runtime.default_context()
+	if status != .Success {
+		fail(message)
+		return
+	}
+	r.device = device
+	r.queue = wgpu.DeviceGetQueue(device)
+	r.frame = wgpu.DeviceCreateBuffer(device, &{usage = {.Uniform, .CopyDst}, size = size_of(Frame)})
+	r.frame_layout = bind_group_layout({
+		uniform_entry(0),
+		texture_entry(1, ._3D),
+		texture_entry(2, ._2D),
+		sampler_entry(3),
+	})
+	floor_init(&r.floor)
+	r.output = create_pipeline(#load("output.wgsl", string), {}, {}, DISPLAY_FORMAT, false)
+
+	r.loading = ~{}
+	for name, asset in asset_names {
+		load(asset, name)
+	}
+}
+
+@(private)
+create_bindings :: proc() {
+	dfg := upload_dfg()
+	r.frame_bindings = bind_group(r.frame_layout, {
+		{buffer = r.frame, size = size_of(Frame)},
+		{textureView = r.textures[.Probes]},
+		{textureView = dfg},
+		{sampler = wgpu.DeviceCreateSampler(r.device, &{
+			magFilter     = .Linear,
+			minFilter     = .Linear,
+			lodMaxClamp   = 32,
+			maxAnisotropy = 1,
+		})},
+	})
+	floor_bind(&r.floor)
+}
+
+// Memory for the page to copy a file into, released by `render_loaded`.
+@(export)
+render_alloc :: proc "c" (size: i32) -> [^]byte {
+	context = runtime.default_context()
+	return raw_data(make([]byte, size))
+}
+
+@(export)
+render_loaded :: proc "c" (asset: Asset, data: [^]byte, size: i32) {
+	context = runtime.default_context()
+	file := data[:size]
+	defer delete(file)
+	texture, ok := upload_asset(asset, file)
+	if !ok {
+		fail(fmt.tprintf("Cannot read %s", asset_names[asset]))
+		return
+	}
+	r.textures[asset] = wgpu.TextureCreateView(texture)
+	r.loading -= {asset}
+	if r.loading == {} {
+		create_bindings()
+		ready()
+	}
+}
+
+@(export)
+render_resize :: proc "c" (width, height: u32) {
+	context = runtime.default_context()
+	wgpu.SurfaceConfigure(r.surface, &{
+		device      = r.device,
+		usage       = {.RenderAttachment},
+		format      = DISPLAY_FORMAT,
+		width       = width,
+		height      = height,
+		presentMode = .Fifo,
+		alphaMode   = .Opaque,
+	})
+	if r.target.bindings != nil {
+		wgpu.BindGroupRelease(r.target.bindings)
+		wgpu.TextureViewRelease(r.target.color_view)
+		wgpu.TextureViewRelease(r.target.depth_view)
+		wgpu.TextureDestroy(r.target.color)
+		wgpu.TextureDestroy(r.target.depth)
+		wgpu.TextureRelease(r.target.color)
+		wgpu.TextureRelease(r.target.depth)
+	}
+	t := Target{aspect = f32(width) / f32(height)}
+	size := wgpu.Extent3D{width, height, 1}
+	t.color = create_texture(SCENE_FORMAT, size, usage = {.RenderAttachment, .TextureBinding})
+	t.depth = create_texture(DEPTH_FORMAT, size, usage = {.RenderAttachment})
+	t.color_view = wgpu.TextureCreateView(t.color)
+	t.depth_view = wgpu.TextureCreateView(t.depth)
+	layout := wgpu.RenderPipelineGetBindGroupLayout(r.output, 0)
+	defer wgpu.BindGroupLayoutRelease(layout)
+	t.bindings = bind_group(layout, {{textureView = t.color_view}})
+	r.target = t
+}
+
+// Angles and the vertical field of view are in radians.
+@(export)
+render_frame :: proc "c" (x, y, z, yaw, pitch, fov, train_nose: f32) {
+	context = runtime.default_context()
+	display := wgpu.SurfaceGetCurrentTexture(r.surface)
+	defer wgpu.TextureRelease(display.texture)
+	display_view := wgpu.TextureCreateView(display.texture)
+	defer wgpu.TextureViewRelease(display_view)
+
+	eye := [3]f32{x, y, z}
+	wgpu.QueueWriteBuffer(r.queue, r.frame, 0, &Frame{
+		view        = view_matrix(eye, yaw, pitch),
+		projection  = projection_matrix(fov, r.target.aspect),
+		eye         = eye,
+		train_nose  = train_nose,
+		sun         = linalg.normalize(SUN_DIRECTION),
+		sun_power   = SUN_POWER,
+		fog_color   = FOG_COLOR,
+		fog_density = FOG_DENSITY,
+	}, size_of(Frame))
+
+	encoder := wgpu.DeviceCreateCommandEncoder(r.device)
+	defer wgpu.CommandEncoderRelease(encoder)
+	{
+		pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
+			colorAttachmentCount = 1,
+			colorAttachments = &wgpu.RenderPassColorAttachment{
+				view       = r.target.color_view,
+				depthSlice = wgpu.DEPTH_SLICE_UNDEFINED,
+				loadOp     = .Clear,
+				storeOp    = .Store,
+				clearValue = {f64(FOG_COLOR.r), f64(FOG_COLOR.g), f64(FOG_COLOR.b), 1},
+			},
+			depthStencilAttachment = &{
+				view            = r.target.depth_view,
+				depthLoadOp     = .Clear,
+				depthStoreOp    = .Discard,
+				depthClearValue = 0,
+			},
+		})
+		defer wgpu.RenderPassEncoderRelease(pass)
+		wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.frame_bindings)
+		floor_draw(&r.floor, pass)
+		wgpu.RenderPassEncoderEnd(pass)
+	}
+	{
+		pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
+			colorAttachmentCount = 1,
+			colorAttachments = &wgpu.RenderPassColorAttachment{
+				view       = display_view,
+				depthSlice = wgpu.DEPTH_SLICE_UNDEFINED,
+				loadOp     = .Clear,
+				storeOp    = .Store,
+			},
+		})
+		defer wgpu.RenderPassEncoderRelease(pass)
+		wgpu.RenderPassEncoderSetPipeline(pass, r.output)
+		wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.target.bindings)
+		wgpu.RenderPassEncoderDraw(pass, 3, 1, 0, 0)
+		wgpu.RenderPassEncoderEnd(pass)
+	}
+	commands := wgpu.CommandEncoderFinish(encoder)
+	defer wgpu.CommandBufferRelease(commands)
+	wgpu.QueueSubmit(r.queue, {commands})
+}
+
+@(private, require_results)
+view_matrix :: proc "contextless" (eye: [3]f32, yaw, pitch: f32) -> matrix[4, 4]f32 {
+	turn := linalg.matrix4_rotate_f32(yaw, {0, 1, 0}) * linalg.matrix4_rotate_f32(pitch, {1, 0, 0})
+	return linalg.transpose(turn) * linalg.matrix4_translate_f32(-eye)
+}
+
+// Depth runs from 1 at the near plane to 0 at the far one.
+@(private, require_results)
+projection_matrix :: proc "contextless" (fov, aspect: f32) -> (m: matrix[4, 4]f32) {
+	scale := 1 / math.tan(fov / 2)
+	m[0, 0] = scale / aspect
+	m[1, 1] = scale
+	m[2, 2] = NEAR / f32(FAR - NEAR)
+	m[2, 3] = FAR * NEAR / f32(FAR - NEAR)
+	m[3, 2] = -1
+	return
+}

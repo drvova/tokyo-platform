@@ -1,0 +1,124 @@
+// Shared by every material lit by the station: the frame, the sun and the
+// probe field. Vectors are in world space.
+
+struct Frame {
+  view: mat4x4f,
+  projection: mat4x4f,
+  eye: vec3f,
+  train_nose: f32,
+  sun: vec3f,
+  fog_density: f32,
+  sun_power: vec3f,
+  fog_color: vec3f,
+}
+@group(0) @binding(0) var<uniform> frame: Frame;
+@group(0) @binding(1) var probes: texture_3d<f32>;
+@group(0) @binding(2) var dfg_table: texture_2d<f32>;
+@group(0) @binding(3) var clamped: sampler;
+
+struct Varyings {
+  @builtin(position) clip: vec4f,
+  @location(0) position: vec3f,
+  @location(1) normal: vec3f,
+  @location(2) uv: vec2f,
+}
+
+@vertex
+fn vertex(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f) -> Varyings {
+  return Varyings(frame.projection * frame.view * vec4f(position, 1), position, normal, uv);
+}
+
+const PI = 3.141592653589793;
+const PROBE_CELLS = vec3f(32, 12, 224);
+const PROBE_ORIGIN = vec3f(-7.75, -.75, -55.75);
+const PROBE_PITCH = .5;
+const TRAIN_LENGTH = 240.;
+// Reflectance of a dielectric seen head on.
+const F0 = .04;
+
+// Tangent frame from screen derivatives, so meshes need no tangents. BC5
+// stores x and y; z follows from unit length.
+fn perturb_normal(normal: vec3f, position: vec3f, uv: vec2f, sampled: vec2f, strength: f32) -> vec3f {
+  let across = cross(normal, dpdx(position));
+  let down = cross(-dpdy(position), normal);
+  let duv_x = dpdx(uv);
+  let duv_y = -dpdy(uv);
+  let tangent = down * duv_x.x + across * duv_y.x;
+  let bitangent = down * duv_x.y + across * duv_y.y;
+  let longest = max(dot(tangent, tangent), dot(bitangent, bitangent));
+  let scale = select(inverseSqrt(longest), 0., longest == 0.);
+  let xy = sampled * 2 - 1;
+  let z = sqrt(saturate(1 - dot(xy, xy)));
+  let slope = xy * strength * scale;
+  return normalize(tangent * slope.x + bitangent * slope.y + normal * z);
+}
+
+// Light arriving from each side of the cell, weighted by how far the normal
+// faces it, fading to a sky gradient outside the station.
+fn probe_light(position: vec3f, normal: vec3f) -> vec3f {
+  let outdoors = smoothstep(6.4, 8., abs(position.x)) + smoothstep(51., 56., abs(position.z))
+    + smoothstep(3.9, 5., position.y) + smoothstep(.3, 1.8, -position.y);
+  let sky = mix(vec3f(.125, .098, .082), vec3f(.48, .57, .73), normal.y * .5 + .5);
+  if (outdoors >= 1) {
+    return sky;
+  }
+  let cell = clamp((position + normal * .185 - PROBE_ORIGIN) / PROBE_PITCH, vec3f(), PROBE_CELLS - 1);
+  let at = (cell + .5) / PROBE_CELLS;
+  let face = select(vec3f(1, 3, 5), vec3f(0, 2, 4), normal >= vec3f());
+  let weight = normal * normal;
+  let light = textureSampleLevel(probes, clamped, vec3f((face.x + at.x) / 6, at.yz), 0).rgb * weight.x
+    + textureSampleLevel(probes, clamped, vec3f((face.y + at.x) / 6, at.yz), 0).rgb * weight.y
+    + textureSampleLevel(probes, clamped, vec3f((face.z + at.x) / 6, at.yz), 0).rgb * weight.z;
+  return mix(light, sky, outdoors);
+}
+
+// Soft shadow of the arriving train: how much of the sunbeam its box covers.
+fn train_shadow(position: vec3f) -> f32 {
+  let a = (vec3f(-7.42, -.37, frame.train_nose - TRAIN_LENGTH) - position) / frame.sun;
+  let b = (vec3f(-4.56, 2.72, frame.train_nose) - position) / frame.sun;
+  let enter = min(a, b);
+  let leave = max(a, b);
+  let covered = min(leave.x, min(leave.y, leave.z)) - max(0., max(enter.x, max(enter.y, enter.z)));
+  return 1 - smoothstep(0., .138, covered);
+}
+
+// GGX distribution times Smith visibility.
+fn specular_lobe(roughness: f32, nl: f32, nv: f32, nh: f32) -> f32 {
+  let alpha = roughness * roughness;
+  let a2 = alpha * alpha;
+  let visibility = .5 / max(nl * sqrt(a2 + (1 - a2) * nv * nv) + nv * sqrt(a2 + (1 - a2) * nl * nl), 1e-6);
+  let d = 1 - nh * nh * (1 - a2);
+  return visibility * a2 / (d * d * PI);
+}
+
+// Radiance leaving a rough, non-metallic surface towards the eye, after fog.
+// `geometry_normal` is the interpolated normal, before normal mapping.
+fn shade(color: vec3f, surface_roughness: f32, normal: vec3f, geometry_normal: vec3f, position: vec3f, depth: f32) -> vec3f {
+  let bend = (frame.view * vec4f(geometry_normal, 0)).xyz;
+  let curvature = max(abs(dpdx(bend)), abs(dpdy(bend)));
+  let roughness = min(max(surface_roughness, .045) + max(curvature.x, max(curvature.y, curvature.z)), 1.);
+
+  let to_eye = normalize(frame.eye - position);
+  let nv = saturate(dot(normal, to_eye));
+  let dfg = textureSampleLevel(dfg_table, clamped, vec2f(roughness, nv), 0).xy;
+  let escaped = 1 - (dfg.x + dfg.y);
+
+  let nl = saturate(dot(normal, frame.sun));
+  let half_way = normalize(frame.sun + to_eye);
+  let vh = saturate(dot(to_eye, half_way));
+  let grazing = exp2((-5.55473 * vh - 6.98316) * vh);
+  let fresnel = F0 * (1 - grazing) + grazing;
+  let sun = nl * frame.sun_power * train_shadow(position);
+  let lobe = specular_lobe(roughness, nl, nv, saturate(dot(normal, half_way)));
+  let repeated = 1 + F0 * (1 / (1 - escaped) - 1);
+  let direct = sun * (color / PI * (1 - fresnel) + fresnel * lobe * repeated);
+
+  // Light bounced more than once between facets, after Fdez-Aguera.
+  let single = F0 * dfg.x + dfg.y;
+  let average = F0 + (1 - F0) * .047619;
+  let multiple = single * average / (1 - escaped * average) * escaped;
+  let indirect = probe_light(position, normal) * (color * (1 - single - multiple) + multiple);
+
+  let fog = 1 - exp(-frame.fog_density * frame.fog_density * depth * depth);
+  return mix(direct + indirect, frame.fog_color, fog);
+}

@@ -7,6 +7,8 @@
   "scripts": {
     "sim": "odin build sim -target:js_wasm32 -o:speed -vet -strict-style -out:sim/sim.wasm",
     "sim:test": "odin test sim -vet -strict-style -out:sim/sim-test",
+    "render": "cp $(odin root)/core/sys/wasm/js/odin.js $(odin root)/vendor/wgpu/wgpu.js render/ && odin build render -target:js_wasm32 -extra-linker-flags:--export-table -o:speed -vet -strict-style -out:render/render.wasm",
+    "render:test": "odin test render/zstd -vet -strict-style -out:render/render-test && odin test render/ktx2 -vet -strict-style -out:render/render-test",
     "predev": "npm run sim",
     "dev": "vite --port 5326 --strictPort",
     "prebuild": "npm run sim",
