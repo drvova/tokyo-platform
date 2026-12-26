@@ -44,12 +44,10 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let roughness = clamp(finish.roughness * base.a - .105 + random * .072 + grout * .35
     + abs(pits - .09) * .34 + (1 - scuffs) * .36, .32, .94);
 
-  let geometry_normal = normalize(in.normal);
-  let mapped = perturb_normal(geometry_normal, in.position, in.uv,
+  let mapped = perturb_normal(normalize(in.normal), in.position, in.uv,
     textureSample(normal_map, repeating, in.uv).xy, finish.normal_strength);
   let slope = sign(from_center) * bevel;
   let normal = normalize(mapped + vec3f(slope.x, 0, slope.y) * .184);
 
-  // `clip.w` holds the reciprocal of the distance in front of the eye.
-  return vec4f(shade(color, roughness, normal, geometry_normal, in.position, 1 / in.clip.w), 1);
+  return vec4f(shade(in, color, roughness, normal), 1);
 }

@@ -99,15 +99,7 @@ floor_bind :: proc(floor: ^Floor) {
 		{textureView = r.textures[.Floor_Normal]},
 		{textureView = r.textures[.Asphalt]},
 		{textureView = r.textures[.Scuffs]},
-		{sampler = wgpu.DeviceCreateSampler(r.device, &{
-			addressModeU  = .Repeat,
-			addressModeV  = .Repeat,
-			magFilter     = .Linear,
-			minFilter     = .Linear,
-			mipmapFilter  = .Linear,
-			lodMaxClamp   = 32,
-			maxAnisotropy = 8,
-		})},
+		{sampler = surface_sampler(.Repeat)},
 	})
 }
 

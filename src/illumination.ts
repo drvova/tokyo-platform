@@ -28,6 +28,30 @@ function depthOnlyShadowNode(light:T.DirectionalLight, lightShadow:T.Directional
   return node
 }
 
+// The key light and its one static shadow map.
+export function sunlight(renderer:WebGPURenderer,future=false) {
+  const sun=new T.DirectionalLight(future?summerPower:solarPower,1)
+  sun.position.copy(future?summerSun:sunDir).multiplyScalar(128)
+  sun.castShadow=true
+  const {shadow}=sun
+  const backend=renderer.backend as unknown as {device?:{limits:{maxTextureDimension2D:number}}}
+  const max=backend.device?.limits.maxTextureDimension2D??8192
+  const w=Math.min(isMobile?4096:8192,max)
+  shadow.mapSize.set(w,w/2)
+  Object.assign(shadow.camera,{left:-46,right:46,bottom:-22,top:24,near:2,far:223})
+  if(future)Object.assign(shadow.camera,{left:-54,right:54,bottom:-38,top:38})
+  shadow.camera.updateProjectionMatrix()
+  shadow.normalBias=.008
+  shadow.bias=-.000013
+  shadow.radius=1.58
+  shadow.autoUpdate=false
+  shadow.needsUpdate=true
+  ;(shadow as unknown as {shadowNode?:unknown}).shadowNode=depthOnlyShadowNode(sun,shadow)
+  renderer.shadowMap.enabled=true
+  renderer.shadowMap.type=T.PCFShadowMap
+  return sun
+}
+
 function skyDome(panorama:T.Texture,future:boolean) {
   const sunVec=future?summerSun:sunDir
   const sunNode=uniform(sunVec)
@@ -103,25 +127,7 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
     fog.color.lerpColors(dusk,night,fade)
     fog.density=future?.0079:.0076+.003*fade
   }
-  const sun=new T.DirectionalLight(future?summerPower:solarPower,1)
-  sun.position.copy(future?summerSun:sunDir).multiplyScalar(128)
-  sun.castShadow=true
-  const {shadow}=sun
-  const backend=renderer.backend as unknown as {device?:{limits:{maxTextureDimension2D:number}}}
-  const max=backend.device?.limits.maxTextureDimension2D??8192
-  const w=Math.min(isMobile?4096:8192,max)
-  shadow.mapSize.set(w,w/2)
-  Object.assign(shadow.camera,{left:-46,right:46,bottom:-22,top:24,near:2,far:223})
-  if(future)Object.assign(shadow.camera,{left:-54,right:54,bottom:-38,top:38})
-  shadow.camera.updateProjectionMatrix()
-  shadow.normalBias=.008
-  shadow.bias=-.000013
-  shadow.radius=1.58
-  shadow.autoUpdate=false
-  shadow.needsUpdate=true
-  ;(shadow as unknown as {shadowNode?:unknown}).shadowNode=depthOnlyShadowNode(sun,shadow)
-  renderer.shadowMap.enabled=true
-  renderer.shadowMap.type=T.PCFShadowMap
+  const sun=sunlight(renderer,future)
   scene.add(sun,sun.target,skyDome(panorama,future))
 
   // Pre-filter the sunlit station itself, including emission and baked bounce,

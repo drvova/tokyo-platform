@@ -1,5 +1,6 @@
 package render
 
+import "core:math/bits"
 import "core:slice"
 import "vendor:wgpu"
 
@@ -24,9 +25,7 @@ asset_names := [Asset]string {
 }
 
 @(private)
-SCUFFS_SIZE   :: 2048
-@(private)
-SCUFFS_LEVELS :: 12
+SCUFFS_SIZE :: 2048
 
 // Six directions side by side along x, half-float RGBA.
 @(private)
@@ -46,7 +45,7 @@ upload_asset :: proc(asset: Asset, file: []byte) -> (texture: wgpu.Texture, ok: 
 		if len(file) != SCUFFS_SIZE * SCUFFS_SIZE * 4 {
 			return nil, false
 		}
-		return upload_scuffs(file), true
+		return upload_channel(file, SCUFFS_SIZE, SCUFFS_SIZE, 0), true
 	case .Probes:
 		row := PROBES.width * 8
 		if len(file) != int(row * PROBES.height * PROBES.depthOrArrayLayers) {
@@ -76,30 +75,33 @@ upload_blocks :: proc(source: ktx2.Texture) -> wgpu.Texture {
 	return texture
 }
 
-// Only red is sampled. Rows arrive top first and are stored bottom first.
+// Keep one channel of a canvas, with mipmaps. Rows arrive top first and are
+// stored bottom first.
 @(private, require_results)
-upload_scuffs :: proc(rgba: []byte) -> wgpu.Texture {
+upload_channel :: proc(rgba: []byte, width, height, channel: int) -> wgpu.Texture {
 	pixels := slice.reinterpret([][4]u8, rgba)
-	size := SCUFFS_SIZE
-	level := make([]u8, size * size)
+	level := make([]u8, width * height)
 	defer delete(level)
 	for &texel, i in level {
-		x, y := i % size, i / size
-		texel = pixels[(size - 1 - y) * size + x].r
+		x, y := i % width, i / width
+		texel = pixels[(height - 1 - y) * width + x][channel]
 	}
-	texture := create_texture(.R8Unorm, {SCUFFS_SIZE, SCUFFS_SIZE, 1}, SCUFFS_LEVELS)
-	for i in u32(0) ..< SCUFFS_LEVELS {
-		write_texture(texture, i, level[:size * size], u32(size), u32(size), {u32(size), u32(size), 1})
+	levels := u32(bits.log2(uint(max(width, height)))) + 1
+	texture := create_texture(.R8Unorm, {u32(width), u32(height), 1}, levels)
+	w, h := width, height
+	for i in 0 ..< levels {
+		write_texture(texture, i, level[:w * h], u32(w), u32(h), {u32(w), u32(h), 1})
 		// Average into the front of the same memory, which is always behind the reads.
-		half := size / 2
-		for y in 0 ..< half {
-			for x in 0 ..< half {
-				at := y * 2 * size + x * 2
-				sum := u32(level[at]) + u32(level[at + 1]) + u32(level[at + size]) + u32(level[at + size + 1])
-				level[y * half + x] = u8((sum + 2) / 4)
+		half_w, half_h := max(1, w / 2), max(1, h / 2)
+		for y in 0 ..< half_h {
+			top, bottom := y * 2 * w, min(y * 2 + 1, h - 1) * w
+			for x in 0 ..< half_w {
+				left, right := x * 2, min(x * 2 + 1, w - 1)
+				sum := u32(level[top + left]) + u32(level[top + right]) + u32(level[bottom + left]) + u32(level[bottom + right])
+				level[y * half_w + x] = u8((sum + 2) / 4)
 			}
 		}
-		size = half
+		w, h = half_w, half_h
 	}
 	return texture
 }

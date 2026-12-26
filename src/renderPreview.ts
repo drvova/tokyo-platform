@@ -1,15 +1,17 @@
 import * as T from 'three'
 import { WebGPURenderer } from 'three/webgpu'
-import { buildDeck } from './deck'
 import { batchScene } from './batch'
 import { checkTextureSupport, readTexture } from './ktx'
 import { loadSurfaces } from './surface'
 import { lightMaterials, loadProbes } from './materials'
-import { nose, solarPower, sunDir } from './daylight'
+import { nose } from './daylight'
+import { sunlight } from './illumination'
+import { buildModel } from './model'
 import { loadRenderer } from './render'
 import { transit } from './transit'
 
-// Compares the Odin renderer with the same surfaces drawn by three.js.
+// Compares the platform floor, under the shadows of the whole station, as drawn
+// by Odin and by three.js.
 const canvas=(id:string)=>document.querySelector<HTMLCanvasElement>('#'+id)!
 const status=document.querySelector('#status')!
 const {width,height}=canvas('odin')
@@ -22,28 +24,32 @@ async function loadReference() {
   checkTextureSupport(renderer)
   await loadSurfaces(readTexture)
 
-  const deck=new T.Group()
-  buildDeck(deck)
-  deck.updateMatrixWorld()
-  const floor=new T.Group()
-  deck.traverse(o=>{
-    if(!(o instanceof T.Mesh) || o.material.userData.finish!=='floor')return
-    floor.add(new T.Mesh(o.geometry.clone().applyMatrix4(o.matrixWorld),o.material))
-  })
-  const model=await batchScene(floor)
-  lightMaterials(model,await loadProbes())
+  const model=await batchScene(await buildModel())
+  model.updateMatrixWorld()
+  const meshes=model.children.filter(o=>o instanceof T.Mesh)
+  const casters=meshes.filter(o=>o.castShadow)
+  const floor=new T.Group().add(...meshes.filter(o=>o.material.userData.finish==='floor'))
+  lightMaterials(floor,await loadProbes())
+  // Everything else is needed only in the shadow map.
+  const unseen=new T.Group().add(...casters.filter(o=>o.parent!==floor).map(o=>{
+    const {side,alphaTest,map}=o.material
+    const mesh=o.clone()
+    mesh.material=new T.MeshBasicMaterial({side,alphaTest,map:alphaTest?map:null,colorWrite:false,depthWrite:false})
+    return mesh
+  }))
 
   const haze=new T.Color(.65,.556,.46)
-  const sun=new T.DirectionalLight(solarPower,1)
-  sun.position.copy(sunDir)
+  const sun=sunlight(renderer)
   const scene=new T.Scene()
   scene.background=haze
   scene.fog=new T.FogExp2(haze,.0076)
-  scene.add(model,sun)
+  scene.add(floor,unseen,sun,sun.target)
   const camera=new T.PerspectiveCamera(61,width/height,.045,420)
   camera.rotation.order='YXZ'
   await renderer.compileAsync(scene,camera)
-  return {camera,render:()=>renderer.render(scene,camera)}
+  renderer.render(scene,camera)
+  unseen.visible=false
+  return {camera,casters,render:()=>renderer.render(scene,camera)}
 }
 
 // A WebGPU canvas can be read only in the task that drew it.
@@ -63,8 +69,9 @@ function report(error:unknown) {
 }
 
 try {
-  const [odin,{camera,render}]=await Promise.all([loadRenderer(),loadReference()])
+  const [odin,{camera,casters,render}]=await Promise.all([loadRenderer(),loadReference()])
   odin.render_resize(width,height)
+  odin.castShadows(casters)
 
   const draw=()=>{
     const {position:{x,y,z},rotation}=camera

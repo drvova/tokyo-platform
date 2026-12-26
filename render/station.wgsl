@@ -15,6 +15,9 @@ struct Frame {
 @group(0) @binding(1) var probes: texture_3d<f32>;
 @group(0) @binding(2) var dfg_table: texture_2d<f32>;
 @group(0) @binding(3) var clamped: sampler;
+@group(0) @binding(4) var<uniform> sun_projection: mat4x4f;
+@group(0) @binding(5) var shadow_map: texture_depth_2d;
+@group(0) @binding(6) var shadow_sampler: sampler_comparison;
 
 struct Varyings {
   @builtin(position) clip: vec4f,
@@ -72,6 +75,25 @@ fn probe_light(position: vec3f, normal: vec3f) -> vec3f {
   return mix(light, sky, outdoors);
 }
 
+// Share of the sun left by the static station. Five filtered taps on a spiral,
+// turned differently at each pixel so banding becomes fine noise.
+fn station_shadow(position: vec3f, normal: vec3f, pixel: vec2f) -> f32 {
+  let clip = (sun_projection * vec4f(position + normal * .008, 1)).xyz;
+  let at = vec2f(clip.x, -clip.y) * .5 + .5;
+  if (any(at < vec2f()) || any(at > vec2f(1)) || clip.z > 1) {
+    return 1;
+  }
+  let radius = 1.58 / vec2f(textureDimensions(shadow_map));
+  let turn = fract(52.9829189 * fract(dot(pixel, vec2f(.06711056, .00583715)))) * 2 * PI;
+  var lit = 0.;
+  for (var i = 0.; i < 5; i += 1) {
+    let angle = i * 2.399963229728653 + turn;
+    let tap = at + vec2f(cos(angle), sin(angle)) * sqrt((i + .5) / 5) * radius;
+    lit += textureSampleCompareLevel(shadow_map, shadow_sampler, tap, clip.z + .000013);
+  }
+  return lit / 5;
+}
+
 // Soft shadow of the arriving train: how much of the sunbeam its box covers.
 fn train_shadow(position: vec3f) -> f32 {
   let a = (vec3f(-7.42, -.37, frame.train_nose - TRAIN_LENGTH) - position) / frame.sun;
@@ -92,8 +114,10 @@ fn specular_lobe(roughness: f32, nl: f32, nv: f32, nh: f32) -> f32 {
 }
 
 // Radiance leaving a rough, non-metallic surface towards the eye, after fog.
-// `geometry_normal` is the interpolated normal, before normal mapping.
-fn shade(color: vec3f, surface_roughness: f32, normal: vec3f, geometry_normal: vec3f, position: vec3f, depth: f32) -> vec3f {
+// `normal` includes the normal map.
+fn shade(in: Varyings, color: vec3f, surface_roughness: f32, normal: vec3f) -> vec3f {
+  let position = in.position;
+  let geometry_normal = normalize(in.normal);
   let bend = (frame.view * vec4f(geometry_normal, 0)).xyz;
   let curvature = max(abs(dpdx(bend)), abs(dpdy(bend)));
   let roughness = min(max(surface_roughness, .045) + max(curvature.x, max(curvature.y, curvature.z)), 1.);
@@ -108,7 +132,7 @@ fn shade(color: vec3f, surface_roughness: f32, normal: vec3f, geometry_normal: v
   let vh = saturate(dot(to_eye, half_way));
   let grazing = exp2((-5.55473 * vh - 6.98316) * vh);
   let fresnel = F0 * (1 - grazing) + grazing;
-  let sun = nl * frame.sun_power * train_shadow(position);
+  let sun = nl * frame.sun_power * train_shadow(position) * station_shadow(position, normal, in.clip.xy);
   let lobe = specular_lobe(roughness, nl, nv, saturate(dot(normal, half_way)));
   let repeated = 1 + F0 * (1 / (1 - escaped) - 1);
   let direct = sun * (color / PI * (1 - fresnel) + fresnel * lobe * repeated);
@@ -119,6 +143,8 @@ fn shade(color: vec3f, surface_roughness: f32, normal: vec3f, geometry_normal: v
   let multiple = single * average / (1 - escaped * average) * escaped;
   let indirect = probe_light(position, normal) * (color * (1 - single - multiple) + multiple);
 
+  // `clip.w` holds the reciprocal of the distance in front of the eye.
+  let depth = 1 / in.clip.w;
   let fog = 1 - exp(-frame.fog_density * frame.fog_density * depth * depth);
   return mix(direct + indirect, frame.fog_color, fog);
 }

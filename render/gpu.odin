@@ -55,10 +55,49 @@ sampler_entry :: proc(binding: u32) -> wgpu.BindGroupLayoutEntry {
 }
 
 @(private, require_results)
+shadow_texture_entry :: proc(binding: u32) -> wgpu.BindGroupLayoutEntry {
+	return {binding = binding, visibility = {.Fragment}, texture = {sampleType = .Depth, viewDimension = ._2D}}
+}
+
+@(private, require_results)
+shadow_sampler_entry :: proc(binding: u32) -> wgpu.BindGroupLayoutEntry {
+	return {binding = binding, visibility = {.Fragment}, sampler = {type = .Comparison}}
+}
+
+@(private, require_results)
 bind_group_layout :: proc(entries: []wgpu.BindGroupLayoutEntry) -> wgpu.BindGroupLayout {
 	return wgpu.DeviceCreateBindGroupLayout(r.device, &{
 		entryCount = len(entries),
 		entries    = raw_data(entries),
+	})
+}
+
+@(private, require_results)
+pipeline_layout :: proc(layouts: []wgpu.BindGroupLayout) -> wgpu.PipelineLayout {
+	return wgpu.DeviceCreatePipelineLayout(r.device, &{
+		bindGroupLayoutCount = len(layouts),
+		bindGroupLayouts     = raw_data(layouts),
+	})
+}
+
+@(private, require_results)
+shader_module :: proc(source: string) -> wgpu.ShaderModule {
+	return wgpu.DeviceCreateShaderModule(r.device, &{
+		nextInChain = &wgpu.ShaderSourceWGSL{sType = .ShaderSourceWGSL, code = source},
+	})
+}
+
+// Linear between texels and mips, sharp at grazing angles.
+@(private, require_results)
+surface_sampler :: proc(wrap: wgpu.AddressMode) -> wgpu.Sampler {
+	return wgpu.DeviceCreateSampler(r.device, &{
+		addressModeU  = wrap,
+		addressModeV  = wrap,
+		magFilter     = .Linear,
+		minFilter     = .Linear,
+		mipmapFilter  = .Linear,
+		lodMaxClamp   = 32,
+		maxAnisotropy = 8,
 	})
 }
 
@@ -85,16 +124,11 @@ create_pipeline :: proc(
 	format: wgpu.TextureFormat,
 	depth: bool,
 ) -> wgpu.RenderPipeline {
-	module := wgpu.DeviceCreateShaderModule(r.device, &{
-		nextInChain = &wgpu.ShaderSourceWGSL{sType = .ShaderSourceWGSL, code = source},
-	})
+	module := shader_module(source)
 	defer wgpu.ShaderModuleRelease(module)
 	layout: wgpu.PipelineLayout
 	if len(layouts) > 0 {
-		layout = wgpu.DeviceCreatePipelineLayout(r.device, &{
-			bindGroupLayoutCount = len(layouts),
-			bindGroupLayouts     = raw_data(layouts),
-		})
+		layout = pipeline_layout(layouts)
 	}
 	defer if layout != nil {
 		wgpu.PipelineLayoutRelease(layout)

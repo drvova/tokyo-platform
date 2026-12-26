@@ -70,6 +70,8 @@ Renderer :: struct {
 	frame:          wgpu.Buffer,
 	frame_layout:   wgpu.BindGroupLayout,
 	frame_bindings: wgpu.BindGroup,
+	sun:            wgpu.Buffer,
+	shadows:        Shadows,
 	floor:          Floor,
 	output:         wgpu.RenderPipeline,
 	target:         Target,
@@ -140,7 +142,13 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 		texture_entry(1, ._3D),
 		texture_entry(2, ._2D),
 		sampler_entry(3),
+		uniform_entry(4),
+		shadow_texture_entry(5),
+		shadow_sampler_entry(6),
 	})
+	sun_projection := sun_projection_matrix()
+	r.sun = wgpu.DeviceCreateBufferWithData(device, &{usage = {.Uniform}}, sun_projection)
+	shadows_init(&r.shadows)
 	floor_init(&r.floor)
 	r.output = create_pipeline(#load("output.wgsl", string), {}, {}, DISPLAY_FORMAT, false)
 
@@ -160,6 +168,15 @@ create_bindings :: proc() {
 		{sampler = wgpu.DeviceCreateSampler(r.device, &{
 			magFilter     = .Linear,
 			minFilter     = .Linear,
+			lodMaxClamp   = 32,
+			maxAnisotropy = 1,
+		})},
+		{buffer = r.sun, size = size_of(matrix[4, 4]f32)},
+		{textureView = r.shadows.view},
+		{sampler = wgpu.DeviceCreateSampler(r.device, &{
+			magFilter     = .Linear,
+			minFilter     = .Linear,
+			compare       = .GreaterEqual,
 			lodMaxClamp   = 32,
 			maxAnisotropy = 1,
 		})},
