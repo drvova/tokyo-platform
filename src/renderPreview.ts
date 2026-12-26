@@ -6,6 +6,8 @@ import { loadSurfaces } from './surface'
 import { lightMaterials, loadProbes } from './materials'
 import { nose } from './daylight'
 import { illuminate } from './illumination'
+import { optics } from './optics'
+import { ageMaps } from './patina'
 import { buildModel } from './model'
 import { loadRenderer, type Renderer } from './render'
 import { buildTrain, runTrain } from './train'
@@ -22,9 +24,10 @@ async function loadStation(odin:Renderer) {
   await transit.load()
   const renderer=new WebGPURenderer({canvas:canvas('three'),reversedDepthBuffer:true})
   await renderer.init()
-  renderer.setSize(width,height,false)
+  // The film pass encodes its own output.
+  renderer.outputColorSpace=T.LinearSRGBColorSpace
   checkTextureSupport(renderer)
-  await loadSurfaces(readTexture)
+  const weather=await ageMaps(loadSurfaces(readTexture))
 
   const model=await batchScene(await buildModel())
   model.updateMatrixWorld()
@@ -41,18 +44,24 @@ async function loadStation(odin:Renderer) {
   lightMaterials(train,probes,true)
   const scene=new T.Scene()
   scene.add(model)
-  await illuminate(scene,renderer,await readTexture('sunrise'),()=>{},new PMREMGenerator(renderer),()=>{})
+  const sun=await illuminate(scene,renderer,await readTexture('sunrise'),()=>{},new PMREMGenerator(renderer),()=>{})
   // Neither side has the train in its reflections.
   scene.add(train)
   const showDebris=suspendedDebris(scene)
   const camera=new T.PerspectiveCamera(61,width/height,.045,420)
   camera.rotation.order='YXZ'
+  camera.coordinateSystem=T.WebGPUCoordinateSystem
+  ;(camera as unknown as {_reversedDepth:boolean})._reversedDepth=true
+  camera.updateProjectionMatrix()
   // The capture's target is still bound.
   renderer.setRenderTarget(null)
-  await renderer.compileAsync(scene,camera)
-  return {camera,train,render:()=>{
+  // Only 2026 is drawn, so it can stand in for 2126.
+  const film=optics(renderer,camera,{scene,sun},{scene,sun},weather)
+  film.resize(width,height,1)
+  return {camera,train,render:(time:number,walking:number)=>{
     showDebris()
-    renderer.render(scene,camera)
+    camera.updateMatrixWorld()
+    film.draw(time,walking)
   }}
 }
 
@@ -77,13 +86,16 @@ try {
   odin.render_resize(width,height)
   const {camera,train,render}=await loadStation(odin)
 
+  let time=0,walking=0
   const draw=()=>{
     const {position:{x,y,z},rotation}=camera
     const {x:seconds,y:night,z:disk,w:crossingZ}=transit.field.value
     odin.render_eclipse(seconds,night,disk,crossingZ)
-    odin.render_frame(x,y,z,rotation.y,rotation.x,camera.fov*Math.PI/180,nose.value)
+    const trainSpeed=transit.running?transit.velocity.value:0
+    odin.render_frame(x,y,z,rotation.y,rotation.x,camera.fov*Math.PI/180,time,walking,nose.value,trainSpeed)
     const ours=pixels('odin')
-    render()
+    render(time,walking)
+    walking=0
     const theirs=pixels('three')
     const difference=new ImageData(width,height)
     let worst=0,sum=0,changed=0
@@ -114,6 +126,8 @@ try {
   }
   sim.call.sim_restart()
   advance(0)
+  // The site also has a frame to compare motion with before it shows any.
+  draw()
   draw()
 
   let queued=false
@@ -129,6 +143,7 @@ try {
     if(!e.buttons)return
     camera.rotation.y+=e.movementX*.004
     camera.rotation.x=T.MathUtils.clamp(camera.rotation.x+e.movementY*.004,-1.5,1.5)
+    time+=1/60
     redraw()
   })
   addEventListener('keydown',e=>{
@@ -138,12 +153,21 @@ try {
         transit.age.value=0
         advance(0)
       }else advance(.5)
+      time+=.5
+      redraw()
+      return
+    }
+    if(e.key===' '){
+      e.preventDefault()
+      time+=1/60
       redraw()
       return
     }
     const step={w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]}[e.key]
     if(!step)return
     camera.position.add(new T.Vector3(step[0],0,step[1]).multiplyScalar(.5).applyAxisAngle(T.Object3D.DEFAULT_UP,camera.rotation.y))
+    walking=1.4
+    time+=.5/walking
     redraw()
   })
 } catch(error) {

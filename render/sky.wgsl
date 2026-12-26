@@ -13,7 +13,7 @@ struct Varyings {
 @vertex
 fn vertex(@builtin(vertex_index) i: u32) -> Varyings {
   let at = vec2f(f32(i & 1) * 4 - 1, f32(i >> 1) * 4 - 1);
-  let ray = vec3f(at / vec2f(frame.projection[0][0], frame.projection[1][1]), -1);
+  let ray = vec3f((at + frame.projection[2].xy) / vec2f(frame.projection[0][0], frame.projection[1][1]), -1);
   return Varyings(vec4f(at, 0, 1), (vec4f(ray, 0) * frame.view).xyz);
 }
 

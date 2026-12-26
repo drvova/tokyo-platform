@@ -10,7 +10,11 @@ import { scuffMap } from './surface'
 // Page side of the Odin package in render/. It draws to the canvas #odin.
 export type Renderer={
   render_resize(width:number,height:number):void
-  render_frame(x:number,y:number,z:number,yaw:number,pitch:number,fov:number,trainNose:number):void
+  // Draws the frame `time` seconds after the start, on top of the ones before it.
+  render_frame(
+    x:number,y:number,z:number,yaw:number,pitch:number,fov:number,
+    time:number,walking:number,trainNose:number,trainSpeed:number
+  ):void
   // Captures what has been added so far, for reflections in every later frame.
   render_reflections(trainNose:number):void
   // Outside an eclipse `seconds` is negative. The arguments are `transit.field`.

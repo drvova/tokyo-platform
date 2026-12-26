@@ -82,7 +82,7 @@ sampler_entry :: proc(binding: u32) -> wgpu.BindGroupLayoutEntry {
 }
 
 @(private, require_results)
-shadow_texture_entry :: proc(binding: u32) -> wgpu.BindGroupLayoutEntry {
+depth_texture_entry :: proc(binding: u32) -> wgpu.BindGroupLayoutEntry {
 	return {binding = binding, visibility = {.Fragment}, texture = {sampleType = .Depth, viewDimension = ._2D}}
 }
 
@@ -210,6 +210,18 @@ full_levels :: proc(width, height: u32) -> u32 {
 	return u32(bits.log2(uint(max(width, height)))) + 1
 }
 
+@(private, require_results)
+level_view :: proc(texture: wgpu.Texture, format: wgpu.TextureFormat, level: u32) -> wgpu.TextureView {
+	return wgpu.TextureCreateView(texture, &{
+		format          = format,
+		dimension       = ._2D,
+		baseMipLevel    = level,
+		mipLevelCount   = 1,
+		arrayLayerCount = 1,
+		aspect          = .All,
+	})
+}
+
 // Halve each level of `texture` into the next. It needs RenderAttachment usage.
 @(private)
 fill_mipmaps :: proc(texture: wgpu.Texture, format: wgpu.TextureFormat, levels: u32) {
@@ -219,16 +231,6 @@ fill_mipmaps :: proc(texture: wgpu.Texture, format: wgpu.TextureFormat, levels: 
 	defer wgpu.BindGroupLayoutRelease(layout)
 	encoder := wgpu.DeviceCreateCommandEncoder(r.device)
 	defer wgpu.CommandEncoderRelease(encoder)
-	level_view :: proc(texture: wgpu.Texture, format: wgpu.TextureFormat, level: u32) -> wgpu.TextureView {
-		return wgpu.TextureCreateView(texture, &{
-			format          = format,
-			dimension       = ._2D,
-			baseMipLevel    = level,
-			mipLevelCount   = 1,
-			arrayLayerCount = 1,
-			aspect          = .All,
-		})
-	}
 	for level in 1 ..< levels {
 		source := level_view(texture, format, level - 1)
 		defer wgpu.TextureViewRelease(source)
@@ -236,20 +238,7 @@ fill_mipmaps :: proc(texture: wgpu.Texture, format: wgpu.TextureFormat, levels: 
 		defer wgpu.TextureViewRelease(target)
 		bindings := bind_group(layout, {{textureView = source}, {sampler = r.clamped}})
 		defer wgpu.BindGroupRelease(bindings)
-		pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
-			colorAttachmentCount = 1,
-			colorAttachments = &wgpu.RenderPassColorAttachment{
-				view       = target,
-				depthSlice = wgpu.DEPTH_SLICE_UNDEFINED,
-				loadOp     = .Clear,
-				storeOp    = .Store,
-			},
-		})
-		defer wgpu.RenderPassEncoderRelease(pass)
-		wgpu.RenderPassEncoderSetPipeline(pass, pipeline)
-		wgpu.RenderPassEncoderSetBindGroup(pass, 0, bindings)
-		wgpu.RenderPassEncoderDraw(pass, 3, 1, 0, 0)
-		wgpu.RenderPassEncoderEnd(pass)
+		fullscreen(encoder, target, pipeline, {bindings})
 	}
 	commands := wgpu.CommandEncoderFinish(encoder)
 	defer wgpu.CommandBufferRelease(commands)

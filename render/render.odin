@@ -3,7 +3,7 @@ WebGPU renderer for the station.
 
 The page fetches files and draws canvas textures. Everything else happens here:
 decoding, geometry, uniforms and passes. The scene is drawn in linear light to
-a half-float target with a reversed depth buffer, then encoded for display.
+a half-float target with a reversed depth buffer, then filmed for display.
 */
 package render
 
@@ -124,23 +124,14 @@ Renderer :: struct {
 	paint:          Paint,
 	textured:       Textured,
 	pictures:       [dynamic]wgpu.TextureView, // From `render_picture`.
-	output:         wgpu.RenderPipeline,
 	sky:            Sky,
 	debris:         Debris,
 	eclipse:        Eclipse,
 	reflections:    wgpu.Texture,
 	mirror:         f32, // Strength of the reflections. Zero until `render_reflections`.
 	clamped:        wgpu.Sampler,
-	target:         Target,
-}
-
-// Remade whenever the canvas changes size.
-@(private)
-Target :: struct {
-	color, depth:           wgpu.Texture,
-	color_view, depth_view: wgpu.TextureView,
-	bindings:               wgpu.BindGroup,
-	size:                   [2]f32,
+	post:           Post,
+	target:         Target, // Remade whenever the canvas changes size.
 }
 
 @(private)
@@ -171,9 +162,10 @@ on_adapter :: proc "c" (status: wgpu.RequestAdapterStatus, adapter: wgpu.Adapter
 		fail("This GPU cannot sample BC textures")
 		return
 	}
-	features := [?]wgpu.FeatureName{.TextureCompressionBC}
+	features := [?]wgpu.FeatureName{.TextureCompressionBC, .RG11B10UfloatRenderable}
+	feature_count := 2 if wgpu.AdapterHasFeature(adapter, .RG11B10UfloatRenderable) else 1
 	wgpu.AdapterRequestDevice(adapter, &{
-		requiredFeatureCount = len(features),
+		requiredFeatureCount = uint(feature_count),
 		requiredFeatures     = raw_data(&features),
 		uncapturedErrorCallbackInfo = {callback = on_error},
 	}, {callback = on_device})
@@ -200,7 +192,7 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 		texture_entry(2, ._2D),
 		sampler_entry(3),
 		uniform_entry(4),
-		shadow_texture_entry(5),
+		depth_texture_entry(5),
 		shadow_sampler_entry(6),
 		texture_entry(7, .Cube),
 		uniform_entry(8),
@@ -218,7 +210,7 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	sky_init(&r.sky)
 	debris_init(&r.debris)
 	r.eclipse.seconds = -1
-	r.output = create_pipeline(#load("output.wgsl", string), {}, {}, DISPLAY_FORMAT, false)
+	post_init(&r.post)
 
 	r.loading = ~{}
 	for name, asset in asset_names {
@@ -305,59 +297,36 @@ render_resize :: proc "c" (width, height: u32) {
 		presentMode = .Fifo,
 		alphaMode   = .Opaque,
 	})
-	if r.target.bindings != nil {
-		wgpu.BindGroupRelease(r.target.bindings)
-		wgpu.TextureViewRelease(r.target.color_view)
-		wgpu.TextureViewRelease(r.target.depth_view)
-		destroy_texture(r.target.color)
-		destroy_texture(r.target.depth)
-	}
-	t := Target{size = {f32(width), f32(height)}}
-	size := wgpu.Extent3D{width, height, 1}
-	t.color = create_texture(SCENE_FORMAT, size, usage = {.RenderAttachment, .TextureBinding})
-	t.depth = create_texture(DEPTH_FORMAT, size, usage = {.RenderAttachment})
-	t.color_view = wgpu.TextureCreateView(t.color)
-	t.depth_view = wgpu.TextureCreateView(t.depth)
-	layout := wgpu.RenderPipelineGetBindGroupLayout(r.output, 0)
-	defer wgpu.BindGroupLayoutRelease(layout)
-	t.bindings = bind_group(layout, {{textureView = t.color_view}})
-	r.target = t
+	target_destroy(&r.target)
+	r.target = target_create(&r.post, width, height)
 }
 
-// Angles and the vertical field of view are in radians.
+// Draw the next frame, `time` seconds after the start. Angles and the vertical field
+// of view are in radians, and speeds in meters per second.
 @(export)
-render_frame :: proc "c" (x, y, z, yaw, pitch, fov, train_nose: f32) {
+render_frame :: proc "c" (x, y, z, yaw, pitch, fov, time, walking, train_nose, train_speed: f32) {
 	context = runtime.default_context()
 	display := wgpu.SurfaceGetCurrentTexture(r.surface)
 	defer wgpu.TextureRelease(display.texture)
 	display_view := wgpu.TextureCreateView(display.texture)
 	defer wgpu.TextureViewRelease(display_view)
 
+	t := &r.target
 	eye := [3]f32{x, y, z}
-	encoder := wgpu.DeviceCreateCommandEncoder(r.device)
-	defer wgpu.CommandEncoderRelease(encoder)
-	projection := projection_matrix(fov, r.target.size.x / r.target.size.y, NEAR, FAR)
+	view := view_matrix(eye, yaw, pitch)
+	projection := projection_matrix(fov, t.size.x / t.size.y, NEAR, FAR)
+	jitter := post_jitter(&r.post, t)
+	shifted := projection
+	shifted[0, 2] = jitter.x
+	shifted[1, 2] = jitter.y
 	bodies := bit_set[Body]{.Station}
 	if train_nose - TRAIN_LENGTH < TRAIN_EXIT {
 		bodies += {.Train}
 	}
-	draw_scene(encoder, r.target.color_view, r.target.depth_view, eye, view_matrix(eye, yaw, pitch), projection, train_nose, bodies)
-	{
-		pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
-			colorAttachmentCount = 1,
-			colorAttachments = &wgpu.RenderPassColorAttachment{
-				view       = display_view,
-				depthSlice = wgpu.DEPTH_SLICE_UNDEFINED,
-				loadOp     = .Clear,
-				storeOp    = .Store,
-			},
-		})
-		defer wgpu.RenderPassEncoderRelease(pass)
-		wgpu.RenderPassEncoderSetPipeline(pass, r.output)
-		wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.target.bindings)
-		wgpu.RenderPassEncoderDraw(pass, 3, 1, 0, 0)
-		wgpu.RenderPassEncoderEnd(pass)
-	}
+	encoder := wgpu.DeviceCreateCommandEncoder(r.device)
+	defer wgpu.CommandEncoderRelease(encoder)
+	draw_scene(encoder, t.color.view, t.depth.view, eye, view, shifted, train_nose, bodies)
+	post_draw(&r.post, t, encoder, display_view, view, projection, jitter, time, walking, train_speed)
 	commands := wgpu.CommandEncoderFinish(encoder)
 	defer wgpu.CommandBufferRelease(commands)
 	wgpu.QueueSubmit(r.queue, {commands})
@@ -411,7 +380,7 @@ draw_scene :: proc(
 		depthStencilAttachment = &{
 			view            = depth,
 			depthLoadOp     = .Clear,
-			depthStoreOp    = .Discard,
+			depthStoreOp    = .Store,
 			depthClearValue = 0,
 		},
 	})

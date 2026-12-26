@@ -34,6 +34,11 @@ struct Placement {
 }
 @group(0) @binding(8) var<uniform> placement: Placement;
 
+// Interleaved gradient noise, which any few neighboring pixels spread evenly.
+fn pixel_noise(pixel: vec2f) -> f32 {
+  return fract(52.9829189 * fract(dot(pixel, vec2f(.06711056, .00583715))));
+}
+
 fn project(position: vec3f) -> vec4f {
   return frame.projection * (frame.view * vec4f(position, 1));
 }
@@ -91,7 +96,7 @@ fn station_shadow(position: vec3f, pixel: vec2f) -> f32 {
     return 1;
   }
   let radius = 1.58 / vec2f(textureDimensions(shadow_map));
-  let turn = fract(52.9829189 * fract(dot(pixel, vec2f(.06711056, .00583715)))) * 2 * PI;
+  let turn = pixel_noise(pixel) * 2 * PI;
   var lit = 0.;
   for (var i = 0.; i < 5; i += 1) {
     let angle = i * 2.399963229728653 + turn;
