@@ -1,5 +1,17 @@
 node_modules/
 dist/
 .cache/
+/station/station.wasm
+/station/odin.js
+/station/wgpu.js
+/tracking/tracking.wasm
+/sim/sim-test
+/audio/audio-test
+/ui/ui-test
+/model/model-test
+/render/render-test
+/scripts/bake/bake.wasm
+/scripts/bake/bake
+/scripts/bake/bake-test
 /previews/
 *.log

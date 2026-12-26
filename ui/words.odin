@@ -1,0 +1,108 @@
+package ui
+
+Language :: enum {
+	Japanese,
+	English,
+}
+
+Words :: [Language]string
+
+// What becomes of the webcam.
+Camera :: enum {
+	Permission,
+	Loading,
+	Search,
+	Tracking,
+	Centered,
+	Denied,
+	Camera,
+	Unavailable,
+	Failed,
+}
+
+// What becomes of a VRM file that is dropped.
+Avatar :: enum {
+	Loading,
+	Failed,
+	Wrong_File,
+}
+
+// Where the page has text that depends on more than the language, or that is not in an
+// element of its own. The rest is in index.html in both languages.
+Place :: enum {
+	Title,
+	Canvas,
+	Year,
+	Era,
+	Destination,
+	Mobile_Destination,
+	Reflections,
+	Planar,
+	Automatic_Ratio,
+	Crouch,
+	Mute,
+	Restart,
+	Stats,
+	Camera,
+	Avatar,
+}
+
+@(private, rodata)
+labels := #partial [Place]Words{
+	.Reflections     = {.Japanese = "水面反射", .English = "Water reflections"},
+	.Planar          = {.Japanese = "平面反射", .English = "Planar"},
+	.Automatic_Ratio = {.Japanese = "自動", .English = "Auto"},
+	.Crouch          = {.Japanese = "かがむ", .English = "Crouch"},
+	.Mute            = {.Japanese = "消音", .English = "Mute"},
+	.Restart         = {.Japanese = "最初から", .English = "Restart"},
+	.Stats           = {.Japanese = "負荷表示", .English = "Stats"},
+}
+
+@(private, rodata)
+canvas := Words{
+	.Japanese = "高円寺駅のホーム。クリックして開始。マウスで視点を回転。TPS と配信ではホイールでズーム。WASD で移動、Shift で走る、C でかがむ、V で FPS、TPS、配信の順に視点を切り替え、N で顔の正面を設定、T で時代を切り替え、R で最初から、M で消音、P で負荷表示、H で操作表示、Esc でマウスを解放。VRM ファイルをドロップしてアバターを変更。2126年は F で水面反射を切り替え。",
+	.English  = "Kōenji Station platform. Click to start. Look around with the mouse. Zoom with the wheel in third-person and stream modes. Use WASD to move, Shift to run, C to crouch, V to cycle through first-person, third-person and stream modes, N to recenter your face, T to switch years, R to restart, M to mute, P to toggle stats, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars. In 2126, press F to switch water reflections.",
+}
+
+@(private, rodata)
+touch_canvas := Words{
+	.Japanese = "高円寺駅のホーム。左のスティックで移動、画面をドラッグして見回します。",
+	.English  = "Kōenji Station platform. Move with the left stick and drag to look around.",
+}
+
+@(private, rodata)
+present_title := Words{.Japanese = "高円寺　17時24分 ｜ Kōenji, Tokyo", .English = "Kōenji Station at 17:24 | Tokyo"}
+@(private, rodata)
+future_title := Words{.Japanese = "高円寺　2126年の夏 ｜ Kōenji, Tokyo", .English = "Kōenji Station in Summer 2126 | Tokyo"}
+
+@(private, rodata)
+present := Words{.Japanese = "現代", .English = "Present day"}
+@(private, rodata)
+future := Words{.Japanese = "100年後", .English = "100 years later"}
+@(private, rodata)
+station := Words{.Japanese = "高円寺", .English = "Kōenji"}
+
+@(private, rodata)
+forward := Words{.Japanese = "100年後へ", .English = "Travel to 2126"}
+@(private, rodata)
+back := Words{.Japanese = "現代に戻る", .English = "Back to 2026"}
+
+@(private, rodata)
+camera := [Camera]Words{
+	.Permission  = {.Japanese = "カメラの許可を待っています", .English = "Waiting for camera permission"},
+	.Loading     = {.Japanese = "トラッキングを準備中…", .English = "Loading tracking…"},
+	.Search      = {.Japanese = "顔をカメラに向けてください", .English = "Look at the camera"},
+	.Tracking    = {.Japanese = "トラッキング中", .English = "Tracking"},
+	.Centered    = {.Japanese = "正面を設定しました", .English = "Centered"},
+	.Denied      = {.Japanese = "ブラウザでカメラを許可してください", .English = "Allow camera access in the browser"},
+	.Camera      = {.Japanese = "カメラを接続し、他のアプリの使用状況を確認してください", .English = "Check the camera connection and close other camera apps"},
+	.Unavailable = {.Japanese = "カメラには HTTPS または localhost が必要です", .English = "Camera requires HTTPS or localhost"},
+	.Failed      = {.Japanese = "トラッキングを開始できませんでした", .English = "Could not start tracking"},
+}
+
+@(private, rodata)
+avatar := [Avatar]Words{
+	.Loading    = {.Japanese = "VRM を読み込み中…", .English = "Loading VRM…"},
+	.Failed     = {.Japanese = "読み込めませんでした。別の VRM をドロップしてください。", .English = "Could not load avatar. Drop another VRM file."},
+	.Wrong_File = {.Japanese = ".vrm ファイルをドロップしてください。", .English = "Drop a .vrm file."},
+}

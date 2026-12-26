@@ -1,3 +1,4 @@
+// npm run return [-- --dates]
 // One continuous take from summer 2126 back to the evening train in 2026.
 // Run the normal desktop controls on a fixed clock so capture speed cannot
 // change the walk, the arrival time of the train or the number of frames.
@@ -6,10 +7,11 @@ import { createServer } from 'vite'
 import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
+import { bench } from './bench.mjs'
 
 const fps=60, seconds=31.5
 const video='.cache/return.h264',audio='.cache/return.f32'
-const server=await createServer({server:{host:'127.0.0.1',port:5378,strictPort:true,watch:null,hmr:false}})
+const server=await createServer({plugins:[bench],server:{host:'127.0.0.1',port:5378,strictPort:true,watch:null,hmr:false}})
 let browser
 try{
   await mkdir('.cache',{recursive:true})
@@ -38,6 +40,7 @@ try{
       get state(){return window.filming?'running':'suspended'}
       // Blurring the page on download has no effect on the offline clock.
       async suspend(){}
+      async resume(){}
       // Leave headroom for individual footfalls, birds and wheel impacts.
       // The wind and engine beds are the only looping buffer sources.
       createBufferSource(){
@@ -67,8 +70,7 @@ try{
     await download.saveAs(resolve(file))
   }))
   await page.evaluate(async({fps,seconds})=>{
-    const {transit}=await import('/src/transit.ts')
-    const {trainSpeed,nose}=await import('/src/daylight.ts')
+    const {bench}=window
     await window.steps
     const canvas=document.querySelector('canvas')
     const config={codec:'avc1.640033',width:canvas.width,height:canvas.height,
@@ -106,10 +108,10 @@ try{
     const raf=window.requestAnimationFrame.bind(window)
     window.requestAnimationFrame=fn=>pending.push(fn)
     const origin=await new Promise(raf)
-    if(!pending.length||transit.age.value!==1)throw Error('2126 scene did not start')
+    if(!pending.length||bench.bench_age()!==1)throw Error('2126 scene did not start')
     // Start partway through the train's 58 s cycle. Its nose reaches the
     // position of the overgrown cab just as the track becomes visible.
-    transit.railSeconds=58-7+(180-2.1)/trainSpeed-14.89
+    bench.bench_train(58-7+(180-2.1)/14.85-14.89)
     window.filming=true
     let held='',lastX=0,lastY=0
     const count=Math.round(seconds*fps)
@@ -137,11 +139,11 @@ try{
       encoder.encode(image,{keyFrame:frame%(fps*2)===0})
       image.close()
       while(encoder.encodeQueueSize>6&&!failed)await new Promise(r=>setTimeout(r,2))
-      if(frame%(fps*5)===0)console.log(t+' s',document.querySelector('#year').textContent,'train',nose.value.toFixed(2))
+      if(frame%(fps*5)===0)console.log(t+' s',document.querySelector('#year').textContent,'train',bench.bench_nose().toFixed(2))
     }
     await encoder.flush()
     encoder.close()
-    if(chunks.length!==count||transit.age.value!==0||canvas.getContext('webgl2').getError())
+    if(chunks.length!==count||bench.bench_age()!==0)
       throw Error('Incomplete take')
     save('return.h264',chunks)
     const mix=await window.mix.startRendering()

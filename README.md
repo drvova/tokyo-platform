@@ -26,11 +26,19 @@ Use the **wheel** to frame the shot, **T** to change the background year and **H
 
 ## Development
 
-Run locally with Node.js 24 and a desktop browser with WebGPU.
+Run locally with Node.js 24, [Odin](https://odin-lang.org/docs/install/) `dev-2026-12` with `wasm-ld`, and a desktop browser with WebGPU.
 
 ```sh
 npm ci
 npm run dev
 ```
+
+The site runs on [Odin](https://odin-lang.org), compiled to WebAssembly by `npm run dev` and `npm run build`. `sim/` holds the timetable, the controls, movement, collision and camera. `model/` builds the station in both years and the train. `art/` paints its signs, posters and facades on canvases of the browser, which has the fonts for them. `render/` is the WebGPU renderer: it draws what `model/` builds, the eclipse, the crossing into 2126, the water and the avatar, whose VRM files it reads and animates itself, also after what MediaPipe sees of the presenter. It also measures the frames for the performance panel. `audio/` makes the sound, from the traffic and the rails to the music of the crossing, out of noise and sine waves that the browser mixes. `ui/` has the texts around the picture that change, in Japanese and English. Only what the camera or the water can see is drawn, and what is nearest hides the rest before it is shaded.
+
+`station/` starts them all and is the page around them: its buttons, keys and pointers, the webcam and dropped avatars. `tracking/` is a second, small program that asks MediaPipe about the pictures of the webcam, in workers. A browser only lets WebAssembly out through JavaScript, so `web/web.js` hands both programs whatever they ask of it, and knows nothing of the station. `station/main.js` and `tracking/tracking.js` only start them.
+
+After editing any of them, run `npm run station`, or `npm run tracking` for that one, and reload the page. `npm run sim:test`, `npm run model:test`, `npm run render:test`, `npm run audio:test` and `npm run ui:test` test them natively. The rest needs a browser.
+
+`npm run bake` and `npm run bake -- --future` trace the indirect light of the station again, into `public/daylight.bin` and `public/afterlight.bin`. Chrome paints the signs for it, and `scripts/bake/` does the rest natively on all cores, which `npm run bake:test` tests.
 
 [MIT License](LICENSE) · [Asset credits](CREDITS.md)

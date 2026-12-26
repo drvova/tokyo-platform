@@ -1,0 +1,63 @@
+// Untextured paint and metal, weathered by grime projected from world axes.
+// The train carries its grime along.
+
+@group(1) @binding(0) var abrasions: texture_2d<f32>;
+
+struct Varyings {
+  @builtin(position) clip: vec4f,
+  @location(0) position: vec3f,
+  @location(1) normal: vec3f,
+  @location(2) color: vec3f,
+  @location(3) finish: vec2f, // Roughness, metalness.
+  @location(4) glow: f32,
+}
+
+fn painted(position: vec3f, normal_metalness: vec4f, color_roughness: vec4f, glow: f32) -> Varyings {
+  let world = position + placement.origin;
+  return Varyings(project(world), world, normal_metalness.xyz, color_roughness.rgb,
+    vec2f(color_roughness.a, normal_metalness.w), glow);
+}
+
+@vertex
+fn vertex(@location(0) position: vec3f, @location(5) normal_metalness: vec4f,
+          @location(6) color_roughness: vec4f, @location(7) glow: f32) -> Varyings {
+  return painted(position, normal_metalness, color_roughness, glow);
+}
+
+@vertex
+fn stud(@location(0) position: vec3f, instance: Instance, @location(5) normal_metalness: vec4f,
+        @location(6) color_roughness: vec4f, @location(7) glow: f32) -> Varyings {
+  return painted(place(position, instance), vec4f(turn(normal_metalness.xyz, instance), normal_metalness.w),
+    color_roughness, glow);
+}
+
+@fragment
+fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+  let normal = normalize(in.normal) * select(-1., 1., front);
+  if (frame.is_future != 0) {
+    let s = Surface(in.position, normal, normal, in.color, in.finish.x, in.finish.y, vec3f());
+    return vec4f(shade(ruined(s, false), in.clip), 1);
+  }
+  let facing = abs(normal);
+  let along = in.position.z - placement.origin.z;
+  let wall = select(in.position.xy, vec2f(along, in.position.y), facing.x > .7);
+  let at = select(wall, vec2f(in.position.x, along), facing.y > .62);
+  let fine = textureSample(asphalt, repeating, at * .78).g;
+  let stains = textureSample(asphalt, repeating, at * vec2f(.21, .094)).g;
+  let cracks = textureSample(abrasions, repeating, at * .4).r;
+
+  var color = in.color;
+  var roughness = in.finish.x;
+  let metalness = in.finish.y;
+  // Lamps and lit panels stay clean.
+  if (in.glow == 0) {
+    let splash = 1 - smoothstep(.018, .51, abs(in.position.y));
+    let patina = clamp(.86 + min(.31, fine) * .84 + (stains - .11) * .66, .54, 1.23);
+    let pitting = smoothstep(.21, .52, fine * 1.2 + stains * .3);
+    color *= patina * (.74 + cracks * .26);
+    color *= 1 - splash * (.14 + stains * .46);
+    color = mix(color, vec3f(.106, .056, .027), pitting * .4 * (1 - metalness * .6));
+    roughness = clamp(roughness + pitting * .25 + (1 - cracks) * .22, .08, .98);
+  }
+  return vec4f(shade(Surface(in.position, normal, normal, color, roughness, metalness, in.color * in.glow), in.clip), 1);
+}

@@ -5,27 +5,35 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "station": "cp $(odin root)/core/sys/wasm/js/odin.js $(odin root)/vendor/wgpu/wgpu.js station/ && odin build station -target:js_wasm32 -extra-linker-flags:--export-table -o:speed -vet -strict-style -out:station/station.wasm",
+    "tracking": "odin build tracking -target:js_wasm32 -o:speed -vet -strict-style -out:tracking/tracking.wasm",
+    "wasm": "npm run station && npm run tracking",
+    "sim:test": "odin test sim -vet -strict-style -out:sim/sim-test",
+    "model:test": "odin test model -o:speed -vet -strict-style -out:model/model-test",
+    "render:test": "odin test render/cull -vet -strict-style -o:speed -out:render/render-test && odin test render/zstd -vet -strict-style -out:render/render-test && odin test render/ktx2 -vet -strict-style -out:render/render-test && odin test render/vrm -vet -strict-style -out:render/render-test && odin test render/puppet -vet -strict-style -out:render/render-test && odin test render/webcam -vet -strict-style -out:render/render-test && odin test render/perf -vet -strict-style -out:render/render-test && odin test render/screen -vet -strict-style -out:render/render-test",
+    "audio:test": "odin test audio -vet -strict-style -out:audio/audio-test",
+    "ui:test": "odin test ui -vet -strict-style -out:ui/ui-test",
+    "bake:test": "odin test scripts/bake -o:speed -vet -strict-style -out:scripts/bake/bake-test",
+    "predev": "npm run wasm",
     "dev": "vite --port 5326 --strictPort",
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
-    "textures": "python scripts/textures.py",
-    "profile": "node scripts/profile.mjs",
+    "prebuild": "npm run wasm",
+    "build": "vite build",
     "preview": "vite preview --port 4326 --strictPort",
+    "textures": "python scripts/textures.py",
+    "bench": "npm run station -- -define:BENCH=true && npm run tracking",
+    "preprofile": "npm run bench",
+    "profile": "node scripts/profile.mjs",
+    "prebake": "odin build scripts/bake -target:js_wasm32 -o:speed -vet -strict-style -out:scripts/bake/bake.wasm && odin build scripts/bake -o:speed -vet -strict-style -out:scripts/bake/bake",
     "bake": "node scripts/bake.mjs",
-    "capture": "node scripts/capture.mjs"
+    "capture": "node scripts/capture.mjs",
+    "prereturn": "npm run bench",
+    "return": "node scripts/return.mjs"
   },
   "dependencies": {
-    "@mediapipe/tasks-vision": "^1.4.0",
-    "@pixiv/three-vrm": "^3.6.1",
-    "gputex": "^0.16.0",
-    "ktx-parse": "1.1.0",
-    "three": "0.187.0"
+    "@mediapipe/tasks-vision": "^1.4.0"
   },
   "devDependencies": {
-    "@types/three": "0.187.0",
     "playwright-core": "1.65.2",
-    "three-mesh-bvh": "^0.10.1",
-    "typescript": "5.9.3",
     "vite": "8.4.1"
   }
 }

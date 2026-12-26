@@ -12,15 +12,37 @@ from PIL import Image
 
 source = Path('texture-sources')
 output = Path('public/textures')
-# Decode RGBE with the exact same exposure and half-float rounding as Three.
-hdr_reader = """
-import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
-import {readFileSync,writeFileSync} from 'node:fs'
-const bytes=readFileSync(process.argv[1])
-const tex=new HDRLoader().parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length))
-writeFileSync(process.argv[2],tex.data)
-console.log(tex.width,tex.height)
-"""
+
+def read_hdr(path):
+    """Read a Radiance file with run-length encoded rows as RGBA half floats."""
+    header, data = path.read_bytes().split(b'\n\n', 1)
+    assert b'FORMAT=32-bit_rle_rgbe' in header
+    size, data = data.split(b'\n', 1)
+    h, w = map(int, size.split()[1::2])
+    rows, at = [], 0
+    for _ in range(h):
+        assert data[at:at+4] == bytes((2, 2, w >> 8, w & 255))
+        at += 4
+        row = bytearray()
+        while len(row) < w*4:
+            count = data[at]
+            if count > 128:
+                row += data[at+1:at+2]*(count-128)
+                at += 2
+            else:
+                assert count
+                row += data[at+1:at+1+count]
+                at += 1+count
+        assert len(row) == w*4
+        rows.append(np.frombuffer(row, 'uint8').reshape(4, w).T)
+    rgbe = np.stack(rows)
+    rgb = rgbe[:, :, :3]*np.ldexp(1/255, rgbe[:, :, 3:].astype(int)-128)
+    rgb = np.minimum(rgb, 65504).astype('float32')
+    half = np.ones((h, w, 4), 'float16')
+    half[:, :, :3] = rgb
+    # Round down, as the published skies were.
+    half[:, :, :3] = np.where(half[:, :, :3] > rgb, np.nextafter(half[:, :, :3], np.float16(0)), half[:, :, :3])
+    return half
 
 def encode(pixels, fmt):
     h, w, _ = pixels.shape
@@ -58,10 +80,8 @@ def pack(job):
         root = Path(folder)
         if path.suffix == '.hdr':
             fmt = 'BC6H_UFLOAT_BLOCK'
-            result = run(['node', '--input-type=module', '-e', hdr_reader, path, root/'hdr'],
-                         check=True, capture_output=True, text=True)
-            w, h = map(int, result.stdout.split())
-            image = np.fromfile(root/'hdr', dtype='float16').reshape(h, w, 4)
+            image = read_hdr(path)
+            h, w = image.shape[:2]
             levels = 1  # Both sky shaders sample LOD 0 explicitly.
         else:
             image = np.array(Image.open(path).convert('RGBA'))

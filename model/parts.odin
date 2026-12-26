@@ -1,0 +1,122 @@
+package model
+
+import "core:math"
+import "core:math/linalg"
+
+// The shapes that most parts share, made on first use.
+@(private)
+shapes: struct {
+	box, ball: ^Geometry,
+	rods:      map[int]^Geometry, // By their number of sides.
+	slabs:     map[Slab]^Geometry,
+}
+
+@(private="file")
+Slab :: struct {
+	size:   [3]f64,
+	radius: f64,
+}
+
+// A solid that the player walks around.
+Obstacle :: struct {
+	x, z:                 f64,
+	half_width, half_depth: f64,
+	height:               f64,
+}
+
+obstacles: [dynamic]Obstacle
+
+@(private)
+block :: proc(x, z, width, depth: f64, height := 4.0) {
+	append(&obstacles, Obstacle{x, z, width / 2, depth / 2, height})
+}
+
+// Add a shape at a position, turned by some angles.
+@(private)
+put :: proc(parent: ^Node, geometry: ^Geometry, finish: Finish, position: [3]f64, angles: [3]f64 = 0) -> ^Node {
+	part := new_mesh(geometry, finish)
+	part.position = position
+	part.angles = angles
+	add(parent, part)
+	return part
+}
+
+@(private)
+box :: proc(parent: ^Node, finish: Finish, x, y, z, width, height, depth: f64, pitch := 0.0, yaw := 0.0, roll := 0.0) -> ^Node {
+	if shapes.box == nil {
+		shapes.box = box_geometry()
+	}
+	part := put(parent, shapes.box, finish, {x, y, z}, {pitch, yaw, roll})
+	part.scale = {width, height, depth}
+	return part
+}
+
+// A box with rounded edges.
+@(private)
+slab :: proc(parent: ^Node, finish: Finish, x, y, z, width, height, depth, radius: f64, pitch := 0.0, yaw := 0.0, roll := 0.0) -> ^Node {
+	key := Slab{{width, height, depth}, radius}
+	if key not_in shapes.slabs {
+		shapes.slabs[key] = slab_geometry(key.size, radius)
+	}
+	return put(parent, shapes.slabs[key], finish, {x, y, z}, {pitch, yaw, roll})
+}
+
+// A bar from one point to another.
+@(private)
+rod :: proc(parent: ^Node, finish: Finish, x1, y1, z1, x2, y2, z2, radius: f64, sides := 8) -> ^Node {
+	if sides not_in shapes.rods {
+		shapes.rods[sides] = cylinder_geometry(1, 1, 1, sides)
+	}
+	from, to := [3]f64{x1, y1, z1}, [3]f64{x2, y2, z2}
+	length := linalg.length(to - from)
+	part := put(parent, shapes.rods[sides], finish, (from + to) / 2)
+	part.scale = {radius, length, radius}
+	part.aim = upright_to((to - from) / length)
+	return part
+}
+
+@(private)
+ball :: proc(parent: ^Node, finish: Finish, x, y, z, radius_x, radius_y, radius_z: f64) -> ^Node {
+	if shapes.ball == nil {
+		shapes.ball = sphere_geometry()
+	}
+	part := put(parent, shapes.ball, finish, {x, y, z})
+	part.scale = {radius_x, radius_y, radius_z}
+	return part
+}
+
+// A flat picture facing +z before it turns.
+@(private)
+sheet :: proc(parent: ^Node, finish: Finish, x, y, z, width, height: f64, yaw := 0.0, pitch := 0.0, roll := 0.0) -> ^Node {
+	part := put(parent, plane_geometry(width, height), finish, {x, y, z}, {pitch, yaw, roll})
+	part.yaws_first = true
+	return part
+}
+
+// Like `sheet`, with one `cell` of a picture that holds several in a grid.
+@(private)
+face :: proc(parent: ^Node, material: ^Material, x, y, z, width, height: f64, cell: int, columns := 3, rows := 7) -> ^Node {
+	part := sheet(parent, material, x, y, z, width, height)
+	for &uv in part.geometry.uvs {
+		u := (f64(cell % columns) + .003 + f64(uv.x) * .994) / f64(columns)
+		v := (f64(rows - 1 - cell / columns) + .006 + f64(uv.y) * .988) / f64(rows)
+		uv = {f32(u), f32(v)}
+	}
+	return part
+}
+
+// Ground whose texture repeats every `period` meters, so that separate sections share
+// one continuous surface.
+@(private)
+paving :: proc(parent: ^Node, material: ^Material, x, z, width, depth, period: f64, height := 0.0) -> ^Node {
+	part := put(parent, plane_geometry(width, depth), material, {x, height, z}, {-math.PI / 2, 0, 0})
+	for &uv in part.geometry.uvs {
+		uv = {f32((x + (f64(uv.x) - .5) * width) / period), f32((-z + (f64(uv.y) - .5) * depth) / period)}
+	}
+	return part
+}
+
+@(private)
+tube :: proc(parent: ^Node, finish: Finish, points: [][3]f64, segments: int, radius: f64, sides: int) -> ^Node {
+	return put(parent, tube_geometry(points, segments, radius, sides), finish, 0)
+}
