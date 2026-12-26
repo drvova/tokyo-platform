@@ -8,9 +8,16 @@ import "ktx2"
 
 @(private)
 Asset :: enum i32 {
-	Floor_Color,
-	Floor_Normal,
+	Concrete,
+	Concrete_Normal,
+	Worn_Concrete,
+	Worn_Concrete_Normal,
 	Asphalt,
+	Asphalt_Normal,
+	Corrugated_Iron,
+	Corrugated_Iron_Normal,
+	Ballast,
+	Ballast_Normal,
 	Scuffs,
 	Probes,
 	Sky,
@@ -18,12 +25,19 @@ Asset :: enum i32 {
 
 @(private, rodata)
 asset_names := [Asset]string {
-	.Floor_Color  = "textures/concrete_floor.ktx2",
-	.Floor_Normal = "textures/concrete_floor-normal.ktx2",
-	.Asphalt      = "textures/asphalt_02.ktx2",
-	.Scuffs       = "scuffs",
-	.Probes       = "daylight.bin",
-	.Sky          = "textures/sunrise.ktx2",
+	.Concrete               = "textures/concrete_floor.ktx2",
+	.Concrete_Normal        = "textures/concrete_floor-normal.ktx2",
+	.Worn_Concrete          = "textures/concrete_floor_worn_001.ktx2",
+	.Worn_Concrete_Normal   = "textures/concrete_floor_worn_001-normal.ktx2",
+	.Asphalt                = "textures/asphalt_02.ktx2",
+	.Asphalt_Normal         = "textures/asphalt_02-normal.ktx2",
+	.Corrugated_Iron        = "textures/corrugated_iron.ktx2",
+	.Corrugated_Iron_Normal = "textures/corrugated_iron-normal.ktx2",
+	.Ballast                = "textures/ballast.ktx2",
+	.Ballast_Normal         = "textures/ballast-normal.ktx2",
+	.Scuffs                 = "scuffs",
+	.Probes                 = "daylight.bin",
+	.Sky                    = "textures/sunrise.ktx2",
 }
 
 @(private)
@@ -36,7 +50,7 @@ PROBES :: wgpu.Extent3D{32 * 6, 12, 224}
 @(private, require_results)
 upload_asset :: proc(asset: Asset, file: []byte) -> (texture: wgpu.Texture, ok: bool) {
 	switch asset {
-	case .Floor_Color, .Floor_Normal, .Asphalt, .Sky:
+	case .Concrete ..= .Ballast_Normal, .Sky:
 		source, err := ktx2.read(file)
 		if err != .None {
 			return nil, false

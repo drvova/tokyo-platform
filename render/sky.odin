@@ -36,7 +36,7 @@ sky_bind :: proc(sky: ^Sky) {
 	})
 }
 
-// Fills whatever the pass has left empty, so it comes last.
+// Fills whatever the pass has left empty, so it follows everything opaque.
 @(private)
 sky_draw :: proc(sky: ^Sky, pass: wgpu.RenderPassEncoder) {
 	wgpu.RenderPassEncoderSetPipeline(pass, sky.pipeline)

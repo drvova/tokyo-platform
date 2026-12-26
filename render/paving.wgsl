@@ -1,8 +1,9 @@
-// Platform floor: photographed concrete cut into worn, bevelled tiles.
+// Platforms: photographed concrete cut into worn, bevelled tiles.
 
 struct Finish {
   tint: vec3f,
   roughness: f32,
+  tile: vec2f, // Metres.
   normal_strength: f32,
 }
 @group(1) @binding(0) var<uniform> finish: Finish;
@@ -11,8 +12,6 @@ struct Finish {
 @group(1) @binding(3) var asphalt: texture_2d<f32>;
 @group(1) @binding(4) var abrasions: texture_2d<f32>;
 @group(1) @binding(5) var repeating: sampler;
-
-const TILE = vec2f(.295, .59);
 
 struct Varyings {
   @builtin(position) clip: vec4f,
@@ -34,7 +33,7 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let dirt = textureSample(asphalt, repeating, ground * .089).g;
   let scuffs = textureSample(abrasions, repeating, ground * .126).r;
 
-  let grid = ground / TILE;
+  let grid = ground / finish.tile;
   let random = fract(fract(dot(floor(grid), vec2f(.06711, .5306))) * 52.982);
   let blur = min(fwidth(grid), vec2f(.28));
   let from_center = fract(grid) - .5;

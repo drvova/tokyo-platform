@@ -115,7 +115,7 @@ shader_module :: proc(source: string) -> wgpu.ShaderModule {
 
 // Linear between texels and mips, sharp at grazing angles.
 @(private, require_results)
-surface_sampler :: proc(wrap: wgpu.AddressMode) -> wgpu.Sampler {
+surface_sampler :: proc(wrap: wgpu.AddressMode, anisotropy: u16 = 8) -> wgpu.Sampler {
 	return wgpu.DeviceCreateSampler(r.device, &{
 		addressModeU  = wrap,
 		addressModeV  = wrap,
@@ -123,7 +123,7 @@ surface_sampler :: proc(wrap: wgpu.AddressMode) -> wgpu.Sampler {
 		minFilter     = .Linear,
 		mipmapFilter  = .Linear,
 		lodMaxClamp   = 32,
-		maxAnisotropy = 8,
+		maxAnisotropy = anisotropy,
 	})
 }
 
@@ -141,7 +141,8 @@ bind_group :: proc(layout: wgpu.BindGroupLayout, entries: []wgpu.BindGroupEntry)
 }
 
 // Compile `source`, starting at `vertex` and `fragment`. Without `layouts`
-// the bindings come from the shader.
+// the bindings come from the shader. A positive `depth_bias` pulls the mesh
+// nearer. Blended meshes leave the depth buffer alone.
 @(private, require_results)
 create_pipeline :: proc(
 	source: string,
@@ -150,6 +151,9 @@ create_pipeline :: proc(
 	format: wgpu.TextureFormat,
 	depth: bool,
 	fragment := "fragment",
+	cull := wgpu.CullMode.Back,
+	depth_bias: i32 = 0,
+	blend := false,
 ) -> wgpu.RenderPipeline {
 	module := shader_module(source)
 	defer wgpu.ShaderModuleRelease(module)
@@ -162,8 +166,13 @@ create_pipeline :: proc(
 	}
 	reversed_depth := wgpu.DepthStencilState {
 		format            = DEPTH_FORMAT,
-		depthWriteEnabled = .True,
+		depthWriteEnabled = .False if blend else .True,
 		depthCompare      = .GreaterEqual,
+		depthBias         = depth_bias,
+	}
+	over := wgpu.BlendState {
+		color = {operation = .Add, srcFactor = .SrcAlpha, dstFactor = .OneMinusSrcAlpha},
+		alpha = {operation = .Add, srcFactor = .One, dstFactor = .OneMinusSrcAlpha},
 	}
 	return wgpu.DeviceCreateRenderPipeline(r.device, &{
 		layout = layout,
@@ -173,14 +182,14 @@ create_pipeline :: proc(
 			bufferCount = len(buffers),
 			buffers     = raw_data(buffers),
 		},
-		primitive = {topology = .TriangleList, frontFace = .CCW, cullMode = .Back},
+		primitive = {topology = .TriangleList, frontFace = .CCW, cullMode = cull},
 		depthStencil = &reversed_depth if depth else nil,
 		multisample = {count = 1, mask = max(u32)},
 		fragment = &{
 			module      = module,
 			entryPoint  = fragment,
 			targetCount = 1,
-			targets     = &wgpu.ColorTargetState{format = format, writeMask = wgpu.ColorWriteMaskFlags_All},
+			targets     = &wgpu.ColorTargetState{format = format, blend = &over if blend else nil, writeMask = wgpu.ColorWriteMaskFlags_All},
 		},
 	})
 }

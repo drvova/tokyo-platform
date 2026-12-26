@@ -20,6 +20,9 @@ foreign page {
 	// Answered by `render_loaded` with the file, or RGBA rows for `Scuffs`.
 	load :: proc(asset: Asset, name: string) ---
 	ready :: proc() ---
+	// Fill the first level of `texture` from the canvas that the page is calling
+	// `render_picture` for, bottom row first.
+	copy_canvas :: proc(queue: wgpu.Queue, texture: wgpu.Texture) ---
 	fail :: proc(message: string) ---
 }
 
@@ -74,8 +77,10 @@ Renderer :: struct {
 	frame_bindings: wgpu.BindGroup,
 	sun:            wgpu.Buffer,
 	shadows:        Shadows,
-	floor:          Floor,
+	paving:         Pavings,
 	paint:          Paint,
+	textured:       Textured,
+	pictures:       [dynamic]wgpu.TextureView, // From `render_picture`.
 	output:         wgpu.RenderPipeline,
 	sky:            Sky,
 	reflections:    wgpu.Texture,
@@ -157,8 +162,9 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	sun_projection := sun_projection_matrix()
 	r.sun = wgpu.DeviceCreateBufferWithData(device, &{usage = {.Uniform}}, sun_projection)
 	shadows_init(&r.shadows)
-	floor_init(&r.floor)
+	pavings_init(&r.paving)
 	paint_init(&r.paint)
+	textured_init(&r.textured)
 	sky_init(&r.sky)
 	r.output = create_pipeline(#load("output.wgsl", string), {}, {}, DISPLAY_FORMAT, false)
 
@@ -200,7 +206,7 @@ create_bindings :: proc() {
 		})},
 		{textureView = cube_view(r.reflections, 0, REFLECTION_LEVELS)},
 	})
-	floor_bind(&r.floor)
+	pavings_bind(&r.paving)
 	paint_bind(&r.paint)
 	sky_bind(&r.sky)
 }
@@ -335,9 +341,12 @@ draw_scene :: proc(
 	})
 	defer wgpu.RenderPassEncoderRelease(pass)
 	wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.frame_bindings)
-	floor_draw(&r.floor, pass)
+	pavings_draw(&r.paving, pass)
 	paint_draw(&r.paint, pass)
+	textured_draw(&r.textured, r.textured.opaque[:], pass)
 	sky_draw(&r.sky, pass)
+	sort_transparent(&r.textured, view)
+	textured_draw(&r.textured, r.textured.transparent[:], pass)
 	wgpu.RenderPassEncoderEnd(pass)
 }
 

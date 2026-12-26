@@ -71,8 +71,8 @@ fn probe_light(position: vec3f, normal: vec3f) -> vec3f {
 
 // Share of the sun left by the static station. Five filtered taps on a spiral,
 // turned differently at each pixel so banding becomes fine noise.
-fn station_shadow(position: vec3f, normal: vec3f, pixel: vec2f) -> f32 {
-  let clip = (sun_projection * vec4f(position + normal * .008, 1)).xyz;
+fn station_shadow(position: vec3f, pixel: vec2f) -> f32 {
+  let clip = (sun_projection * vec4f(position, 1)).xyz;
   let at = vec2f(clip.x, -clip.y) * .5 + .5;
   if (any(at < vec2f()) || any(at > vec2f(1)) || clip.z > 1) {
     return 1;
@@ -140,9 +140,25 @@ fn scatter(f0: vec3f, dfg: vec2f) -> Scattering {
   return Scattering(single, single * average / (1 - escaped * average) * escaped);
 }
 
-// Radiance leaving a surface towards the eye, after fog. `clip` is the
-// fragment's position builtin.
+// Sunlight reaching `position`, looking up the station's shadow at `shaded`.
+fn sunlight(position: vec3f, shaded: vec3f, pixel: vec2f) -> vec3f {
+  return frame.sun_power * train_shadow(position) * station_shadow(shaded, pixel);
+}
+
+// `clip` is the fragment's position builtin, whose w holds the reciprocal of the
+// distance in front of the eye.
+fn add_fog(color: vec3f, clip: vec4f) -> vec3f {
+  let depth = 1 / clip.w;
+  return mix(color, frame.fog_color, 1 - exp(-frame.fog_density * frame.fog_density * depth * depth));
+}
+
+// Radiance leaving a surface towards the eye, after fog.
 fn shade(s: Surface, clip: vec4f) -> vec3f {
+  return add_fog(lit(s, sunlight(s.position, s.position + s.normal * .008, clip.xy)), clip);
+}
+
+// The same before fog, in the sunlight `arriving`.
+fn lit(s: Surface, arriving: vec3f) -> vec3f {
   let bend = (frame.view * vec4f(s.geometry_normal, 0)).xyz;
   let curvature = max(abs(dpdx(bend)), abs(dpdy(bend)));
   let roughness = min(max(s.roughness, .045) + max(curvature.x, max(curvature.y, curvature.z)), 1.);
@@ -158,7 +174,7 @@ fn shade(s: Surface, clip: vec4f) -> vec3f {
   let vh = saturate(dot(to_eye, half_way));
   let grazing = exp2((-5.55473 * vh - 6.98316) * vh);
   let transmitted = 1 - mix(DIELECTRIC, 1., grazing);
-  let sun = nl * frame.sun_power * train_shadow(s.position) * station_shadow(s.position, s.normal, clip.xy);
+  let sun = nl * arriving;
   let lobe = specular_lobe(roughness, nl, nv, saturate(dot(s.normal, half_way)));
   let repeated = 1 + f0 * (1 / (dfg.x + dfg.y) - 1);
   let direct = sun * (diffuse / PI * transmitted + mix(f0, vec3f(1), grazing) * lobe * repeated);
@@ -168,9 +184,5 @@ fn shade(s: Surface, clip: vec4f) -> vec3f {
   let indirect = probe_light(s.position, s.normal) * (diffuse * (1 - dielectric.single - dielectric.multiple)
     + mix(dielectric.multiple, metal.multiple, s.metalness))
     + reflected_light(to_eye, s.normal, roughness) * mix(dielectric.single, metal.single, s.metalness);
-
-  // `clip.w` holds the reciprocal of the distance in front of the eye.
-  let depth = 1 / clip.w;
-  let fog = 1 - exp(-frame.fog_density * frame.fog_density * depth * depth);
-  return mix(direct + indirect + s.emission, frame.fog_color, fog);
+  return direct + indirect + s.emission;
 }
