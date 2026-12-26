@@ -40,6 +40,7 @@ try{
       get state(){return window.filming?'running':'suspended'}
       // Blurring the page on download has no effect on the offline clock.
       async suspend(){}
+      async resume(){}
       // Leave headroom for individual footfalls, birds and wheel impacts.
       // The wind and engine beds are the only looping buffer sources.
       createBufferSource(){
