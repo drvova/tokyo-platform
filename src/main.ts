@@ -32,7 +32,7 @@ async function boot() {
   await avatar?.ready
 
   let fov=0
-  const perf=perfMonitor(canvas,odin,showPerf,layout)
+  const perf=perfMonitor(odin,showPerf,layout)
   ui.bindPerf(()=>perf.toggle())
   document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
   ui.syncPerf(showPerf)
@@ -90,10 +90,9 @@ async function boot() {
     transit.advance(dt,walk.z,walk.streaming)
     ui.display(elapsed,transit.age,transit.future)
     dustTime+=dt*(transit.running?transit.rate:1)
-    perf.setFuture(transit.age>=.5)
     perf.begin(now)
     draw(dt)
-    perf.end(now)
+    perf.end(now,transit.age>=.5)
     requestAnimationFrame(frame)
   }
   frame(prev)

@@ -11,7 +11,7 @@
     "sim:test": "odin test sim -vet -strict-style -out:sim/sim-test",
     "model:test": "odin test model -o:speed -vet -strict-style -out:model/model-test",
     "render": "cp $(odin root)/core/sys/wasm/js/odin.js $(odin root)/vendor/wgpu/wgpu.js render/ && odin build render -target:js_wasm32 -extra-linker-flags:--export-table -o:speed -vet -strict-style -out:render/render.wasm",
-    "render:test": "odin test render/cull -vet -strict-style -o:speed -out:render/render-test && odin test render/zstd -vet -strict-style -out:render/render-test && odin test render/ktx2 -vet -strict-style -out:render/render-test && odin test render/vrm -vet -strict-style -out:render/render-test && odin test render/puppet -vet -strict-style -out:render/render-test && odin test render/webcam -vet -strict-style -out:render/render-test",
+    "render:test": "odin test render/cull -vet -strict-style -o:speed -out:render/render-test && odin test render/zstd -vet -strict-style -out:render/render-test && odin test render/ktx2 -vet -strict-style -out:render/render-test && odin test render/vrm -vet -strict-style -out:render/render-test && odin test render/puppet -vet -strict-style -out:render/render-test && odin test render/webcam -vet -strict-style -out:render/render-test && odin test render/perf -vet -strict-style -out:render/render-test",
     "wasm": "npm run sim && npm run audio && npm run render",
     "predev": "npm run wasm",
     "dev": "vite --port 5326 --strictPort",

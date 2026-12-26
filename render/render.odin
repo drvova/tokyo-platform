@@ -13,7 +13,9 @@ import "base:runtime"
 import "core:fmt"
 import "core:math"
 import "core:math/linalg"
+import "core:time"
 import "cull"
+import "perf"
 import "vendor:wgpu"
 import "webcam"
 
@@ -164,6 +166,8 @@ Renderer :: struct {
 	post:           Post,
 	stats:          Stats,
 	timer:          Timer,
+	perf:           perf.Meter,
+	perf_start:     time.Tick, // Of the page's work on the frame.
 	target:         Target, // Remade whenever the canvas changes size.
 }
 

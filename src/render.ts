@@ -37,6 +37,11 @@ export type Renderer={
   render_eclipse(seconds:number,night:number,disk:number,crossingZ:number):void
   // Whether to keep `gpuMs` of the stats up to date.
   render_time(enabled:boolean):void
+  // The performance panel, whose texts and graph Odin writes itself. The frame's work goes
+  // between `begin` and `end`, and `now` is in milliseconds.
+  render_perf_show(visible:boolean):void
+  render_perf_begin(now:number):void
+  render_perf_end(now:number,width:number,heap:number,future:boolean):void
   // What the last frame took. `gpuMs` is zero where the GPU cannot tell.
   stats():{draws:number,triangles:number,gpuMs:number}
   // Waits until the GPU has done everything asked of it so far.
