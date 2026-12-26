@@ -106,6 +106,34 @@ Body :: enum i32 {
 	Ruins, // The station in 2126.
 }
 
+// Matches `lamps` in station.wgsl.
+@(private)
+MOST_LAMPS :: 24
+@(private)
+Lamp :: struct {
+	from:  [3]f32,
+	reach: f32,
+	to:    [3]f32,
+	_:     f32,
+	color: [3]f32,
+	_:     f32,
+}
+
+@(private)
+lamps_place :: proc(placed: []model.Lamp) {
+	assert(len(placed) < MOST_LAMPS, "Too many lamps")
+	lamps: [MOST_LAMPS]Lamp
+	for lamp, i in placed {
+		lamps[i] = {
+			from  = linalg.to_f32(lamp.from),
+			reach = f32(lamp.reach),
+			to    = linalg.to_f32(lamp.to),
+			color = linalg.to_f32(lamp.color),
+		}
+	}
+	wgpu.QueueWriteBuffer(r.queue, r.lamps, 0, &lamps, size_of(lamps))
+}
+
 // Matches `Placement` in station.wgsl.
 @(private)
 Placement :: struct {
@@ -128,6 +156,7 @@ Renderer :: struct {
 	erosion:        wgpu.TextureView,
 	frame:          wgpu.Buffer,
 	frame_layout:   wgpu.BindGroupLayout,
+	lamps:          wgpu.Buffer, // Set by `lamps_place`.
 	placements:     [Body]wgpu.Buffer,
 	frame_bindings: [Body]wgpu.BindGroup,
 	suns:           [Era]wgpu.Buffer, // From the world into the shadow map.
@@ -232,19 +261,20 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 		depth_texture_entry(2),
 		shadow_sampler_entry(3),
 		depth_texture_entry(4),
-		texture_entry(5, ._3D),
-		texture_entry(6, ._2D),
-		sampler_entry(7),
-		texture_entry(8, .Cube),
-		uniform_entry(9),
-		sampler_entry(10),
-		texture_entry(11, ._2D),
+		uniform_entry(5),
+		texture_entry(6, ._3D),
+		texture_entry(7, ._2D),
+		sampler_entry(8),
+		texture_entry(9, .Cube),
+		uniform_entry(10),
+		sampler_entry(11),
 		texture_entry(12, ._2D),
 		texture_entry(13, ._2D),
 		texture_entry(14, ._2D),
 		texture_entry(15, ._2D),
 		texture_entry(16, ._2D),
-		sampler_entry(17),
+		texture_entry(17, ._2D),
+		sampler_entry(18),
 	})
 	r.clamped = wgpu.DeviceCreateSampler(device, &{
 		magFilter     = .Linear,
@@ -253,7 +283,9 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 		lodMaxClamp   = 32,
 		maxAnisotropy = 1,
 	})
-	// New buffers hold zeros, which is where the station stays.
+	// New buffers hold zeros. Without light, a lamp ends the list.
+	r.lamps = wgpu.DeviceCreateBuffer(device, &{usage = {.Uniform, .CopyDst}, size = size_of([MOST_LAMPS]Lamp)})
+	// Zero is where the station stays.
 	for &placement in r.placements {
 		placement = wgpu.DeviceCreateBuffer(device, &{usage = {.Uniform, .CopyDst}, size = size_of(Placement)})
 	}
@@ -326,6 +358,7 @@ create_bindings :: proc() {
 			{textureView = r.shadows.views[era]},
 			{sampler = comparison},
 			{textureView = r.avatar.shadow},
+			{buffer = r.lamps, size = size_of([MOST_LAMPS]Lamp)},
 			{textureView = r.textures[daylights[era].probes]},
 			{textureView = dfg},
 			{sampler = r.clamped},

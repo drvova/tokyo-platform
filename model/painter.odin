@@ -83,6 +83,9 @@ Artwork :: enum {
 	Leaf_Sprays,
 	Ticket_Gates,
 	To_Platforms,
+	Tile_Relief,
+	Tile_Gloss,
+	Ticket_Machine,
 }
 
 // Who draws the pictures. Tests do without a page to draw on.

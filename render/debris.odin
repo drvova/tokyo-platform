@@ -16,12 +16,18 @@ TICKETS        :: 216
 TICKET_CORNERS :: 10 * 2 * 6 // Match COLUMNS and ROWS in tickets.wgsl.
 @(private)
 EMBERS         :: 12000
+// How many of the embers leave a trail, and of how many links.
+@(private)
+TRAILS         :: 3000
+@(private)
+TRAIL_LINKS    :: 12 // Match LINKS in embers.wgsl.
 
 @(private)
 Debris :: struct {
 	ticket_layout:                   wgpu.BindGroupLayout,
 	ticket_bindings:                 wgpu.BindGroup, // Set by `debris_print`.
 	ticket_pipeline, ember_pipeline: wgpu.RenderPipeline,
+	trail_pipeline:                  wgpu.RenderPipeline,
 	tickets, embers:                 wgpu.Buffer,
 }
 
@@ -41,19 +47,8 @@ debris_init :: proc(d: ^Debris) {
 		true,
 		cull = .None,
 	)
-	d.ember_pipeline = create_pipeline(
-		STATION_SHADER + #load("embers.wgsl", string),
-		{r.frame_layout},
-		{{
-			stepMode       = .Instance,
-			arrayStride    = size_of([3]f32),
-			attributeCount = 1,
-			attributes     = &wgpu.VertexAttribute{format = .Float32x3},
-		}},
-		SCENE_FORMAT,
-		true,
-		blend = .Add,
-	)
+	d.ember_pipeline = ember_pipeline("vertex", "fragment")
+	d.trail_pipeline = ember_pipeline("trail", "trail_surface")
 
 	seed := model.Random(172446)
 	tickets := make([][4]f32, TICKETS)
@@ -78,6 +73,26 @@ debris_init :: proc(d: ^Debris) {
 }
 
 @(private, require_results)
+ember_pipeline :: proc(vertex, fragment: string) -> wgpu.RenderPipeline {
+	return create_pipeline(
+		STATION_SHADER + #load("embers.wgsl", string),
+		{r.frame_layout},
+		{{
+			stepMode       = .Instance,
+			arrayStride    = size_of([3]f32),
+			attributeCount = 1,
+			attributes     = &wgpu.VertexAttribute{format = .Float32x3},
+		}},
+		SCENE_FORMAT,
+		true,
+		fragment,
+		blend = .Add,
+		vertex = vertex,
+		cull = .None,
+	)
+}
+
+@(private, require_results)
 debris_floats :: proc(d: ^Debris) -> bool {
 	return d.ticket_bindings != nil && r.eclipse.seconds > DEBRIS_START && r.eclipse.seconds < DEBRIS_END
 }
@@ -95,6 +110,8 @@ embers_draw :: proc(d: ^Debris, pass: wgpu.RenderPassEncoder) {
 	wgpu.RenderPassEncoderSetPipeline(pass, d.ember_pipeline)
 	wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, d.embers, 0, wgpu.BufferGetSize(d.embers))
 	draw(pass, 6, EMBERS)
+	wgpu.RenderPassEncoderSetPipeline(pass, d.trail_pipeline)
+	draw(pass, TRAIL_LINKS * 6, TRAILS)
 }
 
 // Let tickets printed with `print`, and embers, float during the eclipse.

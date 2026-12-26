@@ -2,6 +2,7 @@
 package model
 
 import "base:runtime"
+import "core:math/linalg"
 import "core:testing"
 
 import "../sim"
@@ -70,6 +71,28 @@ expect_sound :: proc(t: ^testing.T, root: ^Node, most_batches: int, loc := #call
 		if sheet, ok := batch.sheet.?; ok {
 			testing.expect(t, max(sheet.size.x, sheet.size.y) <= i32(atlas_size), loc = loc)
 		}
+	}
+}
+
+// Every lamp hangs in the concourse or over its stairs, and none leaves a dark stretch.
+@(private = "file")
+expect_concourse_is_lit :: proc(t: ^testing.T) {
+	for lamp in lamps {
+		for end in ([?][3]f64{lamp.from, lamp.to}) {
+			testing.expect(t, abs(end.x) < CONCOURSE_HALF_WIDTH && end.z < stairs.TOP && end.z > -38)
+			testing.expect(t, end.y > stairs.FLOOR && end.y < 0)
+		}
+		testing.expect(t, lamp.from != lamp.to, "A lamp without a length has no direction")
+	}
+	for z := stairs.BOTTOM; z > -38; z -= .5 {
+		nearest := max(f64)
+		for lamp in lamps {
+			along := lamp.to - lamp.from
+			floor := [3]f64{0, stairs.FLOOR, z}
+			share := clamp(linalg.dot(floor - lamp.from, along) / linalg.dot(along, along), 0, 1)
+			nearest = min(nearest, linalg.length(lamp.from + along * share - floor) / lamp.reach)
+		}
+		testing.expect(t, nearest < .6, "Part of the concourse is dark")
 	}
 }
 
@@ -155,6 +178,7 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 	expect_sound(t, scene.root, 60)
 	testing.expect(t, len(obstacles) > 0)
 	expect_stairs_lead_somewhere(t)
+	expect_concourse_is_lit(t)
 	for step in ruins {
 		step(&scene)
 	}
