@@ -24,7 +24,8 @@
     "preprofile": "npm run wasm",
     "profile": "node scripts/profile.mjs",
     "preview": "vite preview --port 4326 --strictPort",
-    "prebake": "npm run render && odin build scripts/bake -target:js_wasm32 -o:speed -vet -strict-style -out:scripts/bake/bake.wasm",
+    "prebake": "npm run render && odin build scripts/bake -target:js_wasm32 -o:speed -vet -strict-style -out:scripts/bake/bake.wasm && odin build scripts/bake -o:speed -vet -strict-style -out:scripts/bake/bake",
+    "bake:test": "odin test scripts/bake -o:speed -vet -strict-style -out:scripts/bake/bake-test",
     "bake": "node scripts/bake.mjs",
     "capture": "node scripts/capture.mjs"
   },
@@ -32,10 +33,7 @@
     "@mediapipe/tasks-vision": "^1.4.0"
   },
   "devDependencies": {
-    "@types/three": "0.187.0",
     "playwright-core": "1.65.2",
-    "three": "0.187.0",
-    "three-mesh-bvh": "^0.10.1",
     "typescript": "5.9.3",
     "vite": "8.4.1"
   }

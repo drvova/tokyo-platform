@@ -13,5 +13,7 @@ dist/
 /render/odin.js
 /render/wgpu.js
 /scripts/bake/bake.wasm
+/scripts/bake/bake
+/scripts/bake/bake-test
 /previews/
 *.log

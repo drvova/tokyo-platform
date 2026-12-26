@@ -1,5 +1,7 @@
-// The triangles of the station for scripts/bake.ts, without sub-centimetre fittings,
-// foliage cutouts and glass.
+#+build js
+
+// The triangles of the station for main.odin, without sub-centimetre fittings, foliage
+// cutouts and glass. This half runs in the browser, which has the fonts of the signs.
 package bake
 
 import "../../art"
@@ -16,21 +18,15 @@ foreign page {
 	average_file :: proc(name: string, rgb: ^[3]u8) ---
 }
 
-// Matches `triangles` in scripts/bake.ts.
 @(private)
-Triangles :: struct {
-	corners:  [dynamic][3][3]f32,
-	finishes: [dynamic][3][4]f32, // What each corner reflects in linear light, and how much it glows.
-}
-
-@(private)
-triangles: Triangles
+triangles: [dynamic]Triangle
 
 main :: proc() {}
 
-// Build the station of 2026 or 2126, without what grows under water.
+// Build the station of 2026 or 2126, without what grows under water. scripts/bake.ts reads
+// where the triangles are, and how many.
 @(export)
-bake_scene :: proc "c" (is_future: b32) -> ^Triangles {
+bake_scene :: proc "c" (is_future: b32) -> ^runtime.Raw_Dynamic_Array {
 	context = runtime.default_context()
 	model.painter = art.PAINTER
 	scene := model.Scene{root = model.new_node()}
@@ -51,7 +47,7 @@ bake_scene :: proc "c" (is_future: b32) -> ^Triangles {
 			add_mesh(mesh, bool(is_future))
 		}
 	}
-	return &triangles
+	return cast(^runtime.Raw_Dynamic_Array)&triangles
 }
 
 @(private)
@@ -109,9 +105,7 @@ add_mesh :: proc(mesh: model.Mesh, is_future: bool) {
 		if linalg.length2(across) < (.0000003 if glow > 0 else .000016) {
 			continue
 		}
-		append(&triangles.corners, corners)
-		finish := [4]f32{f32(albedo.r), f32(albedo.g), f32(albedo.b), f32(glow)}
-		append(&triangles.finishes, [3][4]f32{finish, finish, finish})
+		append(&triangles, Triangle{corners, {f32(albedo.r), f32(albedo.g), f32(albedo.b)}, f32(glow)})
 	}
 }
 

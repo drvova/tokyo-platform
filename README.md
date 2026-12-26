@@ -39,4 +39,6 @@ The page around them is TypeScript. It passes on keys and pointers, runs MediaPi
 
 After editing any of them, run `npm run wasm` to rebuild everything, `npm run sim` for `sim/`, `npm run audio` for `audio/`, or `npm run render` for the other three. `npm run sim:test`, `npm run audio:test`, `npm run model:test` and `npm run render:test` test them natively, except for `art/`, which needs a browser.
 
+`npm run bake` and `npm run bake -- --future` trace the indirect light of the station again, into `public/daylight.bin` and `public/afterlight.bin`. Chrome paints the signs for it, and `scripts/bake/` does the rest natively on all cores, which `npm run bake:test` tests.
+
 [MIT License](LICENSE) · [Asset credits](CREDITS.md)
