@@ -71,7 +71,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
       s.roughness = .37 + blotches.x * .26;
     }
   }
-  let color = shade_leaf(s, thickness, in.clip);
+  let color = shade_leaf(s, thickness, select(0., 1., finish.kind >= PONDWEED), in.clip);
   if (base.a <= finish.cutoff) {
     discard;
   }

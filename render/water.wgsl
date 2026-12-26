@@ -6,6 +6,7 @@
 @group(1) @binding(3) var occlusion: texture_2d<f32>;
 @group(1) @binding(4) var waves: texture_2d<f32>;
 @group(1) @binding(5) var<uniform> footsteps: array<vec4f, 6>; // Where in x and z, then when.
+@group(1) @binding(6) var mirrors: texture_2d_array<f32>; // The tracks', then the paving's.
 
 // Match src/waterline.ts.
 const TRACK_LEVEL = -.5;
@@ -79,6 +80,17 @@ fn mirrored(origin: vec3f, direction: vec3f) -> vec3f {
   return mix(around, seen_there, hit.z);
 }
 
+// The scene in the mirror of that level where the camera would see `direction`, turned
+// upside down. As the mirror is flat, that is as good as following the ray.
+fn mirrored_flat(direction: vec3f, is_flooded: bool) -> vec3f {
+  let size = vec2f(textureDimensions(mirrors));
+  let used = size * select(frame.mirror_share, vec2f(1), is_flooded);
+  let camera = mat3x3f(post.camera[0].xyz, post.camera[1].xyz, post.camera[2].xyz);
+  // The image is upside down as well, so its rows run upwards.
+  let at = clamp(place_of((direction * vec3f(1, -1, 1)) * camera) * used, vec2f(.5), used - .5);
+  return textureSampleLevel(mirrors, clamped, at / size, select(1, 0, is_flooded), 0).rgb;
+}
+
 // Share of the water at `at`, on the level of the tracks or of the paving.
 fn wetness(at: vec2f, bottom: vec3f, is_flooded: bool) -> f32 {
   let place = abs(at);
@@ -131,7 +143,12 @@ fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let base = occluded(occlusion, seen_through, -bed_p.z, dry_at(seen_through));
 
   let reflected_ray = reflect(ray, normal);
-  let reflection = mirrored(p * share, reflected_ray);
+  var reflection: vec3f;
+  if (frame.uses_mirrors != 0) {
+    reflection = mirrored_flat(reflected_ray, is_flooded);
+  } else {
+    reflection = mirrored(p * share, reflected_ray);
+  }
   let fresnel = .024 + pow(1 - saturate(dot(normal, -ray)), 4.7) * .957;
   let sun = is_lit(hit + vec3f(0, .019, 0));
   var color: vec3f;

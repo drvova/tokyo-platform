@@ -80,8 +80,11 @@ Frame :: struct {
 	time:             f32,
 	dust_time:        f32,
 	using avatar:     Avatar_Frame,
+	mirror_share:     [2]f32,
+	mirror_level:     f32,
+	uses_mirrors:     b32,
 }
-#assert(size_of(Frame) == 336)
+#assert(size_of(Frame) == 352)
 
 // As in sim/timeline.odin.
 @(private)
@@ -128,6 +131,7 @@ Renderer :: struct {
 	plants:         Plants,
 	drifters:       Drifters,
 	water:          Water,
+	uses_mirrors:   bool, // Set by `render_mirrors`.
 	avatar:         Avatar,
 	eclipse:        Eclipse,
 	reflections:    [Era]wgpu.Texture,
@@ -381,10 +385,27 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, time, walking, train_nose, t
 		// Both years share the uniforms, so each is submitted before the next writes them.
 		encoder := wgpu.DeviceCreateCommandEncoder(r.device)
 		defer wgpu.CommandEncoderRelease(encoder)
-		if presence != .Absent {
+		scene := Scene{
+			size       = t.size,
+			eye        = eye,
+			view       = shot.view,
+			projection = shifted,
+			era        = era,
+			bodies     = bodies,
+			train_nose = train_nose,
+			time       = time,
+			avatar     = .Unseen if is_fading else presence,
+			age        = age,
+			dust_time  = dust_time if era == .Present else time,
+		}
+		if era == .Future && r.uses_mirrors {
+			below := scene
+			below.projection = shot.projection
+			mirrors_draw(t.mirrors, below, yaw, pitch)
+		} else if presence != .Absent {
 			avatar_cast(&r.avatar, encoder)
 		}
-		draw_scene(encoder, t.color.view, t.depth.view, eye, shot.view, shifted, era, bodies, train_nose, time, .Unseen if is_fading else presence, age, dust_time if era == .Present else time)
+		draw_scene(encoder, t.color.view, t.depth.view, scene)
 		if is_fading {
 			post_backdrop(&r.post, t, encoder, era, shot)
 			avatar_draw_over(&r.avatar, encoder, t.color.view, t.depth.view, era)
@@ -417,45 +438,52 @@ render_eclipse :: proc "c" (seconds, night, disk, crossing_z: f32) {
 	r.eclipse = {seconds, night, disk, crossing_z}
 }
 
-// Record the sky and everything in `bodies`, in linear light. The uniforms are
-// written at once, so submit `encoder` before drawing another view.
+// A view of the station.
 @(private)
-draw_scene :: proc(
-	encoder: wgpu.CommandEncoder,
-	color, depth: wgpu.TextureView,
-	eye: [3]f32,
+Scene :: struct {
+	size:             [2]f32, // In pixels, from the corner of the images drawn to.
+	eye:              [3]f32,
 	view, projection: matrix[4, 4]f32,
-	era: Era,
-	bodies: bit_set[Body],
+	era:              Era,
+	bodies:           bit_set[Body],
 	train_nose, time: f32,
-	avatar := Presence.Absent,
-	age: f32 = 0,
-	dust_time: Maybe(f32) = nil, // Nil for a scene without dust.
-) {
-	daylight := daylights[era]
-	drift, is_dusty := dust_time.?
-	eclipse := r.eclipse if era == .Present else {seconds = -1}
+	avatar:           Presence,
+	age:              f32,
+	dust_time:        Maybe(f32), // Nil without dust.
+	mirror_level:     Maybe(f32), // The water that reflects it, if that is what it is for.
+}
+
+// Record `scene` in linear light. The uniforms are written at once, so submit `encoder`
+// before drawing another.
+@(private)
+draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView, scene: Scene) {
+	daylight := daylights[scene.era]
+	drift, is_dusty := scene.dust_time.?
+	eclipse := r.eclipse if scene.era == .Present else {seconds = -1}
 	wgpu.QueueWriteBuffer(r.queue, r.frame, 0, &Frame{
-		view        = view,
-		projection  = projection,
-		eye         = eye,
-		train_nose  = train_nose,
-		sun         = linalg.normalize(daylight.direction),
-		sun_power   = daylight.power,
-		mirror      = r.mirror[era],
-		fog_color   = linalg.lerp(daylight.fog_color, NIGHT_FOG_COLOR, eclipse.night),
-		fog_density = linalg.lerp(daylight.fog_density, NIGHT_FOG_DENSITY, eclipse.night),
-		seconds     = eclipse.seconds,
-		viewport    = r.target.size,
-		night       = eclipse.night,
-		disk        = eclipse.disk,
-		crossing_z  = eclipse.crossing_z,
-		is_future   = era == .Future,
-		time        = time,
-		dust_time   = drift,
-		avatar      = avatar_frame(r.avatar, era, age) if avatar != .Absent else NO_AVATAR,
+		view         = scene.view,
+		projection   = scene.projection,
+		eye          = scene.eye,
+		train_nose   = scene.train_nose,
+		sun          = linalg.normalize(daylight.direction),
+		sun_power    = daylight.power,
+		mirror       = r.mirror[scene.era],
+		fog_color    = linalg.lerp(daylight.fog_color, NIGHT_FOG_COLOR, eclipse.night),
+		fog_density  = linalg.lerp(daylight.fog_density, NIGHT_FOG_DENSITY, eclipse.night),
+		seconds      = eclipse.seconds,
+		viewport     = scene.size,
+		night        = eclipse.night,
+		disk         = eclipse.disk,
+		crossing_z   = eclipse.crossing_z,
+		is_future    = scene.era == .Future,
+		time         = scene.time,
+		dust_time    = drift,
+		avatar       = avatar_frame(r.avatar, scene.era, scene.age) if scene.avatar != .Absent else NO_AVATAR,
+		mirror_share = r.target.mirrors.puddles / r.target.mirrors.size,
+		mirror_level = scene.mirror_level.? or_else -1000,
+		uses_mirrors = b32(r.uses_mirrors),
 	}, size_of(Frame))
-	train := Placement{origin = {TRAIN_X, 0, train_nose}, is_train = true}
+	train := Placement{origin = {TRAIN_X, 0, scene.train_nose}, is_train = true}
 	wgpu.QueueWriteBuffer(r.queue, r.placements[.Train], 0, &train, size_of(train))
 
 	pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
@@ -474,36 +502,40 @@ draw_scene :: proc(
 		},
 	})
 	defer wgpu.RenderPassEncoderRelease(pass)
-	wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(era))
+	wgpu.RenderPassEncoderSetViewport(pass, 0, 0, scene.size.x, scene.size.y, 0, 1)
+	wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
 	pavings_draw(&r.paving, pass)
-	paint_draw(&r.paint, pass, bodies)
-	textured_draw(&r.textured, r.textured.opaque[:], pass, bodies)
+	paint_draw(&r.paint, pass, scene.bodies)
+	textured_draw(&r.textured, r.textured.opaque[:], pass, scene.bodies)
 	// The meshes before may have been the train's.
-	wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(era))
-	if era == .Future {
+	wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
+	if scene.era == .Future {
 		plants_draw(&r.plants, pass)
-		drifters_draw(&r.drifters, pass, time)
+		if scene.mirror_level == nil {
+			fish_draw(&r.drifters, pass, scene.time)
+		}
+		leaves_draw(&r.drifters, pass, scene.time)
 	}
-	floats := era == .Present && debris_floats(&r.debris)
+	floats := scene.era == .Present && debris_floats(&r.debris)
 	if floats {
 		tickets_draw(&r.debris, pass)
 	}
-	if avatar == .Seen {
-		avatar_draw(&r.avatar, pass, era, false)
-		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(era))
+	if scene.avatar == .Seen {
+		avatar_draw(&r.avatar, pass, scene.era, false)
+		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
 	}
-	sky_draw(&r.sky, pass, era)
-	farther := sort_transparent(&r.textured, view, train.origin)
-	textured_draw(&r.textured, r.textured.transparent[:farther], pass, bodies)
+	sky_draw(&r.sky, pass, scene.era)
+	farther := sort_transparent(&r.textured, scene.view, train.origin)
+	textured_draw(&r.textured, r.textured.transparent[:farther], pass, scene.bodies)
 	if is_dusty {
 		dust_draw(r.dust, pass)
 	}
 	if floats {
 		embers_draw(&r.debris, pass)
 	}
-	textured_draw(&r.textured, r.textured.transparent[farther:], pass, bodies)
-	if avatar == .Seen {
-		avatar_draw(&r.avatar, pass, era, true)
+	textured_draw(&r.textured, r.textured.transparent[farther:], pass, scene.bodies)
+	if scene.avatar == .Seen {
+		avatar_draw(&r.avatar, pass, scene.era, true)
 	}
 	wgpu.RenderPassEncoderEnd(pass)
 }

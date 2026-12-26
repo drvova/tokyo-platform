@@ -77,6 +77,7 @@ Target :: struct {
 	history:                                [2]Image, // Written in turn.
 	latest:                                 int, // The history written last.
 	remembered:                             Maybe(Era), // What the history shows.
+	mirrors:                                Mirrors,
 	backdrop:                               Image, // Filmed without the avatar, while it fades.
 	stills:                                 [Era]Image, // Of both years, while one turns into the other.
 	bloom_levels:                           [BLOOM_LEVELS]wgpu.TextureView, // Nil past the smallest.
@@ -174,6 +175,7 @@ target_create :: proc(p: ^Post, width, height: u32) -> (t: Target) {
 	t.shafts = create_image(.RGBA16Float, (width + 3) / 4, (height + 3) / 4)
 	t.flooded = create_image(SCENE_FORMAT, width, height)
 	t.backdrop = create_image(SCENE_FORMAT, width, height)
+	t.mirrors = mirrors_create(width, height)
 	for &history in t.history {
 		history = create_image(p.color_format, width, height)
 	}
@@ -197,6 +199,7 @@ target_create :: proc(p: ^Post, width, height: u32) -> (t: Target) {
 		{textureView = t.occlusion.view},
 		{textureView = r.water.waves},
 		{buffer = r.water.footsteps, size = wgpu.BufferGetSize(r.water.footsteps)},
+		{textureView = t.mirrors.all},
 	})
 	t.crossing_bindings = bind_group(p.crossing_layout, {
 		uniform,
@@ -254,6 +257,7 @@ target_destroy :: proc(t: ^Target) {
 			wgpu.TextureViewRelease(view)
 		}
 	}
+	mirrors_destroy(t.mirrors)
 	for image in ([?]Image{
 		t.color, t.depth, t.occlusion, t.shafts, t.bloom, t.flooded, t.backdrop,
 		t.history[0], t.history[1], t.stills[.Present], t.stills[.Future],

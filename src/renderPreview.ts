@@ -15,7 +15,7 @@ import { pondPlants } from './pond'
 import { riverGrass } from './rivergrass'
 import { shoals } from './fish'
 import { windfall } from './windfall'
-import { splash, waterMargin } from './waterline'
+import { splash, waterMargin, waterSSR } from './waterline'
 import { bodies, eras, loadRenderer, type Renderer } from './render'
 import { buildTrain, runTrain } from './train'
 import { print, suspendedDebris } from './lift'
@@ -200,6 +200,13 @@ try {
     }
     if(e.key==='f'||e.key==='g'){
       transit.age.value=e.key==='f'?1-Math.round(transit.age.value):(transit.age.value+.125)%1.125
+      time+=1/60
+      redraw()
+      return
+    }
+    if(e.key==='r'){
+      waterSSR.value=!waterSSR.value
+      odin.render_mirrors(!waterSSR.value)
       time+=1/60
       redraw()
       return

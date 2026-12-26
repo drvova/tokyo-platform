@@ -32,7 +32,7 @@ fn surface(in: Varyings, front: bool, roughness: f32) -> Surface {
 
 @fragment
 fn leaf_surface(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-  return vec4f(shade_leaf(surface(in, front, .79), .86, in.clip), 1);
+  return vec4f(shade_leaf(surface(in, front, .79), .86, 1, in.clip), 1);
 }
 
 @fragment

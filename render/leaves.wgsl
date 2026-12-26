@@ -1,12 +1,17 @@
-// Leaves let light through from behind. `thickness` is the tissue's optical one.
+// Leaves let light through from behind, except in the water's reflections. `thickness`
+// is the tissue's optical one, and `mirror_shine` how much they shine there.
 
-fn shade_leaf(s: Surface, thickness: f32, clip: vec4f) -> vec3f {
+fn shade_leaf(s: Surface, thickness: f32, mirror_shine: f32, clip: vec4f) -> vec3f {
+  // Leaves are flat, so shadows are looked up on their sunward side.
+  let sun = sunlight(s.position, s.position + frame.sun * .019, clip.xy);
+  if (is_reflection()) {
+    return leaving(s, reflected_with(s, sun, mirror_shine), clip);
+  }
+
   let depth = vec3f(.82, .73, 1.95) * thickness;
   let pigment = saturate(s.color);
   let transmission = mix(pigment, sqrt(pigment), .54) * exp(-depth);
 
-  // Leaves are flat, so shadows are looked up on their sunward side.
-  let sun = sunlight(s.position, s.position + frame.sun * .019, clip.xy);
   let behind = -dot(s.normal, frame.sun);
   let ahead = -dot(normalize(frame.eye - s.position), frame.sun);
   // Henyey-Greenstein scattering, mostly forwards.

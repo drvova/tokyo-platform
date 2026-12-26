@@ -27,6 +27,9 @@ struct Frame {
   avatar_fill: f32, // Strength of the sky's light on the avatar.
   neck: vec3f,
   avatar_key: vec3f, // The sun's light on the avatar.
+  mirror_share: vec2f, // Of the mirror's image, taken up by the paving's reflections.
+  mirror_level: f32, // The water that this scene is reflected in, or far below without.
+  uses_mirrors: u32, // Whether the water reflects those instead of what is on the screen.
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<uniform> sun_projection: mat4x4f;
@@ -63,6 +66,11 @@ fn pixel_noise(pixel: vec2f) -> f32 {
 
 fn project(position: vec3f) -> vec4f {
   return frame.projection * (frame.view * vec4f(position, 1));
+}
+
+// Whether this scene is drawn for the water to reflect, which spares some detail.
+fn is_reflection() -> bool {
+  return frame.mirror_level > -500;
 }
 
 const PI = 3.141592653589793;
@@ -233,11 +241,19 @@ fn shade(s: Surface, clip: vec4f) -> vec3f {
 
 // The same for a surface whose reflected light is known.
 fn leaving(s: Surface, light: Lit, clip: vec4f) -> vec3f {
+  if (s.position.y < frame.mirror_level) {
+    discard;
+  }
   return add_fog(eclipsed(s, light) + s.emission * electricity(s.position), clip);
 }
 
 // Light reflected towards the eye by daylight, in the sunlight `arriving`.
 fn reflected(s: Surface, arriving: vec3f) -> Lit {
+  return reflected_with(s, arriving, 1);
+}
+
+// The same with only `shine` of what the station itself would show in the surface.
+fn reflected_with(s: Surface, arriving: vec3f, shine: f32) -> Lit {
   let bend = (frame.view * vec4f(s.geometry_normal, 0)).xyz;
   let curvature = max(abs(dpdx(bend)), abs(dpdy(bend)));
   let roughness = min(max(s.roughness, .045) + max(curvature.x, max(curvature.y, curvature.z)), 1.);
@@ -263,6 +279,6 @@ fn reflected(s: Surface, arriving: vec3f) -> Lit {
   let gain = select(1., 1.28, frame.is_future != 0);
   let indirect = gain * probe_light(s.position, s.normal) * (diffuse * (1 - dielectric.single - dielectric.multiple)
     + mix(dielectric.multiple, metal.multiple, s.metalness))
-    + reflected_light(to_eye, s.normal, roughness) * mix(dielectric.single, metal.single, s.metalness);
+    + shine * reflected_light(to_eye, s.normal, roughness) * mix(dielectric.single, metal.single, s.metalness);
   return Lit(direct, indirect);
 }

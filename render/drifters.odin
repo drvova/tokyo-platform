@@ -211,12 +211,16 @@ flock_create :: proc(vertices: []Drifter_Vertex, indices: []u16, $kind: string, 
 }
 
 @(private)
-drifters_draw :: proc(d: ^Drifters, pass: wgpu.RenderPassEncoder, time: f32) {
+fish_draw :: proc(d: ^Drifters, pass: wgpu.RenderPassEncoder, time: f32) {
 	fish: [MOST_FISH]Drifter
 	for f, i in d.swimmers {
 		fish[i] = {fish_pose(f, f32(i), time), f.tint}
 	}
 	flock_draw(d.fish, pass, fish[:len(d.swimmers)])
+}
+
+@(private)
+leaves_draw :: proc(d: ^Drifters, pass: wgpu.RenderPassEncoder, time: f32) {
 	leaves: [MOST_LEAVES]Drifter
 	for f, i in d.falls {
 		leaves[i] = {fall_pose(f, time), f.tint}

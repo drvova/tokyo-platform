@@ -37,13 +37,17 @@ fn flakes(d: Decay) -> f32 {
   return d.grain * .002 + d.detail.r * .0014 + d.paint_loss * .00085 - d.seam * .002;
 }
 
-// Tilts `normal` along the slope of `height` across the screen.
+// Tilts `normal` along the slope of `height` across the screen, but not where it is only
+// seen in the water.
 fn embossed(normal: vec3f, position: vec3f, height: f32) -> vec3f {
   let across = dpdx(position);
   let along = dpdy(position);
   let a = cross(along, normal);
   let b = cross(normal, across);
   let area = dot(across, a);
+  if (is_reflection()) {
+    return normal;
+  }
   return normalize(normal - sign(area) * (a * dpdx(height) + b * dpdy(height)) / max(abs(area), .000001));
 }
 

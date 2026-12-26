@@ -97,7 +97,15 @@ capture_faces :: proc(capture: wgpu.Texture, era: Era, train_nose: f32) {
 		encoder := wgpu.DeviceCreateCommandEncoder(r.device)
 		defer wgpu.CommandEncoderRelease(encoder)
 		view := linalg.matrix4_look_at_f32(CAPTURE_EYE, CAPTURE_EYE + face.forward, face.up)
-		draw_scene(encoder, color_view, depth_view, CAPTURE_EYE, view, projection, era, {.Station} if era == .Present else {.Ruins}, train_nose, 0)
+		draw_scene(encoder, color_view, depth_view, {
+			size       = CAPTURE_SIZE,
+			eye        = CAPTURE_EYE,
+			view       = view,
+			projection = projection,
+			era        = era,
+			bodies     = {.Station} if era == .Present else {.Ruins},
+			train_nose = train_nose,
+		})
 		commands := wgpu.CommandEncoderFinish(encoder)
 		defer wgpu.CommandBufferRelease(commands)
 		// Faces share the frame's uniforms, so each is submitted before the next writes them.

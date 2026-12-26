@@ -27,6 +27,9 @@ export type Renderer={
   // Captures what has been added to one of `eras` so far, for reflections in its
   // later frames.
   render_reflections(era:number,trainNose:number):void
+  // Whether the water of 2126 reflects the station drawn again from below, rather than
+  // what is on the screen. The opposite of `waterSSR`.
+  render_mirrors(enabled:boolean):void
   // Ripples the puddles of 2126 around a foot that lands at `time`.
   render_footstep(x:number,z:number,time:number):void
   // Outside an eclipse `seconds` is negative. The arguments are `transit.field`.

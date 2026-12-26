@@ -1,0 +1,90 @@
+package render
+
+import "base:runtime"
+import "core:math"
+import "vendor:wgpu"
+
+// The scene of 2126 as the water sees it from below, for water.wgsl to reflect.
+@(private)
+Mirrors :: struct {
+	image:         wgpu.Texture, // The tracks, then the paving.
+	all:           wgpu.TextureView,
+	levels:        [2]wgpu.TextureView,
+	depth:         Image,
+	size, puddles: [2]f32, // Of the image, and of what the paving takes up of it.
+}
+
+// Share of the canvas along each side.
+@(private)
+TRACK_MIRROR  :: .75
+@(private)
+PUDDLE_MIRROR :: .54
+
+@(private, require_results)
+mirrors_create :: proc(width, height: u32) -> (m: Mirrors) {
+	scaled :: proc(width, height: u32, share: f64) -> [2]f32 {
+		return {f32(math.ceil(f64(width) * share)), f32(math.ceil(f64(height) * share))}
+	}
+	m.size = scaled(width, height, TRACK_MIRROR)
+	m.puddles = scaled(width, height, PUDDLE_MIRROR)
+	columns, rows := u32(m.size.x), u32(m.size.y)
+	m.image = create_texture(SCENE_FORMAT, {columns, rows, len(m.levels)}, usage = {.RenderAttachment, .TextureBinding})
+	m.all = wgpu.TextureCreateView(m.image, &{
+		format          = SCENE_FORMAT,
+		dimension       = ._2DArray,
+		mipLevelCount   = 1,
+		arrayLayerCount = len(m.levels),
+		aspect          = .All,
+	})
+	for &level, i in m.levels {
+		level = face_view(m.image, u32(i), 0)
+	}
+	m.depth = create_image(DEPTH_FORMAT, columns, rows)
+	return
+}
+
+@(private)
+mirrors_destroy :: proc(m: Mirrors) {
+	if m.image == nil {
+		return
+	}
+	for level in m.levels {
+		wgpu.TextureViewRelease(level)
+	}
+	wgpu.TextureViewRelease(m.all)
+	destroy_texture(m.image)
+	destroy_image(m.depth)
+}
+
+// Draw `scene` for both levels of water, along with the avatar's shadow. `yaw` and
+// `pitch` are the camera's.
+@(private)
+mirrors_draw :: proc(m: Mirrors, scene: Scene, yaw, pitch: f32) {
+	levels := [?]f32{TRACK_LEVEL, PUDDLE_LEVEL}
+	sizes := [?][2]f32{m.size, m.puddles}
+	for level, i in levels {
+		below := scene
+		below.size = sizes[i]
+		below.eye.y = 2 * level - scene.eye.y
+		below.view = view_matrix(below.eye, yaw, -pitch)
+		below.mirror_level = level
+		// They share the uniforms, so each is submitted before the next writes them.
+		encoder := wgpu.DeviceCreateCommandEncoder(r.device)
+		defer wgpu.CommandEncoderRelease(encoder)
+		if i == 0 && scene.avatar != .Absent {
+			avatar_cast(&r.avatar, encoder)
+		}
+		draw_scene(encoder, m.levels[i], m.depth.view, below)
+		commands := wgpu.CommandEncoderFinish(encoder)
+		defer wgpu.CommandBufferRelease(commands)
+		wgpu.QueueSubmit(r.queue, {commands})
+	}
+}
+
+// Whether the water reflects the station drawn again from below in every later frame,
+// or, as at the start, what is on the screen.
+@(export)
+render_mirrors :: proc "c" (enabled: b32) {
+	context = runtime.default_context()
+	r.uses_mirrors = bool(enabled)
+}

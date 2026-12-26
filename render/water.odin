@@ -7,6 +7,8 @@ import "vendor:wgpu"
 // Match src/waterline.ts and water.wgsl.
 @(private)
 TRACK_LEVEL :: -.5
+@(private)
+PUDDLE_LEVEL :: .008
 
 @(private)
 FOOTSTEPS :: 6
@@ -29,6 +31,7 @@ water_init :: proc(w: ^Water) {
 		texture_entry(3, ._2D),
 		texture_entry(4, ._2D),
 		uniform_entry(5),
+		texture_entry(6, ._2DArray),
 	})
 	w.pipeline = create_pipeline(
 		POST_SHADER + RUIN_SHADER + #load("ripples.wgsl", string) + #load("water.wgsl", string),

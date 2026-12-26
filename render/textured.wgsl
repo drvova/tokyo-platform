@@ -70,7 +70,7 @@ fn cut_out(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec
 fn leaves(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(color_map, texels, in.uv);
   let s = surface(in, base, front);
-  let color = shade_leaf(s, twig_thickness(base), in.clip);
+  let color = shade_leaf(s, twig_thickness(base), 0, in.clip);
   if (base.a <= finish.cutoff) {
     discard;
   }
