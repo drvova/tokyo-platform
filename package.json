@@ -5,12 +5,18 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "sim": "odin build sim -target:js_wasm32 -o:speed -vet -strict-style -out:sim/sim.wasm",
+    "sim:test": "odin test sim -vet -strict-style -out:sim/sim-test",
+    "predev": "npm run sim",
     "dev": "vite --port 5326 --strictPort",
+    "prebuild": "npm run sim",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "textures": "python scripts/textures.py",
+    "preprofile": "npm run sim",
     "profile": "node scripts/profile.mjs",
     "preview": "vite preview --port 4326 --strictPort",
+    "prebake": "npm run sim",
     "bake": "node scripts/bake.mjs",
     "capture": "node scripts/capture.mjs"
   },

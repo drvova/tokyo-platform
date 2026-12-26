@@ -22,7 +22,13 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: laytan/setup-odin@8d1159bdcd30261cf4536b7771d2bd98613ef418 # v2.9.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          release: dev-2026-12a
+      - run: sudo apt-get update && sudo apt-get install -y lld
       - run: npm ci
+      - run: npm run sim:test
       - run: npm run build
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

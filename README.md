@@ -26,11 +26,13 @@ Use the **wheel** to frame the shot, **T** to change the background year and **H
 
 ## Development
 
-Run locally with Node.js 24 and a desktop browser with WebGPU.
+Run locally with Node.js 24, [Odin](https://odin-lang.org/docs/install/) `dev-2026-12` with `wasm-ld`, and a desktop browser with WebGPU.
 
 ```sh
 npm ci
 npm run dev
 ```
+
+The timetable, movement, collision and camera are an Odin package in `sim/`, compiled to WebAssembly by `npm run dev` and `npm run build`. After editing it, run `npm run sim` to rebuild and `npm run sim:test` to test it natively. Rendering is TypeScript with three.js.
 
 [MIT License](LICENSE) · [Asset credits](CREDITS.md)

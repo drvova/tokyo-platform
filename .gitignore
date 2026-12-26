@@ -1,5 +1,7 @@
 node_modules/
 dist/
 .cache/
+/sim/sim.wasm
+/sim/sim-test
 /previews/
 *.log

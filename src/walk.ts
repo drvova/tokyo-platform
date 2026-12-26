@@ -2,52 +2,28 @@ import * as T from 'three'
 import { obstacles } from './parts'
 import { Soundscape } from './audio'
 import { waterMargin, splash } from './waterline'
-import { transit, tremor, reveal, collapse } from './transit'
+import { transit } from './transit'
+import { sim } from './sim'
 import type { stationUI } from './ui'
 import type { createAvatar } from './avatar'
-import { chaseCamera } from './chase'
-import { StepCycle, paceScale, runSpeed, walkSpeed } from './steps'
 
-const {damp,clamp}=T.MathUtils
-const start={x:2.36,z:10.26,yaw:.046,pitch:-.17}
+const {clamp}=T.MathUtils
 const isMovementKey=(code:string)=>/^Key[WASD]$/.test(code)
 const isRunKey=(code:string)=>code==='ShiftLeft'||code==='ShiftRight'
 
-function constrain(p:T.Vector2) {
-  const r=.248
-  p.x=clamp(p.x,-3.433,3.433)
-  p.y=clamp(p.y,-53.34,53.34)
-  for(const {x,z,w,d} of obstacles){
-    const dx=p.x-clamp(p.x,x-w,x+w)
-    const dz=p.y-clamp(p.y,z-d,z+d)
-    const dist=dx*dx+dz*dz
-    if(dist>=r*r || dist===0) continue
-    const push=r/Math.sqrt(dist)-1
-    p.x+=dx*push
-    p.y+=dz*push
-  }
-}
-
 export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:ReturnType<typeof stationUI>,avatar?:ReturnType<typeof createAvatar>) {
-  const chase=chaseCamera(canvas,camera)
+  const {call,input,output,steps}=sim
+  for(const {x,z,w,d,height} of obstacles){
+    if(!call.sim_add_obstacle(x,z,w,d,height))throw Error('Too many obstacles')
+  }
   const cam=avatar?.cam
   const player=avatar?.root??new T.Object3D()
-  const pos=new T.Vector2(start.x,start.z)
-  let heldYaw:number|undefined
-  const velocity=new T.Vector2()
-  const target=new T.Vector2()
-  const last=new T.Vector2()
   const keys=new Set<string>()
   const audio=new Soundscape()
   const help=(show:boolean)=>document.body.classList.toggle('help',show)
-  let pitch=start.pitch,yaw=start.yaw,facing=yaw
-  const steps=new StepCycle()
-  let aim=yaw,tilt=pitch,crouch=0
   let dragging=false, crouchToggle=false
   let lookPointerId:number|null=null, lookX=0, lookY=0
   let stickPointerId:number|null=null, stickX=0, stickY=0
-  let turnFrom:number|undefined
-  let tiltFrom=0, manual=false
   const stick=document.getElementById('stick')
   const stickKnob=document.getElementById('stickKnob')
   const btnCrouch=document.getElementById('btnCrouch')
@@ -77,16 +53,11 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
       stickY=-ny*scaled
     }
   }
-  function move(dx:number,dy:number) {
-    if(transit.seconds>=0 && (dx||dy))manual=true
-    aim-=clamp(dx,-350,350)*.00192
-    tilt=clamp(tilt-clamp(dy,-350,350)*.00192,-1.08,.42)
-  }
   const locked=()=>document.pointerLockElement===canvas
   function begin(){
     transit.running=true
     audio.start()
-    if(!chase.streaming)help(false)
+    if(!output.stream)help(false)
   }
   function resetPointer(){
     dragging=false
@@ -97,63 +68,51 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   function clear(){
     resetPointer()
     keys.clear()
-    heldYaw=undefined
-    velocity.set(0,0)
+    call.sim_halt()
   }
   function restart(){
-    pos.set(start.x,start.z)
-    aim=yaw=start.yaw
-    tilt=pitch=start.pitch
-    facing=yaw
-    chase.restart()
+    call.sim_restart()
+    transit.age.value=sim.timeline.age
     avatar?.restart()
-    steps.reset()
-    crouch=0
     crouchToggle=false
     btnCrouch?.setAttribute('aria-pressed','false')
-    transit.restart()
     ui.resetCrossing()
     begin()
     clear()
   }
   function nextMode(){
     if(!cam)return
-    chase.nextMode()
-    help(!locked() || chase.streaming)
-    // FPS and TPS share the same movement axes and pointer lock.
-    if(!chase.firstPerson && !chase.streaming)return
-    resetPointer()
-    // Keep the same world-space movement while the camera swings around.
-    // A new WASD combination takes its bearing from the camera again.
-    for(const code of keys)if(!isMovementKey(code) && !isRunKey(code))keys.delete(code)
-    if([...keys].some(isMovementKey))heldYaw??=chase.viewYaw
-    else velocity.set(0,0)
-    // Stop steering without snapping the pose, spring bones or camera.
-    steps.turn=0
-    if(transit.seconds>=0)manual=true
-    if(chase.streaming){
+    // Run keys and movement carry over. Other held keys, the stick and
+    // drags don't, except between FPS and TPS.
+    const enteringTPS=output.first_person
+    if(!enteringTPS){
+      resetPointer()
+      for(const code of keys)if(!isMovementKey(code) && !isRunKey(code))keys.delete(code)
+    }
+    call.sim_next_mode([...keys].some(isMovementKey))
+    document.body.classList.toggle('fps',output.first_person)
+    document.body.classList.toggle('streaming',output.stream)
+    help(!locked() || output.stream)
+    if(enteringTPS)return
+    if(output.stream){
       if(locked())document.exitPointerLock()
       void cam.start()
-    }else{
-      cam.stop()
-      // Keep the avatar still and bring the FPS view to its heading.
-      aim=yaw=facing
-    }
+    }else cam.stop()
   }
   document.getElementById('mode')!.onclick=nextMode
-  window.addEventListener('pagehide',()=>{if(chase.streaming)nextMode()})
+  window.addEventListener('pagehide',()=>{if(output.stream)nextMode()})
   document.addEventListener('pointerlockchange',()=>{
-    if(chase.streaming || locked())resetPointer()
+    if(output.stream || locked())resetPointer()
     else clear()
-    if(chase.streaming && locked())document.exitPointerLock()
+    if(output.stream && locked())document.exitPointerLock()
     help(!locked())
   })
   window.addEventListener('blur',()=>{clear();audio.pause()})
   window.addEventListener('focus',()=>{if(transit.running)audio.start()})
   canvas.addEventListener('pointerdown',event=>{
     if(!document.body.classList.contains('ready'))return
-    if(chase.streaming || event.pointerType==='touch'){
-      if(chase.streaming){
+    if(output.stream || event.pointerType==='touch'){
+      if(output.stream){
         if(event.pointerType!=='mouse'||event.button!==0)return
         canvas.focus()
       }else begin()
@@ -178,17 +137,23 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     if(event.pointerId===lookPointerId){
       const dx=event.clientX-lookX, dy=event.clientY-lookY
       lookX=event.clientX; lookY=event.clientY
-      if(chase.streaming)chase.orbit(dx,dy)
-      else move(dx*1.45,dy*1.45)
+      if(output.stream){
+        const sensitivity=Math.PI/canvas.clientHeight
+        call.sim_orbit(dx*sensitivity,dy*sensitivity)
+      }else call.sim_look(dx*1.45,dy*1.45)
     }
   })
   const endLook=(event:PointerEvent)=>{
     if(event.pointerId===lookPointerId)lookPointerId=null
   }
+  canvas.addEventListener('wheel',e=>{
+    e.preventDefault()
+    call.sim_wheel(e.deltaY)
+  },{passive:false})
   canvas.addEventListener('pointerup',endLook)
   canvas.addEventListener('pointercancel',endLook)
   canvas.addEventListener('lostpointercapture',endLook)
-  canvas.addEventListener('dblclick',()=>{if(chase.streaming)chase.front()})
+  canvas.addEventListener('dblclick',()=>{if(output.stream)call.sim_front()})
   // iOS Safari reliably unlocks AudioContext on touchend as well as pointerdown.
   canvas.addEventListener('touchend',()=>{if(transit.running)audio.start()},{passive:true})
 
@@ -216,11 +181,11 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
 
   window.addEventListener('pointerup',()=>{dragging=false})
   window.addEventListener('mousemove',e=>{
-    if(!chase.streaming && (locked()||dragging))move(e.movementX,e.movementY)
+    if(!output.stream && (locked()||dragging))call.sim_look(e.movementX,e.movementY)
   })
   function cross(){
     ui.acknowledgeTravel()
-    if(!chase.streaming)begin()
+    if(!output.stream)begin()
     transit.travel()
     canvas.focus()
   }
@@ -246,115 +211,58 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     if(e.code==='KeyT'){e.preventDefault();cross();return}
     if(e.code==='Escape'){clear();help(true);return}
     if(e.code==='KeyV'){nextMode();return}
-    const {streaming}=chase
+    const streaming=output.stream
     if(streaming && e.code==='KeyN'){cam?.recenter();return}
     if(!streaming && e.code==='KeyR'){restart();return}
     const lookOrCrouch=!streaming && /^(KeyC|Arrow(Up|Down|Left|Right))$/.test(e.code)
     if(!isMovementKey(e.code) && !isRunKey(e.code) && !lookOrCrouch)return
     e.preventDefault()
-    if(isMovementKey(e.code))heldYaw=undefined
+    if(isMovementKey(e.code))call.sim_release_heading()
     keys.add(e.code)
     begin()
   })
   window.addEventListener('keyup',e=>{
-    if(keys.delete(e.code) && isMovementKey(e.code))heldYaw=undefined
+    if(keys.delete(e.code) && isMovementKey(e.code))call.sim_release_heading()
   })
   const down=(code:string)=>Number(keys.has(code))
   function update(dt:number,t:number){
-    const {streaming}=chase
-    const time=transit.seconds
-    if(time<0){
-      manual=false
-      turnFrom=undefined
+    input.look_x=down('ArrowRight')-down('ArrowLeft')
+    input.look_y=down('ArrowDown')-down('ArrowUp')
+    input.strafe=down('KeyD')-down('KeyA')+stickX
+    input.forward=down('KeyW')-down('KeyS')+stickY
+    input.run=[...keys].some(isRunKey) || Math.hypot(stickX,stickY)>.85
+    input.crouch=crouchToggle || keys.has('KeyC')
+    input.fov=camera.fov
+    call.sim_update(dt,t)
+    const {x,z,blend}=output
+    if(output.footfall){
+      const {foot_x,foot_z,foot_side,foot_speed}=output
+      const wet=transit.age.value>.5?T.MathUtils.smoothstep(waterMargin(foot_x,foot_z),0,.21):0
+      if(wet>0)splash(foot_x,foot_z,t)
+      audio.step(foot_speed,Math.abs(x)>2.95,wet,foot_side)
     }
-    move(857*dt*(down('ArrowRight')-down('ArrowLeft')),631*dt*(down('ArrowDown')-down('ArrowUp')))
-    const strafe=clamp(down('KeyD')-down('KeyA')+stickX,-1,1)
-    const forward=clamp(down('KeyW')-down('KeyS')+stickY,-1,1)
-    const stickMag=Math.hypot(stickX,stickY)
-    // Only a stationary viewer glances up automatically. Any look or walking
-    // input takes over immediately, from the angle already on screen.
-    if(!streaming && !transit.manual && time>.4 && time<4.5) {
-      if(strafe||forward)manual=true
-      if(!manual){
-        if(turnFrom===undefined){turnFrom=aim;tiltFrom=tilt}
-        const u=T.MathUtils.smootherstep(time,.67,4.18)
-        const arc=-.396-turnFrom
-        aim=turnFrom+Math.atan2(Math.sin(arc),Math.cos(arc))*u
-        tilt=T.MathUtils.lerp(tiltFrom,.117,u)
-      }
-    }
-    yaw=damp(yaw,aim,26,dt)
-    pitch=damp(pitch,tilt,25,dt)
-    crouch=damp(crouch,streaming?0:Math.max(down('KeyC'),crouchToggle?1:0),10,dt)
-    const fast=down('ShiftLeft')||down('ShiftRight')||stickMag>.85
-    const pace=(fast?runSpeed:walkSpeed)*(1-crouch*.58)
-    const moveScale=Math.min(1,Math.hypot(strafe,forward))
-    const viewYaw=heldYaw??(streaming?chase.viewYaw:yaw)
-    const sin=Math.sin(viewYaw),cos=Math.cos(viewYaw)
-    target.set(strafe*cos-forward*sin,-forward*cos-strafe*sin)
-    if(target.lengthSq()>0)target.normalize().multiplyScalar(pace*moveScale)
-    // Brake for tight cuts, then accelerate out of the planted step.
-    // Retain side/back steps across a switch without forcing a U-turn.
-    const fixedFacing=streaming || heldYaw!==undefined
-    let rotation=0,brake=0
-    if(fixedFacing){
-      if(target.lengthSq()){
-        const lateral=(target.y*Math.sin(facing)-target.x*Math.cos(facing))/target.length()
-        target.multiplyScalar(paceScale(lateral))
-      }
-      steps.steer(dt,0)
-    }else{
-      const desired=target.lengthSq()?Math.atan2(-target.x,-target.y)-facing:0
-      const angle=Math.atan2(Math.sin(desired),Math.cos(desired))
-      rotation=steps.steer(dt,angle)
-      facing+=rotation
-      if(!chase.firstPerson)brake=T.MathUtils.smoothstep(Math.abs(angle),.38,1.92)
-      target.multiplyScalar(1-.96*brake)
-    }
-    velocity.lerp(target,1-Math.exp(-dt*(target.lengthSq()?10+2*brake:14)))
-    last.copy(pos)
-    pos.addScaledVector(velocity,dt)
-    if(velocity.lengthSq()>0)constrain(pos)
-    const traveled=pos.distanceTo(last)
-    const speed=traveled/Math.max(.0001,dt)
-    if(fixedFacing && traveled>.00001)steps.direction=Math.atan2(pos.x-last.x,pos.y-last.y)-(facing+Math.PI)
-    else if(!fixedFacing && moveScale)steps.direction=0
-    if(steps.advance(dt,traveled,speed,crouch,rotation)){
-      const side=Math.floor(steps.cycle/Math.PI)%2?.111:-.111
-      const heading=facing
-      const x=pos.x+side*Math.cos(heading)-.17*Math.sin(heading)
-      const z=pos.y-side*Math.sin(heading)-.17*Math.cos(heading)
-      const wet=transit.age.value>.5?T.MathUtils.smoothstep(waterMargin(x,z),0,.21):0
-      if(wet>0)splash(x,z,t)
-      audio.step(Math.max(speed,Math.abs(steps.turn)),Math.abs(pos.x)>2.95,wet,side)
-    }
-    const {weight}=steps
-    player.position.set(pos.x,0,pos.y)
-    player.rotation.y=facing+Math.PI
-    const motion=weight+.39*steps.run
-    const opacity=chase.update(dt,t,player,yaw,pitch,crouch,motion,steps.cycle,strafe,yaw-aim)
-    audio.position(pos.x,pos.y,chase.viewYaw)
-    const blend=chase.blend
+    player.position.set(x,0,z)
+    player.rotation.y=output.facing
+    camera.position.set(output.camera_x,output.camera_y,output.camera_z)
+    camera.rotation.set(output.camera_pitch,output.camera_yaw,output.camera_roll,'YXZ')
+    audio.position(x,z,output.view_yaw)
     if(avatar){
-      avatar.opacity=opacity
-      avatar.update(dt,t,steps,crouch,blend>0?{
+      avatar.opacity=output.opacity
+      avatar.update(dt,t,steps,output.crouch,blend>0?{
         capture:avatar.cam.capture,lens:camera.position,blend
       }:undefined)
     }
-    if(time>=0 && blend<1) {
-      const kick=(1-blend)*(.51*tremor(time,.68)+tremor(time,reveal)+1.26*tremor(time,collapse))
-      const tide=(1-blend)*transit.field.value.z
-      camera.rotation.x+=.032*kick+.0026*tide*Math.sin(1.9*time)
-      camera.rotation.y+=.009*kick*Math.cos(63*time)
-      camera.rotation.z+=.019*kick+.014*tide*Math.cos(.79*time)
-      camera.position.y+=.058*kick
-    }
-    return motion
+    // The avatar looks at the lens, not at its shaking.
+    camera.rotation.x+=output.shake_pitch
+    camera.rotation.y+=output.shake_yaw
+    camera.rotation.z+=output.shake_roll
+    camera.position.y+=output.shake_y
+    return output.motion
   }
   return {
     update,
-    get z(){return pos.y},
+    get z(){return output.z},
     // Hold the automatic train event while leaving stream mode.
-    get streaming(){return chase.streaming || chase.blend>0}
+    get streaming(){return output.stream || output.blend>0}
   }
 }

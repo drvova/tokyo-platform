@@ -55,6 +55,7 @@ async function boot() {
   }
   renderer.onDeviceLost=onLost
   checkTextureSupport(renderer)
+  await transit.load()
   // Keep the VRM loader, model and tracking code out of mobile startup.
   const avatar=isMobile?undefined:(await import('./avatar')).createAvatar()
   const maxTexDim=(renderer.backend as unknown as {device?:{limits?:{maxTextureDimension2D?:number}}}).device?.limits?.maxTextureDimension2D??4096
