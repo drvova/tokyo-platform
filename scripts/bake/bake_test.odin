@@ -88,6 +88,30 @@ light_adds_up_in_a_closed_room :: proc(t: ^testing.T) {
 }
 
 @(test)
+sun_shines_on_the_floor_unless_a_roof_shades_it :: proc(t: ^testing.T) {
+	COLOR :: [3]f32{.2, .4, .6}
+	floor := [3][3]f32{{0, 0, 9000}, {9000, 0, -9000}, {-9000, 0, -9000}}
+	roof := floor
+	for &corner in roof {
+		corner.y = 100
+	}
+	night := [1][3]f32{}
+	directions := ray_directions()
+	for is_roofed in ([?]bool{false, true}) {
+		triangles := [?]Triangle{{corners = floor, color = COLOR}, {corners = roof}}
+		bvh := bvh_make(triangles[:2 if is_roofed else 1])
+		defer bvh_destroy(&bvh)
+		station := station_make(bvh, {{1, 1}, night[:]}, false)
+		expected: [3]f32
+		if !is_roofed {
+			expected = COLOR * station.sunlight * station.sun.y / math.PI
+		}
+		below := probe_light(&station, &directions, {0, 1, 0})[3]
+		testing.expectf(t, linalg.length(below - expected) < .03, "%v is not %v", below, expected)
+	}
+}
+
+@(test)
 walls_are_dark_inside :: proc(t: ^testing.T) {
 	triangles := room(.1, .5, 1)
 	defer delete(triangles)
