@@ -145,6 +145,10 @@
         <span lang="en">Landscape orientation recommended</span>
       </div>
     </div>
+    <!-- Replace the status. They have to work without WebAssembly. -->
+    <template id="webgpuFailure"><span lang="ja">WebGPU を起動できません。WebGPU 対応ブラウザとハードウェア アクセラレーションを有効にしてください。</span><span lang="en">WebGPU could not start. Use a WebGPU-capable browser with hardware acceleration enabled.</span></template>
+    <template id="lostFailure"><span lang="ja">描画の準備中に GPU との接続が切れました。ページを再読み込みしてください。</span><span lang="en">The graphics context was lost during startup. Reload the page to try again.</span></template>
+    <template id="loadFailure"><span lang="ja">駅のデータを読み込めませんでした。ページを再読み込みしてください。</span><span lang="en">Could not load the station. Reload the page to try again.</span></template>
   </div>
   <div id="perf" aria-hidden="true">
     <div class="perf-head"><span id="perfFps">-- FPS</span><span id="perfMode">WebGPU</span></div>

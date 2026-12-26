@@ -1,24 +1,29 @@
 import type { StreamPose } from './renderAvatar'
 import type { Renderer } from './render'
 import { sim } from './sim'
+import { texts } from './texts'
 import { webcam } from './webcam'
 
 const sample='AvatarSample_L.vrm'
+// Matches `Avatar` in ui/words.odin.
+const notices=['loading','failed','wrongFile'] as const
 
 export function createAvatar(odin:Renderer){
   let isCut=true,request=0
   const status=document.getElementById('avatarStatus')!
   let timeout=0
-  const ja=()=>document.documentElement.lang==='ja'
-  function message(text:string,ms=0){
+  function message(show:()=>void,ms=0){
     clearTimeout(timeout)
-    status.textContent=text
+    show()
     if(ms)timeout=window.setTimeout(()=>{status.textContent=''},ms)
   }
 
+  const notify=(notice:typeof notices[number],ms=0)=>
+    message(()=>texts.ui_avatar(notices.indexOf(notice)),ms)
+
   async function load(file?:File){
     const id=++request
-    if(file)message(ja()?'VRM を読み込み中…':'Loading VRM…')
+    if(file)notify('loading')
     try{
       const data=file?await file.arrayBuffer():await fetch(import.meta.env.BASE_URL+sample).then(r=>{
         if(!r.ok)throw new Error(r.statusText)
@@ -26,11 +31,11 @@ export function createAvatar(odin:Renderer){
       })
       if(id!==request)return
       await odin.loadAvatar(data)
-      if(file && id===request)message(file.name,2400)
+      if(file && id===request)message(()=>{status.textContent=file.name},2400)
     }catch(error){
       if(id!==request)return
       console.warn('VRM load failed',error)
-      message(ja()?'読み込めませんでした。別の VRM をドロップしてください。':'Could not load avatar. Drop another VRM file.',file?5000:0)
+      notify('failed',file?5000:0)
     }
   }
 
@@ -50,7 +55,7 @@ export function createAvatar(odin:Renderer){
     document.body.classList.remove('dropping')
     const file=e.dataTransfer?.files[0]
     if(!file || !/\.vrm$/i.test(file.name)){
-      message(ja()?'.vrm ファイルをドロップしてください。':'Drop a .vrm file.',3500)
+      notify('wrongFile',3500)
       return
     }
     void ready.then(()=>load(file))

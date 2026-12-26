@@ -5,6 +5,8 @@ dist/
 /sim/sim-test
 /audio/audio.wasm
 /audio/audio-test
+/ui/ui.wasm
+/ui/ui-test
 /model/model-test
 /render/render.wasm
 /render/render-test

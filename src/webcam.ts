@@ -1,5 +1,6 @@
 import type { Renderer } from './render'
 import type { Tracker } from './tracking.worker'
+import { texts } from './texts'
 
 // Page side of render/webcam.odin, which makes sense of what the trackers find. Times are
 // in seconds.
@@ -16,18 +17,9 @@ export type WebcamExports={
 const trackers:Tracker[]=['face','body','hands']
 const sights=[undefined,'search','tracking','centered'] as const
 
-const messages={
-  permission:['カメラの許可を待っています','Waiting for camera permission'],
-  loading:['トラッキングを準備中…','Loading tracking…'],
-  search:['顔をカメラに向けてください','Look at the camera'],
-  tracking:['トラッキング中','Tracking'],
-  centered:['正面を設定しました','Centered'],
-  denied:['ブラウザでカメラを許可してください','Allow camera access in the browser'],
-  camera:['カメラを接続し、他のアプリの使用状況を確認してください','Check the camera connection and close other camera apps'],
-  unavailable:['カメラには HTTPS または localhost が必要です','Camera requires HTTPS or localhost'],
-  failed:['トラッキングを開始できませんでした','Could not start tracking']
-}
-type Status=keyof typeof messages
+// Matches `Camera` in ui/words.odin.
+const statuses=['permission','loading','search','tracking','centered','denied','camera','unavailable','failed'] as const
+type Status=typeof statuses[number]
 
 const seconds=()=>performance.now()*.001
 
@@ -38,11 +30,10 @@ export function webcam(odin:Renderer){
   let session:AbortController|undefined
   let status:Status='permission'
   function display(){
-    label.textContent=messages[status][document.documentElement.lang==='ja'?0:1]
+    texts.ui_camera(statuses.indexOf(status))
     center.disabled=!session || status!=='tracking' && status!=='centered'
     label.classList.toggle('tracking',!center.disabled)
   }
-  window.addEventListener('languagechange',display)
   function stop(){
     session?.abort()
     session=undefined

@@ -1,6 +1,7 @@
 import { audio } from './audio'
 import { transit } from './transit'
 import { sim } from './sim'
+import { texts } from './texts'
 import type { stationUI } from './ui'
 import type { createAvatar } from './avatar'
 import type { Renderer } from './render'
@@ -63,7 +64,7 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
     call.sim_restart()
     avatar?.restart()
     btnCrouch?.setAttribute('aria-pressed','false')
-    ui.resetCrossing()
+    texts.ui_restart()
     begin()
     clear()
   }

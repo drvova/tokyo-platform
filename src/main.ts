@@ -23,6 +23,7 @@ async function boot() {
       if(!started)ui.fail(error)
     }),
     transit.load(),
+    ui.load(),
     loadAudio()
   ])
   // Keep the VRM model and tracking code out of mobile startup.
