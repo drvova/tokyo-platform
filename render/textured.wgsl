@@ -28,7 +28,8 @@ struct Varyings {
 @vertex
 fn vertex(@location(0) position: vec3f, @location(1) normal: vec4f, @location(2) uv: vec2f,
           @location(3) glow: f32) -> Varyings {
-  return Varyings(project(position), position, normal.xyz, uv, glow);
+  let world = position + placement.origin;
+  return Varyings(project(world), world, normal.xyz, uv, glow);
 }
 
 fn surface(in: Varyings, base: vec4f, front: bool) -> Surface {

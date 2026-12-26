@@ -21,6 +21,13 @@ struct Frame {
 @group(0) @binding(6) var shadow_sampler: sampler_comparison;
 @group(0) @binding(7) var reflections: texture_cube<f32>;
 
+// Where the mesh being drawn stands.
+struct Placement {
+  origin: vec3f,
+  is_train: u32,
+}
+@group(0) @binding(8) var<uniform> placement: Placement;
+
 fn project(position: vec3f) -> vec4f {
   return frame.projection * (frame.view * vec4f(position, 1));
 }
@@ -88,8 +95,12 @@ fn station_shadow(position: vec3f, pixel: vec2f) -> f32 {
   return lit / 5;
 }
 
-// Soft shadow of the arriving train: how much of the sunbeam its box covers.
+// Soft shadow of the passing train: how much of the sunbeam its box covers. The
+// train lies inside its own box, so it is left out.
 fn train_shadow(position: vec3f) -> f32 {
+  if (placement.is_train != 0) {
+    return 1;
+  }
   let a = (vec3f(-7.42, -.37, frame.train_nose - TRAIN_LENGTH) - position) / frame.sun;
   let b = (vec3f(-4.56, 2.72, frame.train_nose) - position) / frame.sun;
   let enter = min(a, b);

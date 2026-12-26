@@ -25,7 +25,8 @@ Variant :: enum i32 {
 	Two_Sided_Glass,
 }
 
-// Matches `texturedVertices` in src/render.ts. In world space.
+// Matches `texturedVertices` in src/render.ts. The train's stand relative to its
+// nose, and everything else's in world space.
 @(private)
 Textured_Vertex :: struct {
 	position: [3]f32,
@@ -71,6 +72,8 @@ Textured_Mesh :: struct {
 	bindings:          wgpu.BindGroup,
 	variant:           Variant,
 	center:            [3]f32,
+	body:              Body,
+	depth:             f32, // In view space, set by `sort_transparent`.
 }
 
 @(private)
@@ -118,8 +121,12 @@ textured_init :: proc(t: ^Textured) {
 }
 
 @(private)
-textured_draw :: proc(t: ^Textured, meshes: []Textured_Mesh, pass: wgpu.RenderPassEncoder) {
+textured_draw :: proc(t: ^Textured, meshes: []Textured_Mesh, pass: wgpu.RenderPassEncoder, bodies: bit_set[Body]) {
 	for mesh in meshes {
+		if mesh.body not_in bodies {
+			continue
+		}
+		wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.frame_bindings[mesh.body])
 		wgpu.RenderPassEncoderSetPipeline(pass, t.pipelines[mesh.variant])
 		wgpu.RenderPassEncoderSetBindGroup(pass, 1, mesh.bindings)
 		wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, mesh.vertices, 0, wgpu.BufferGetSize(mesh.vertices))
@@ -130,15 +137,13 @@ textured_draw :: proc(t: ^Textured, meshes: []Textured_Mesh, pass: wgpu.RenderPa
 
 // Glass blends over what is behind it, so the farthest is drawn first.
 @(private)
-sort_transparent :: proc(t: ^Textured, view: matrix[4, 4]f32) {
-	view := view
-	context.user_ptr = &view
+sort_transparent :: proc(t: ^Textured, view: matrix[4, 4]f32, train: [3]f32) {
+	for &mesh in t.transparent {
+		center := mesh.center + (train if mesh.body == .Train else 0)
+		mesh.depth = view[2, 0] * center.x + view[2, 1] * center.y + view[2, 2] * center.z
+	}
 	slice.stable_sort_by(t.transparent[:], proc(a, b: Textured_Mesh) -> bool {
-		view := (^matrix[4, 4]f32)(context.user_ptr)^
-		depth :: proc(view: matrix[4, 4]f32, p: [3]f32) -> f32 {
-			return view[2, 0] * p.x + view[2, 1] * p.y + view[2, 2] * p.z
-		}
-		return depth(view, a.center) < depth(view, b.center)
+		return a.depth < b.depth
 	})
 }
 
@@ -149,6 +154,7 @@ render_textured :: proc "c" (
 	vertices: [^]Textured_Vertex, vertex_count: i32,
 	indices: [^]u32, count: i32,
 	material: ^Textured_Material,
+	is_train: b32,
 ) {
 	context = runtime.default_context()
 	defer free(material)
@@ -173,6 +179,7 @@ render_textured :: proc "c" (
 		}),
 		variant  = material.variant,
 		center   = (low + high) / 2,
+		body     = .Train if is_train else .Station,
 	}
 	switch material.variant {
 	case .Solid, .Decal, .Cut_Out, .Leaves: append(&t.opaque, mesh)

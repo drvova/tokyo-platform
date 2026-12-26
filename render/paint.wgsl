@@ -1,4 +1,5 @@
 // Untextured paint and metal, weathered by grime projected from world axes.
+// The train carries its grime along.
 
 @group(1) @binding(0) var asphalt: texture_2d<f32>;
 @group(1) @binding(1) var abrasions: texture_2d<f32>;
@@ -16,7 +17,7 @@ struct Varyings {
 @vertex
 fn vertex(@location(0) position: vec3f, instance: Instance, @location(5) normal_metalness: vec4f,
           @location(6) color_roughness: vec4f, @location(7) glow: f32) -> Varyings {
-  let world = place(position, instance);
+  let world = place(position, instance) + placement.origin;
   return Varyings(project(world), world, turn(normal_metalness.xyz, instance), color_roughness.rgb,
     vec2f(color_roughness.a, normal_metalness.w), glow);
 }
@@ -25,8 +26,9 @@ fn vertex(@location(0) position: vec3f, instance: Instance, @location(5) normal_
 fn fragment(in: Varyings) -> @location(0) vec4f {
   let normal = normalize(in.normal);
   let facing = abs(normal);
-  let wall = select(in.position.xy, in.position.zy, facing.x > .7);
-  let at = select(wall, in.position.xz, facing.y > .62);
+  let along = in.position.z - placement.origin.z;
+  let wall = select(in.position.xy, vec2f(along, in.position.y), facing.x > .7);
+  let at = select(wall, vec2f(in.position.x, along), facing.y > .62);
   let fine = textureSample(asphalt, repeating, at * .78).g;
   let stains = textureSample(asphalt, repeating, at * vec2f(.21, .094)).g;
   let cracks = textureSample(abrasions, repeating, at * .4).r;

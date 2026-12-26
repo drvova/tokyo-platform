@@ -25,6 +25,7 @@ Paint_Vertex :: struct {
 Paint_Mesh :: struct {
 	vertices, indices, instances: wgpu.Buffer,
 	count, copies:                u32,
+	body:                         Body,
 }
 
 @(private)
@@ -63,10 +64,14 @@ paint_bind :: proc(paint: ^Paint) {
 }
 
 @(private)
-paint_draw :: proc(paint: ^Paint, pass: wgpu.RenderPassEncoder) {
+paint_draw :: proc(paint: ^Paint, pass: wgpu.RenderPassEncoder, bodies: bit_set[Body]) {
 	wgpu.RenderPassEncoderSetPipeline(pass, paint.pipeline)
 	wgpu.RenderPassEncoderSetBindGroup(pass, 1, paint.bindings)
 	for mesh in paint.meshes {
+		if mesh.body not_in bodies {
+			continue
+		}
+		wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.frame_bindings[mesh.body])
 		wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, mesh.vertices, 0, wgpu.BufferGetSize(mesh.vertices))
 		wgpu.RenderPassEncoderSetVertexBuffer(pass, 1, mesh.instances, 0, wgpu.BufferGetSize(mesh.instances))
 		wgpu.RenderPassEncoderSetIndexBuffer(pass, mesh.indices, .Uint32, 0, wgpu.BufferGetSize(mesh.indices))
@@ -75,12 +80,13 @@ paint_draw :: proc(paint: ^Paint, pass: wgpu.RenderPassEncoder) {
 }
 
 // Add a painted mesh to every later frame. Takes ownership of the arrays, which
-// come from `render_alloc`.
+// come from `render_alloc`. The train's meshes stand relative to its nose.
 @(export)
 render_paint :: proc "c" (
 	vertices: [^]Paint_Vertex, vertex_count: i32,
 	indices: [^]u32, count: i32,
 	instances: [^]matrix[4, 4]f32, copies: i32,
+	is_train: b32,
 ) {
 	context = runtime.default_context()
 	append(&r.paint.meshes, Paint_Mesh{
@@ -89,5 +95,6 @@ render_paint :: proc "c" (
 		instances = upload_buffer({.Vertex}, instances[:copies]),
 		count     = u32(count),
 		copies    = u32(copies),
+		body      = .Train if is_train else .Station,
 	})
 }

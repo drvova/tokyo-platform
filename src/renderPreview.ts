@@ -8,6 +8,7 @@ import { nose } from './daylight'
 import { illuminate } from './illumination'
 import { buildModel } from './model'
 import { loadRenderer, type Renderer } from './render'
+import { buildTrain, runTrain } from './train'
 import { transit } from './transit'
 
 // Compares the station at sunrise as drawn by Odin and by three.js.
@@ -29,17 +30,23 @@ async function loadStation(odin:Renderer) {
   odin.castShadows(meshes.filter(o=>o.castShadow))
   odin.drawMeshes(meshes)
   odin.render_reflections(nose.value)
+  const train=await buildTrain()
+  odin.drawMeshes(train.children.filter(o=>o instanceof T.Mesh),true)
 
-  lightMaterials(model,await loadProbes())
+  const probes=await loadProbes()
+  lightMaterials(model,probes)
+  lightMaterials(train,probes,true)
   const scene=new T.Scene()
   scene.add(model)
   await illuminate(scene,renderer,await readTexture('sunrise'),()=>{},new PMREMGenerator(renderer),()=>{})
+  // Neither side has the train in its reflections.
+  scene.add(train)
   const camera=new T.PerspectiveCamera(61,width/height,.045,420)
   camera.rotation.order='YXZ'
   // The capture's target is still bound.
   renderer.setRenderTarget(null)
   await renderer.compileAsync(scene,camera)
-  return {camera,render:()=>renderer.render(scene,camera)}
+  return {camera,train,render:()=>renderer.render(scene,camera)}
 }
 
 // A WebGPU canvas can be read only in the task that drew it.
@@ -61,7 +68,7 @@ function report(error:unknown) {
 try {
   const odin=await loadRenderer()
   odin.render_resize(width,height)
-  const {camera,render}=await loadStation(odin)
+  const {camera,train,render}=await loadStation(odin)
 
   const draw=()=>{
     const {position:{x,y,z},rotation}=camera
@@ -90,6 +97,8 @@ try {
 
   camera.position.set(2.36,1.563,10.26)
   camera.rotation.set(-.17,.046,0)
+  let seconds=0
+  runTrain(train,seconds)
   draw()
 
   let queued=false
@@ -108,6 +117,13 @@ try {
     redraw()
   })
   addEventListener('keydown',e=>{
+    const wait={q:-.5,e:.5}[e.key]
+    if(wait){
+      seconds=Math.max(0,seconds+wait)
+      runTrain(train,seconds)
+      redraw()
+      return
+    }
     const step={w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]}[e.key]
     if(!step)return
     camera.position.add(new T.Vector3(step[0],0,step[1]).multiplyScalar(.5).applyAxisAngle(T.Object3D.DEFAULT_UP,camera.rotation.y))

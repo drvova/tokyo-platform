@@ -40,7 +40,7 @@ CUBE_FACES := [6]struct {
 }
 
 // Capture the station as it stands, with its shadows, and reflect it in every
-// later frame. Until this runs, nothing is reflected.
+// later frame. The train is left out. Until this runs, nothing is reflected.
 @(export)
 render_reflections :: proc "c" (train_nose: f32) {
 	context = runtime.default_context()
@@ -97,7 +97,7 @@ capture_faces :: proc(capture: wgpu.Texture, train_nose: f32) {
 		encoder := wgpu.DeviceCreateCommandEncoder(r.device)
 		defer wgpu.CommandEncoderRelease(encoder)
 		view := linalg.matrix4_look_at_f32(CAPTURE_EYE, CAPTURE_EYE + face.forward, face.up)
-		draw_scene(encoder, color_view, depth_view, CAPTURE_EYE, view, projection, train_nose)
+		draw_scene(encoder, color_view, depth_view, CAPTURE_EYE, view, projection, train_nose, {.Station})
 		commands := wgpu.CommandEncoderFinish(encoder)
 		defer wgpu.CommandBufferRelease(commands)
 		// Faces share the frame's uniforms, so each is submitted before the next writes them.

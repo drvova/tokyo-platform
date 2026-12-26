@@ -167,11 +167,24 @@ function noseEnd(g:T.Group,lead:boolean,art:ReturnType<typeof screens>) {
   }
 }
 
-export async function passingTrain(scene:T.Scene,probes:T.Data3DTexture) {
+// Twelve cars batched together, with the leading nose at the origin.
+export function buildTrain() {
   const root=new T.Group()
   const art=screens()
   for(let i=0;i<count;i++)carriage(group(root,0,0,-10-i*20),i,art)
-  const cars=await batchScene(root)
+  return batchScene(root)
+}
+
+// Moves the train to where the timetable has it, `t` seconds in.
+export function runTrain(cars:T.Group,t:number) {
+  const front=((t+7)%58)*trainSpeed-180
+  cars.position.set(-5.99,0,front)
+  nose.value=front
+  cars.visible=front<trainLength+180
+}
+
+export async function passingTrain(scene:T.Scene,probes:T.Data3DTexture) {
+  const cars=await buildTrain()
   scene.add(cars)
   cars.traverse(o=>{
     if(o instanceof T.Mesh) {
@@ -181,10 +194,5 @@ export async function passingTrain(scene:T.Scene,probes:T.Data3DTexture) {
   })
   await compressCanvases([cars])
   lightMaterials(cars,probes,true)
-  return (t:number)=>{
-    const front=((t+7)%58)*trainSpeed-180
-    cars.position.set(-5.99,0,front)
-    nose.value=front
-    cars.visible=front<trainLength+180
-  }
+  return (t:number)=>runTrain(cars,t)
 }

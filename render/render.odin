@@ -44,6 +44,16 @@ FOG_DENSITY   :: .0076
 @(private)
 MIRROR        :: .88
 
+// Matches station.wgsl.
+@(private)
+TRAIN_LENGTH :: 240
+// Where the line runs beside the platform.
+@(private)
+TRAIN_X      :: -5.99
+// How far past the platform's middle the tail is when the train disappears.
+@(private)
+TRAIN_EXIT   :: 180
+
 @(private)
 NEAR :: .045
 @(private)
@@ -64,6 +74,20 @@ Frame :: struct {
 }
 #assert(size_of(Frame) == 192)
 
+// What a mesh belongs to.
+@(private)
+Body :: enum {
+	Station,
+	Train,
+}
+
+// Matches `Placement` in station.wgsl.
+@(private)
+Placement :: struct {
+	origin:   [3]f32,
+	is_train: b32,
+}
+
 @(private)
 Renderer :: struct {
 	instance:       wgpu.Instance,
@@ -74,7 +98,8 @@ Renderer :: struct {
 	textures:       [Asset]wgpu.TextureView,
 	frame:          wgpu.Buffer,
 	frame_layout:   wgpu.BindGroupLayout,
-	frame_bindings: wgpu.BindGroup,
+	placements:     [Body]wgpu.Buffer,
+	frame_bindings: [Body]wgpu.BindGroup,
 	sun:            wgpu.Buffer,
 	shadows:        Shadows,
 	paving:         Pavings,
@@ -158,7 +183,12 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 		shadow_texture_entry(5),
 		shadow_sampler_entry(6),
 		texture_entry(7, .Cube),
+		uniform_entry(8),
 	})
+	// New buffers hold zeros, which is where the station stays.
+	for &placement in r.placements {
+		placement = wgpu.DeviceCreateBuffer(device, &{usage = {.Uniform, .CopyDst}, size = size_of(Placement)})
+	}
 	sun_projection := sun_projection_matrix()
 	r.sun = wgpu.DeviceCreateBufferWithData(device, &{usage = {.Uniform}}, sun_projection)
 	shadows_init(&r.shadows)
@@ -190,22 +220,27 @@ create_bindings :: proc() {
 		lodMaxClamp   = 32,
 		maxAnisotropy = 1,
 	})
-	r.frame_bindings = bind_group(r.frame_layout, {
-		{buffer = r.frame, size = size_of(Frame)},
-		{textureView = r.textures[.Probes]},
-		{textureView = dfg},
-		{sampler = r.clamped},
-		{buffer = r.sun, size = size_of(matrix[4, 4]f32)},
-		{textureView = r.shadows.view},
-		{sampler = wgpu.DeviceCreateSampler(r.device, &{
-			magFilter     = .Linear,
-			minFilter     = .Linear,
-			compare       = .GreaterEqual,
-			lodMaxClamp   = 32,
-			maxAnisotropy = 1,
-		})},
-		{textureView = cube_view(r.reflections, 0, REFLECTION_LEVELS)},
+	comparison := wgpu.DeviceCreateSampler(r.device, &{
+		magFilter     = .Linear,
+		minFilter     = .Linear,
+		compare       = .GreaterEqual,
+		lodMaxClamp   = 32,
+		maxAnisotropy = 1,
 	})
+	reflections := cube_view(r.reflections, 0, REFLECTION_LEVELS)
+	for &bindings, body in r.frame_bindings {
+		bindings = bind_group(r.frame_layout, {
+			{buffer = r.frame, size = size_of(Frame)},
+			{textureView = r.textures[.Probes]},
+			{textureView = dfg},
+			{sampler = r.clamped},
+			{buffer = r.sun, size = size_of(matrix[4, 4]f32)},
+			{textureView = r.shadows.view},
+			{sampler = comparison},
+			{textureView = reflections},
+			{buffer = r.placements[body], size = size_of(Placement)},
+		})
+	}
 	pavings_bind(&r.paving)
 	paint_bind(&r.paint)
 	sky_bind(&r.sky)
@@ -280,7 +315,11 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, train_nose: f32) {
 	encoder := wgpu.DeviceCreateCommandEncoder(r.device)
 	defer wgpu.CommandEncoderRelease(encoder)
 	projection := projection_matrix(fov, r.target.aspect, NEAR, FAR)
-	draw_scene(encoder, r.target.color_view, r.target.depth_view, eye, view_matrix(eye, yaw, pitch), projection, train_nose)
+	bodies := bit_set[Body]{.Station}
+	if train_nose - TRAIN_LENGTH < TRAIN_EXIT {
+		bodies += {.Train}
+	}
+	draw_scene(encoder, r.target.color_view, r.target.depth_view, eye, view_matrix(eye, yaw, pitch), projection, train_nose, bodies)
 	{
 		pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
 			colorAttachmentCount = 1,
@@ -302,8 +341,8 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, train_nose: f32) {
 	wgpu.QueueSubmit(r.queue, {commands})
 }
 
-// Record everything in the station, in linear light. The uniforms are written at
-// once, so submit `encoder` before drawing another view.
+// Record the sky and everything in `bodies`, in linear light. The uniforms are
+// written at once, so submit `encoder` before drawing another view.
 @(private)
 draw_scene :: proc(
 	encoder: wgpu.CommandEncoder,
@@ -311,6 +350,7 @@ draw_scene :: proc(
 	eye: [3]f32,
 	view, projection: matrix[4, 4]f32,
 	train_nose: f32,
+	bodies: bit_set[Body],
 ) {
 	wgpu.QueueWriteBuffer(r.queue, r.frame, 0, &Frame{
 		view        = view,
@@ -323,6 +363,8 @@ draw_scene :: proc(
 		fog_color   = FOG_COLOR,
 		fog_density = FOG_DENSITY,
 	}, size_of(Frame))
+	train := Placement{origin = {TRAIN_X, 0, train_nose}, is_train = true}
+	wgpu.QueueWriteBuffer(r.queue, r.placements[.Train], 0, &train, size_of(train))
 
 	pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
 		colorAttachmentCount = 1,
@@ -340,13 +382,13 @@ draw_scene :: proc(
 		},
 	})
 	defer wgpu.RenderPassEncoderRelease(pass)
-	wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.frame_bindings)
+	wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.frame_bindings[.Station])
 	pavings_draw(&r.paving, pass)
-	paint_draw(&r.paint, pass)
-	textured_draw(&r.textured, r.textured.opaque[:], pass)
+	paint_draw(&r.paint, pass, bodies)
+	textured_draw(&r.textured, r.textured.opaque[:], pass, bodies)
 	sky_draw(&r.sky, pass)
-	sort_transparent(&r.textured, view)
-	textured_draw(&r.textured, r.textured.transparent[:], pass)
+	sort_transparent(&r.textured, view, train.origin)
+	textured_draw(&r.textured, r.textured.transparent[:], pass, bodies)
 	wgpu.RenderPassEncoderEnd(pass)
 }
 

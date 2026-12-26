@@ -16,8 +16,9 @@ export type Renderer={
   // Draws the static shadow map once. Later changes to the meshes have no effect.
   castShadows(meshes:Mesh[]):void
   // Adds the station's batched meshes to every later frame, in their own materials
-  // rather than `lightMaterials`'s. Odin lays the platform paving itself.
-  drawMeshes(meshes:Mesh[]):void
+  // rather than `lightMaterials`'s. Odin lays the platform paving itself. It also
+  // moves the train, whose meshes come from `buildTrain`.
+  drawMeshes(meshes:Mesh[],isTrain?:boolean):void
 }
 type Exports=Omit<Renderer,'castShadows'|'drawMeshes'> & {
   memory:WebAssembly.Memory
@@ -25,8 +26,8 @@ type Exports=Omit<Renderer,'castShadows'|'drawMeshes'> & {
   render_cast(positions:number,vertices:number,indices:number,count:number,instances:number,copies:number,twoSided:boolean):void
   render_cut_out(uvs:number,rgba:number,width:number,height:number,cutoff:number):void
   render_shadows():void
-  render_paint(vertices:number,vertexCount:number,indices:number,count:number,instances:number,copies:number):void
-  render_textured(vertices:number,vertexCount:number,indices:number,count:number,material:number):void
+  render_paint(vertices:number,vertexCount:number,indices:number,count:number,instances:number,copies:number,isTrain:boolean):void
+  render_textured(vertices:number,vertexCount:number,indices:number,count:number,material:number,isTrain:boolean):void
   render_picture(width:number,height:number,srgb:boolean):number
   render_loaded(asset:number,data:number,size:number):void
 }
@@ -192,7 +193,7 @@ export function loadRenderer():Promise<Renderer> {
     return id
   }
 
-  const drawMeshes=(meshes:Mesh[])=>{
+  const drawMeshes=(meshes:Mesh[],isTrain=false)=>{
     const {exports}=memory
     for(const mesh of meshes){
       const material=mesh.material as MeshStandardMaterial
@@ -203,11 +204,11 @@ export function loadRenderer():Promise<Renderer> {
       const indices=give(exports,Uint32Array.from(index.array))
       if(finish==='paint'||mesh instanceof InstancedMesh){
         const instances=transforms(mesh)
-        exports.render_paint(give(exports,paintVertices(mesh)),vertices,indices,index.count,give(exports,instances),instances.length/16)
+        exports.render_paint(give(exports,paintVertices(mesh)),vertices,indices,index.count,give(exports,instances),instances.length/16,isTrain)
       }else{
         exports.render_textured(
           give(exports,texturedVertices(mesh)),vertices,indices,index.count,
-          give(exports,texturedMaterial(material,textureId))
+          give(exports,texturedMaterial(material,textureId)),isTrain
         )
       }
     }
