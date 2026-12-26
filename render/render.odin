@@ -20,9 +20,9 @@ foreign page {
 	// Answered by `render_loaded` with the file, or RGBA rows for `Scuffs`.
 	load :: proc(asset: Asset, name: string) ---
 	ready :: proc() ---
-	// Fill the first level of `texture` from the canvas that the page is calling
-	// `render_picture` for, bottom row first.
-	copy_canvas :: proc(queue: wgpu.Queue, texture: wgpu.Texture) ---
+	// Fill the first level of `texture` from the image that the page is calling
+	// `render_picture` for.
+	copy_image :: proc(queue: wgpu.Queue, texture: wgpu.Texture) ---
 	fail :: proc(message: string) ---
 }
 
@@ -79,8 +79,9 @@ Frame :: struct {
 	is_future:        b32,
 	time:             f32,
 	_:                f32,
+	using avatar:     Avatar_Frame,
 }
-#assert(size_of(Frame) == 224)
+#assert(size_of(Frame) == 336)
 
 // As in sim/timeline.odin.
 @(private)
@@ -120,12 +121,13 @@ Renderer :: struct {
 	paving:         Pavings,
 	paint:          Paint,
 	textured:       Textured,
-	pictures:       [dynamic]wgpu.TextureView, // From `render_picture`.
+	pictures:       [dynamic]Image, // From `render_picture`.
 	sky:            Sky,
 	debris:         Debris,
 	plants:         Plants,
 	drifters:       Drifters,
 	water:          Water,
+	avatar:         Avatar,
 	eclipse:        Eclipse,
 	reflections:    [Era]wgpu.Texture,
 	mirror:         [Era]f32, // Strength of the reflections. Zero until `render_reflections`.
@@ -188,22 +190,23 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	r.frame = wgpu.DeviceCreateBuffer(device, &{usage = {.Uniform, .CopyDst}, size = size_of(Frame)})
 	r.frame_layout = bind_group_layout({
 		uniform_entry(0),
-		texture_entry(1, ._3D),
-		texture_entry(2, ._2D),
-		sampler_entry(3),
-		uniform_entry(4),
-		depth_texture_entry(5),
-		shadow_sampler_entry(6),
-		texture_entry(7, .Cube),
-		uniform_entry(8),
-		sampler_entry(9),
-		texture_entry(10, ._2D),
+		uniform_entry(1),
+		depth_texture_entry(2),
+		shadow_sampler_entry(3),
+		depth_texture_entry(4),
+		texture_entry(5, ._3D),
+		texture_entry(6, ._2D),
+		sampler_entry(7),
+		texture_entry(8, .Cube),
+		uniform_entry(9),
+		sampler_entry(10),
 		texture_entry(11, ._2D),
 		texture_entry(12, ._2D),
 		texture_entry(13, ._2D),
 		texture_entry(14, ._2D),
 		texture_entry(15, ._2D),
-		sampler_entry(16),
+		texture_entry(16, ._2D),
+		sampler_entry(17),
 	})
 	r.clamped = wgpu.DeviceCreateSampler(device, &{
 		magFilter     = .Linear,
@@ -228,6 +231,7 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	plants_init(&r.plants)
 	drifters_init(&r.drifters)
 	water_init(&r.water)
+	avatar_init(&r.avatar)
 	r.eclipse.seconds = -1
 	post_init(&r.post)
 
@@ -264,12 +268,13 @@ create_bindings :: proc() {
 		era := Era.Future if body == .Ruins else .Present
 		bindings = bind_group(r.frame_layout, {
 			{buffer = r.frame, size = size_of(Frame)},
-			{textureView = r.textures[daylights[era].probes]},
-			{textureView = dfg},
-			{sampler = r.clamped},
 			{buffer = r.suns[era], size = size_of(matrix[4, 4]f32)},
 			{textureView = r.shadows.views[era]},
 			{sampler = comparison},
+			{textureView = r.avatar.shadow},
+			{textureView = r.textures[daylights[era].probes]},
+			{textureView = dfg},
+			{sampler = r.clamped},
 			{textureView = reflections[era]},
 			{buffer = r.placements[body], size = size_of(Placement)},
 			{sampler = repeating},
@@ -282,6 +287,7 @@ create_bindings :: proc() {
 			{sampler = tiled},
 		})
 	}
+	avatar_bind(&r.avatar, comparison)
 	pavings_bind(&r.paving)
 	paint_bind(&r.paint)
 	sky_bind(&r.sky)
@@ -349,6 +355,8 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, time, walking, train_nose, t
 		train_speed = train_speed,
 		age         = age,
 	}
+	presence := avatar_presence(r.avatar)
+	is_fading := presence == .Seen && r.avatar.pose.opacity < 1
 	is_crossing := age > 0 && age < 1
 	if !is_crossing {
 		shot.jitter = post_jitter(&r.post, t)
@@ -370,14 +378,27 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, time, walking, train_nose, t
 		// Both years share the uniforms, so each is submitted before the next writes them.
 		encoder := wgpu.DeviceCreateCommandEncoder(r.device)
 		defer wgpu.CommandEncoderRelease(encoder)
-		draw_scene(encoder, t.color.view, t.depth.view, eye, shot.view, shifted, era, bodies, train_nose, time)
+		if presence != .Absent {
+			avatar_cast(&r.avatar, encoder)
+		}
+		draw_scene(encoder, t.color.view, t.depth.view, eye, shot.view, shifted, era, bodies, train_nose, time, .Unseen if is_fading else presence, age)
+		if is_fading {
+			post_backdrop(&r.post, t, encoder, era, shot)
+			avatar_draw_over(&r.avatar, encoder, t.color.view, t.depth.view, era)
+		}
 		if is_crossing {
 			post_still(&r.post, t, encoder, era, shot)
+			if is_fading {
+				post_fade(&r.post, t, encoder, t.stills[era].view, SCENE_FORMAT, era)
+			}
 			if era == .Future {
 				post_cross(&r.post, t, encoder, display_view)
 			}
 		} else {
 			post_draw(&r.post, t, encoder, display_view, era, shot)
+			if is_fading {
+				post_fade(&r.post, t, encoder, display_view, DISPLAY_FORMAT, era)
+			}
 		}
 		commands := wgpu.CommandEncoderFinish(encoder)
 		defer wgpu.CommandBufferRelease(commands)
@@ -404,6 +425,8 @@ draw_scene :: proc(
 	era: Era,
 	bodies: bit_set[Body],
 	train_nose, time: f32,
+	avatar := Presence.Absent,
+	age: f32 = 0,
 ) {
 	daylight := daylights[era]
 	eclipse := r.eclipse if era == .Present else {seconds = -1}
@@ -424,6 +447,7 @@ draw_scene :: proc(
 		crossing_z  = eclipse.crossing_z,
 		is_future   = era == .Future,
 		time        = time,
+		avatar      = avatar_frame(r.avatar, era, age) if avatar != .Absent else NO_AVATAR,
 	}, size_of(Frame))
 	train := Placement{origin = {TRAIN_X, 0, train_nose}, is_train = true}
 	wgpu.QueueWriteBuffer(r.queue, r.placements[.Train], 0, &train, size_of(train))
@@ -458,6 +482,10 @@ draw_scene :: proc(
 	if floats {
 		tickets_draw(&r.debris, pass)
 	}
+	if avatar == .Seen {
+		avatar_draw(&r.avatar, pass, era, false)
+		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(era))
+	}
 	sky_draw(&r.sky, pass, era)
 	farther := sort_transparent(&r.textured, view, train.origin)
 	textured_draw(&r.textured, r.textured.transparent[:farther], pass, bodies)
@@ -465,6 +493,9 @@ draw_scene :: proc(
 		embers_draw(&r.debris, pass)
 	}
 	textured_draw(&r.textured, r.textured.transparent[farther:], pass, bodies)
+	if avatar == .Seen {
+		avatar_draw(&r.avatar, pass, era, true)
+	}
 	wgpu.RenderPassEncoderEnd(pass)
 }
 

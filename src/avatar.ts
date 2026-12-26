@@ -149,6 +149,8 @@ export function createAvatar(){
 
   return {
     root,ready,key,softenOcclusion,previousPosition,opacity:1,cam:webcam(),
+    get vrm(){return current?.vrm},
+    eyes:eyeCenter.value,neck:neckCenter.value,head:headCenter.value,headMotion:toPreviousHead.value,
     restart(){reset=true},
     update(dt:number,t:number,steps:StepCycle,crouch:number,stream?:StreamPose){
       root.visible=!!current && this.opacity>0

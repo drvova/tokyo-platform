@@ -24,9 +24,12 @@ Post_Frame :: struct {
 	train_speed:                   f32,
 	is_first, is_moving:           b32,
 	age:                           f32,
+	opacity:                       f32,
+	head_motion:                   matrix[4, 4]f32,
+	head:                          [3]f32,
 	_:                             f32,
 }
-#assert(size_of(Post_Frame) == 272)
+#assert(size_of(Post_Frame) == 352)
 
 // What the camera sees, and what has moved.
 @(private)
@@ -42,9 +45,9 @@ Post :: struct {
 	frame:                                                     wgpu.Buffer,
 	color_format:                                              wgpu.TextureFormat, // Of the images without alpha.
 	depth_layout, antialias_layout, bloom_layout, film_layout: wgpu.BindGroupLayout,
-	crossing_layout:                                           wgpu.BindGroupLayout,
+	crossing_layout, fade_layout:                              wgpu.BindGroupLayout,
 	occlusion, shafts, antialias, bright, soften, film:        wgpu.RenderPipeline,
-	still, crossing:                                           wgpu.RenderPipeline,
+	still, crossing, backdrop, fade, fade_still:               wgpu.RenderPipeline,
 	drawn:                                                     u32, // Frames so far.
 	time:                                                      f32, // Of the last frame.
 	previous:                                                  matrix[4, 4]f32, // As in `Post_Frame`.
@@ -74,11 +77,12 @@ Target :: struct {
 	history:                                [2]Image, // Written in turn.
 	latest:                                 int, // The history written last.
 	remembered:                             Maybe(Era), // What the history shows.
+	backdrop:                               Image, // Filmed without the avatar, while it fades.
 	stills:                                 [Era]Image, // Of both years, while one turns into the other.
 	bloom_levels:                           [BLOOM_LEVELS]wgpu.TextureView, // Nil past the smallest.
 	depth_bindings:                         wgpu.BindGroup,
 	water_bindings:                         wgpu.BindGroup,
-	crossing_bindings:                      wgpu.BindGroup,
+	crossing_bindings, fade_bindings:       wgpu.BindGroup,
 	antialias_bindings:                     [Era][2]wgpu.BindGroup, // Reading that history.
 	bright_bindings:                        [Reel]wgpu.BindGroup,
 	soften_bindings:                        [BLOOM_LEVELS - 1]wgpu.BindGroup, // Reading that level.
@@ -126,6 +130,7 @@ post_init :: proc(p: ^Post) {
 		texture_entry(2, ._2D),
 		texture_entry(3, ._2D),
 	})
+	p.fade_layout = bind_group_layout({uniform_entry(0), depth_texture_entry(1), texture_entry(2, ._2D)})
 
 	OCCLUSION :: POST_SHADER + #load("occlusion.wgsl", string)
 	SHAFTS :: POST_SHADER + #load("shafts.wgsl", string)
@@ -133,6 +138,7 @@ post_init :: proc(p: ^Post) {
 	BLOOM :: #load("bloom.wgsl", string)
 	FILM :: POST_SHADER + #load("film.wgsl", string)
 	CROSSING :: POST_SHADER + #load("crossing.wgsl", string)
+	FADE :: POST_SHADER + #load("fade.wgsl", string)
 	p.occlusion = create_pipeline(OCCLUSION, {r.frame_layout, p.depth_layout}, {}, .RG16Float, false)
 	p.shafts = create_pipeline(SHAFTS, {r.frame_layout, p.depth_layout}, {}, .RGBA16Float, false)
 	p.antialias = create_pipeline(ANTIALIAS, {r.frame_layout, p.antialias_layout}, {}, p.color_format, false)
@@ -141,6 +147,9 @@ post_init :: proc(p: ^Post) {
 	p.film = create_pipeline(FILM, {r.frame_layout, p.film_layout}, {}, DISPLAY_FORMAT, false)
 	p.still = create_pipeline(FILM, {r.frame_layout, p.film_layout}, {}, SCENE_FORMAT, false, "still")
 	p.crossing = create_pipeline(CROSSING, {r.frame_layout, p.crossing_layout}, {}, DISPLAY_FORMAT, false)
+	p.backdrop = create_pipeline(FILM, {r.frame_layout, p.film_layout}, {}, SCENE_FORMAT, false)
+	p.fade = create_pipeline(FADE, {r.frame_layout, p.fade_layout}, {}, DISPLAY_FORMAT, false, blend = .Fade)
+	p.fade_still = create_pipeline(FADE, {r.frame_layout, p.fade_layout}, {}, SCENE_FORMAT, false, blend = .Fade)
 }
 
 @(private, require_results)
@@ -164,6 +173,7 @@ target_create :: proc(p: ^Post, width, height: u32) -> (t: Target) {
 	t.occlusion = create_image(.RG16Float, (width + 1) / 2, (height + 1) / 2)
 	t.shafts = create_image(.RGBA16Float, (width + 3) / 4, (height + 3) / 4)
 	t.flooded = create_image(SCENE_FORMAT, width, height)
+	t.backdrop = create_image(SCENE_FORMAT, width, height)
 	for &history in t.history {
 		history = create_image(p.color_format, width, height)
 	}
@@ -194,6 +204,7 @@ target_create :: proc(p: ^Post, width, height: u32) -> (t: Target) {
 		{textureView = t.stills[.Present].view},
 		{textureView = t.stills[.Future].view},
 	})
+	t.fade_bindings = bind_group(p.fade_layout, {uniform, depth, {textureView = t.backdrop.view}})
 	for &bindings, era in t.antialias_bindings {
 		for history, i in t.history {
 			bindings[i] = bind_group(p.antialias_layout, {
@@ -230,7 +241,7 @@ target_destroy :: proc(t: ^Target) {
 			}
 		}
 	}
-	release(t.depth_bindings, t.water_bindings, t.crossing_bindings)
+	release(t.depth_bindings, t.water_bindings, t.crossing_bindings, t.fade_bindings)
 	release(..t.soften_bindings[:])
 	for bindings in t.antialias_bindings {
 		release(bindings[0], bindings[1])
@@ -244,7 +255,7 @@ target_destroy :: proc(t: ^Target) {
 		}
 	}
 	for image in ([?]Image{
-		t.color, t.depth, t.occlusion, t.shafts, t.bloom, t.flooded,
+		t.color, t.depth, t.occlusion, t.shafts, t.bloom, t.flooded, t.backdrop,
 		t.history[0], t.history[1], t.stills[.Present], t.stills[.Future],
 	}) {
 		if image.texture != nil {
@@ -281,6 +292,22 @@ post_still :: proc(p: ^Post, t: ^Target, encoder: wgpu.CommandEncoder, era: Era,
 	t.remembered = nil
 }
 
+// Film `era` as drawn in `t`, before the avatar joins it.
+@(private)
+post_backdrop :: proc(p: ^Post, t: ^Target, encoder: wgpu.CommandEncoder, era: Era, shot: Shot) {
+	write_post_frame(p, era, shot, true)
+	light_air(p, t, encoder, era)
+	pipeline := p.backdrop if shot.age == 0 || shot.age == 1 else p.still
+	film(p, t, encoder, t.backdrop.view, pipeline, era, .Dry if era == .Present else .Flooded)
+}
+
+// Cover the avatar on `target` with the backdrop, as far as it is transparent.
+@(private)
+post_fade :: proc(p: ^Post, t: ^Target, encoder: wgpu.CommandEncoder, target: wgpu.TextureView, format: wgpu.TextureFormat, era: Era) {
+	pipeline := p.fade if format == DISPLAY_FORMAT else p.fade_still
+	fullscreen(encoder, target, pipeline, {frame_bindings(era), t.fade_bindings}, .Load)
+}
+
 // Show one year turning into the other, from stills of both.
 @(private)
 post_cross :: proc(p: ^Post, t: ^Target, encoder: wgpu.CommandEncoder, display: wgpu.TextureView) {
@@ -302,18 +329,11 @@ write_post_frame :: proc(p: ^Post, era: Era, shot: Shot, is_first: bool) {
 	camera := linalg.inverse(shot.view)
 	current := shot.projection * shot.view
 	sun := (shot.view * [4]f32{expand_values(linalg.normalize(daylights[era].direction)), 0}).xyz
-	// The shadow map's rows run downwards.
-	to_texture := matrix[4, 4]f32{
-		.5, 0, 0, .5,
-		0, -.5, 0, .5,
-		0, 0, 1, 0,
-		0, 0, 0, 1,
-	}
 	extent := [2]f32{1 / shot.projection[0, 0], 1 / shot.projection[1, 1]}
 	wgpu.QueueWriteBuffer(r.queue, p.frame, 0, &Post_Frame{
 		camera            = camera,
 		previous          = p.previous,
-		view_to_sun       = to_texture * sun_projection_matrix(era) * camera,
+		view_to_sun       = TO_TEXTURE * sun_projection_matrix(era) * camera,
 		sun_direction     = sun,
 		time              = shot.time,
 		sun_place         = {
@@ -330,6 +350,9 @@ write_post_frame :: proc(p: ^Post, era: Era, shot: Shot, is_first: bool) {
 		is_first          = b32(is_first),
 		is_moving         = current != p.previous || (era == .Present && shot.train_speed != 0),
 		age               = shot.age,
+		opacity           = r.avatar.pose.opacity,
+		head_motion       = r.avatar.pose.head_motion,
+		head              = r.avatar.pose.head,
 	}, size_of(Post_Frame))
 }
 
@@ -371,13 +394,14 @@ fullscreen :: proc(
 	target: wgpu.TextureView,
 	pipeline: wgpu.RenderPipeline,
 	groups: []wgpu.BindGroup,
+	load := wgpu.LoadOp.Clear,
 ) {
 	pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
 		colorAttachmentCount = 1,
 		colorAttachments = &wgpu.RenderPassColorAttachment{
 			view       = target,
 			depthSlice = wgpu.DEPTH_SLICE_UNDEFINED,
-			loadOp     = .Clear,
+			loadOp     = load,
 			storeOp    = .Store,
 		},
 	})

@@ -191,15 +191,29 @@ render_shadows :: proc "c" (era: Era) {
 // World to the shadow map's clip space, with depth 1 nearest the sun.
 @(private, require_results)
 sun_projection_matrix :: proc "contextless" (era: Era) -> matrix[4, 4]f32 {
-	DEPTH :: f32(SUN_FAR - SUN_NEAR)
 	light := daylights[era]
-	width, height := light.half_width * 2, light.top - light.bottom
-	projection := matrix[4, 4]f32{
-		2 / width, 0, 0, 0,
-		0, 2 / height, 0, -(light.top + light.bottom) / height,
-		0, 0, 1 / DEPTH, SUN_FAR / DEPTH,
+	eye := linalg.normalize(light.direction) * SUN_DISTANCE
+	projection := parallel_projection(light.half_width, light.bottom, light.top, SUN_NEAR, SUN_FAR)
+	return projection * linalg.matrix4_look_at_f32(eye, {}, {0, 1, 0})
+}
+
+// Depth runs from 1 at the near plane to 0 at the far one.
+@(private, require_results)
+parallel_projection :: proc "contextless" (half_width, bottom, top, near, far: f32) -> matrix[4, 4]f32 {
+	height, depth := top - bottom, far - near
+	return {
+		1 / half_width, 0, 0, 0,
+		0, 2 / height, 0, -(top + bottom) / height,
+		0, 0, 1 / depth, far / depth,
 		0, 0, 0, 1,
 	}
-	eye := linalg.normalize(light.direction) * SUN_DISTANCE
-	return projection * linalg.matrix4_look_at_f32(eye, {}, {0, 1, 0})
+}
+
+// From clip space to texture coordinates, whose rows run downwards. Keeps the depth.
+@(private)
+TO_TEXTURE :: matrix[4, 4]f32{
+	.5, 0, 0, .5,
+	0, -.5, 0, .5,
+	0, 0, 1, 0,
+	0, 0, 0, 1,
 }

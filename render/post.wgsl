@@ -17,6 +17,9 @@ struct Post {
   is_first: u32, // Whether there is no last frame to draw on.
   is_moving: u32, // Whether the viewer or the train has moved since.
   age: f32, // From 0 in 2026 to 1 in 2126.
+  opacity: f32, // Of the avatar.
+  head_motion: mat4x4f, // From where the avatar's head is to where it was.
+  head: vec3f, // Its middle.
 }
 
 @group(1) @binding(0) var<uniform> post: Post;
@@ -89,9 +92,12 @@ fn occluded(occlusion: texture_2d<f32>, place: vec2f, away: f32, color: vec3f) -
 
 // Where the last frame drew what is now at `position` in view space.
 fn previous_clip(position: vec3f) -> vec4f {
-  var world = (post.camera * vec4f(position, 1)).xyz;
-  if (frame.is_future == 0 && abs(world.x - TRAIN_X) < 1.55 && world.y > -.9 && world.y < 3.99
-    && world.z < frame.train_nose && world.z > frame.train_nose - TRAIN_LENGTH) {
+  let now = (post.camera * vec4f(position, 1)).xyz;
+  // The face moves almost rigidly with the head, and less so towards the collar.
+  let on_head = 1 - smoothstep(.145, .235, distance(now, post.head));
+  var world = mix(now, (post.head_motion * vec4f(now, 1)).xyz, on_head);
+  if (frame.is_future == 0 && abs(now.x - TRAIN_X) < 1.55 && now.y > -.9 && now.y < 3.99
+    && now.z < frame.train_nose && now.z > frame.train_nose - TRAIN_LENGTH) {
     world.z -= post.train_speed * post.elapsed;
   }
   return post.previous * vec4f(world, 1);

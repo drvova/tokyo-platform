@@ -2,10 +2,12 @@ import '../render/odin.js'
 import '../render/wgpu.js'
 import url from '../render/render.wasm?url'
 import {
-  CanvasTexture, DoubleSide, InstancedMesh, Matrix4, RepeatWrapping, SRGBColorSpace,
+  CompressedTexture, DoubleSide, ExternalTexture, InstancedMesh, Matrix4, RepeatWrapping, SRGBColorSpace,
   type Mesh, type MeshStandardMaterial, type Texture
 } from 'three'
+import type { createAvatar } from './avatar'
 import { decayMap } from './patina'
+import { avatarHandler, type AvatarExports } from './renderAvatar'
 import { scuffMap } from './surface'
 
 // Match `Era` and `Body` in render/.
@@ -38,8 +40,11 @@ export type Renderer={
   drawMeshes(meshes:Mesh[],body:number):void
   // Lets tickets with this printed on them, and embers, float during the eclipse.
   floatDebris(ticket:Texture):void
+  // Moves the avatar for the next frame. Call it after `avatar.update`. The first time,
+  // and whenever another VRM has been loaded, it hands over the meshes too.
+  poseAvatar(avatar:ReturnType<typeof createAvatar>):void
 }
-type Exports=Omit<Renderer,'castShadows'|'drawMeshes'|'floatDebris'> & {
+type Exports=Omit<Renderer,'castShadows'|'drawMeshes'|'floatDebris'|'poseAvatar'> & AvatarExports & {
   memory:WebAssembly.Memory
   render_alloc(size:number):number
   render_cast(positions:number,vertices:number,indices:number,count:number,instances:number,copies:number,twoSided:boolean):void
@@ -51,7 +56,7 @@ type Exports=Omit<Renderer,'castShadows'|'drawMeshes'|'floatDebris'> & {
     vertices:number,vertexCount:number,indices:number,count:number,
     kind:number,roughness:number,cutoff:number,picture:number,anisotropy:number
   ):void
-  render_picture(width:number,height:number,srgb:boolean):number
+  render_picture(width:number,height:number,srgb:boolean,mipmapped:boolean):number
   render_debris(print:number):void
   render_loaded(asset:number,data:number,size:number):void
 }
@@ -79,7 +84,7 @@ async function read(name:string) {
 }
 
 // Odin frees what it is handed.
-function give(exports:Exports,data:Uint8Array|Uint8ClampedArray|Uint32Array|Float32Array) {
+function give(exports:Exports,data:Uint8Array|Uint8ClampedArray|Int32Array|Uint32Array|Float32Array) {
   const at=exports.render_alloc(data.byteLength)
   new Uint8Array(exports.memory.buffer).set(new Uint8Array(data.buffer,data.byteOffset,data.byteLength),at)
   return at
@@ -240,23 +245,31 @@ export function loadRenderer():Promise<Renderer> {
   const assets=new Map<string,number>()
   const pictures=new Map<Texture,number>()
   // What `render_picture` copies.
-  let canvas:HTMLCanvasElement
+  let copied:Texture
 
-  // Odin's number for a texture: one of its own files, or a copy of a canvas.
+  // Odin's number for a texture: one of its own files, or a copy of an image.
   const textureId=(texture:Texture|null)=>{
     if(!texture)return -1
-    if(!(texture instanceof CanvasTexture)){
+    if(texture instanceof CompressedTexture||texture instanceof ExternalTexture){
       const id=assets.get(`textures/${texture.name}.ktx2`)
       if(id===undefined)throw Error('Odin does not load '+texture.name)
       return id
     }
     let id=pictures.get(texture)
     if(id===undefined){
-      canvas=texture.image as HTMLCanvasElement
-      id=memory.exports.render_picture(canvas.width,canvas.height,texture.colorSpace===SRGBColorSpace)
+      copied=texture
+      const {width,height}=texture.image as ImageBitmap
+      id=memory.exports.render_picture(width,height,texture.colorSpace===SRGBColorSpace,texture.generateMipmaps)
       pictures.set(texture,id)
     }
     return id
+  }
+
+  const discard=(texture:Texture)=>{
+    const id=pictures.get(texture)
+    if(id===undefined)return
+    memory.exports.render_discard(id)
+    pictures.delete(texture)
   }
 
   const drawMeshes=(meshes:Mesh[],body:number)=>{
@@ -300,16 +313,18 @@ export function loadRenderer():Promise<Renderer> {
         assets.set(name,asset)
         load(asset,name).catch(reject)
       },
-      copy_canvas:(queue:number,texture:number)=>{
+      copy_image:(queue:number,texture:number)=>{
+        const source=copied.image as ImageBitmap
         gpu.queues.get(queue).copyExternalImageToTexture(
-          {source:canvas,flipY:true},{texture:gpu.textures.get(texture)},[canvas.width,canvas.height]
+          {source,flipY:copied.flipY},{texture:gpu.textures.get(texture)},[source.width,source.height]
         )
       },
       ready:()=>resolve({
         ...memory.exports,
         castShadows:(meshes,era)=>castShadows(memory.exports,meshes,era),
         drawMeshes,
-        floatDebris:ticket=>memory.exports.render_debris(textureId(ticket))
+        floatDebris:ticket=>memory.exports.render_debris(textureId(ticket)),
+        poseAvatar:avatarHandler(memory.exports,data=>give(memory.exports,data),textureId,discard)
       }),
       fail:(at:number,length:number)=>{
         const error=Error(memory.loadString(at,length))

@@ -147,11 +147,12 @@ Blend :: enum {
 	None,
 	Over,
 	Add,
+	Fade, // Over, keeping the alpha behind it.
 }
 
 // Compile `source`, starting at `vertex` and `fragment`. Without `layouts`
 // the bindings come from the shader. A positive `depth_bias` pulls the mesh
-// nearer. Blended meshes leave the depth buffer alone.
+// nearer. Blended meshes leave the depth buffer alone unless they are `dense`.
 @(private, require_results)
 create_pipeline :: proc(
 	source: string,
@@ -164,6 +165,7 @@ create_pipeline :: proc(
 	depth_bias: i32 = 0,
 	blend := Blend.None,
 	vertex := "vertex",
+	dense := false,
 ) -> wgpu.RenderPipeline {
 	module := shader_module(source)
 	defer wgpu.ShaderModuleRelease(module)
@@ -176,14 +178,17 @@ create_pipeline :: proc(
 	}
 	reversed_depth := wgpu.DepthStencilState {
 		format            = DEPTH_FORMAT,
-		depthWriteEnabled = .True if blend == .None else .False,
+		depthWriteEnabled = .True if blend == .None || dense else .False,
 		depthCompare      = .GreaterEqual,
 		depthBias         = depth_bias,
 	}
-	color_scale: wgpu.BlendFactor = .OneMinusSrcAlpha if blend == .Over else .One
+	color_scale: wgpu.BlendFactor = .One if blend == .Add else .OneMinusSrcAlpha
 	blending := wgpu.BlendState {
 		color = {operation = .Add, srcFactor = .SrcAlpha, dstFactor = color_scale},
 		alpha = {operation = .Add, srcFactor = .One, dstFactor = color_scale},
+	}
+	if blend == .Fade {
+		blending.alpha = {operation = .Add, srcFactor = .Zero, dstFactor = .One}
 	}
 	return wgpu.DeviceCreateRenderPipeline(r.device, &{
 		layout = layout,

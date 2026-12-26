@@ -44,5 +44,6 @@ fn openness(place: vec2f, p: vec3f, pixel: vec2f) -> f32 {
     blocked += height * max(0., 1 - squared * 3);
     direction = golden * direction;
   }
-  return clamp(1 - blocked * .128, .34, 1.);
+  let position = (post.camera * vec4f(p, 1)).xyz;
+  return mix(clamp(1 - blocked * .128, .34, 1.), 1, soften(position, .85, .78));
 }

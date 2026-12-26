@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { PMREMGenerator, WebGPURenderer } from 'three/webgpu'
+import { createAvatar } from './avatar'
 import { batchScene } from './batch'
 import { checkTextureSupport, readTexture } from './ktx'
 import { loadSurfaces } from './surface'
@@ -76,9 +77,11 @@ async function loadStation(odin:Renderer) {
   camera.updateProjectionMatrix()
   // The capture's target is still bound.
   renderer.setRenderTarget(null)
-  const film=optics(renderer,camera,{scene,sun},{scene:later,sun:laterSun},weather)
+  const avatar=createAvatar()
+  await avatar.ready
+  const film=optics(renderer,camera,{scene,sun},{scene:later,sun:laterSun},weather,avatar)
   film.resize(width,height,1)
-  return {camera,train,render:(time:number,walking:number)=>{
+  return {camera,train,avatar,render:(time:number,walking:number)=>{
     showDebris()
     breeze.value=time
     swim(time)
@@ -107,10 +110,17 @@ function report(error:unknown) {
 try {
   const odin=await loadRenderer()
   odin.render_resize(width,height)
-  const {camera,train,render}=await loadStation(odin)
+  const {camera,train,avatar,render}=await loadStation(odin)
 
-  let time=0,walking=0
+  let time=0,posed=0,walking=0
   const draw=()=>{
+    // The avatar walks on the spot, a step each half a second.
+    const {steps}=sim
+    steps.weight=1
+    steps.cycle+=(time-posed)*2*Math.PI
+    avatar.update(time-posed,time,steps,0)
+    posed=time
+    odin.poseAvatar(avatar)
     const {position:{x,y,z},rotation}=camera
     const {x:seconds,y:night,z:disk,w:crossingZ}=transit.field.value
     odin.render_eclipse(seconds,night,disk,crossingZ)
@@ -142,6 +152,8 @@ try {
 
   camera.position.set(2.36,1.563,10.26)
   camera.rotation.set(-.17,.046,0)
+  avatar.root.position.set(2.05,0,8.1)
+  avatar.root.rotation.y=.5
   // Meeting the train sets off the eclipse, as on the site.
   const advance=(dt:number)=>{
     transit.advance(dt,camera.position.z,false)
@@ -182,6 +194,12 @@ try {
     }
     if(e.key==='f'||e.key==='g'){
       transit.age.value=e.key==='f'?1-Math.round(transit.age.value):(transit.age.value+.125)%1.125
+      time+=1/60
+      redraw()
+      return
+    }
+    if(e.key==='v'){
+      avatar.opacity=avatar.opacity===1?.5:avatar.opacity===.5?0:1
       time+=1/60
       redraw()
       return

@@ -206,21 +206,30 @@ texture_view :: proc(id: Texture_Id) -> wgpu.TextureView {
 	if int(id) < len(Asset) {
 		return r.textures[Asset(id)]
 	}
-	return r.pictures[int(id) - len(Asset)]
+	return r.pictures[int(id) - len(Asset)].view
 }
 
-// Copy one of the page's canvases, with mipmaps. The page fills the texture in
-// `copy_canvas`, so the pixels never pass through here.
+// Copy one of the page's images. The page fills the texture in `copy_image`, so the
+// pixels never pass through here.
 @(export)
-render_picture :: proc "c" (width, height: u32, srgb: b32) -> Texture_Id {
+render_picture :: proc "c" (width, height: u32, srgb, mipmapped: b32) -> Texture_Id {
 	context = runtime.default_context()
 	format := wgpu.TextureFormat.RGBA8UnormSrgb if srgb else .RGBA8Unorm
-	levels := full_levels(width, height)
+	levels := full_levels(width, height) if mipmapped else 1
 	texture := create_texture(format, {width, height, 1}, levels, usage = {.TextureBinding, .CopyDst, .RenderAttachment})
-	copy_canvas(r.queue, texture)
-
-	fill_mipmaps(texture, format, levels)
-
-	append(&r.pictures, wgpu.TextureCreateView(texture))
+	copy_image(r.queue, texture)
+	if mipmapped {
+		fill_mipmaps(texture, format, levels)
+	}
+	append(&r.pictures, Image{texture, wgpu.TextureCreateView(texture)})
 	return Texture_Id(len(Asset) + len(r.pictures) - 1)
+}
+
+// Free a picture that nothing draws anymore. Its number is not used again.
+@(export)
+render_discard :: proc "c" (picture: Texture_Id) {
+	context = runtime.default_context()
+	image := &r.pictures[int(picture) - len(Asset)]
+	destroy_image(image^)
+	image^ = {}
 }

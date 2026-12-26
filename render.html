@@ -15,6 +15,10 @@
   <figure><canvas id="difference" width="960" height="600"></canvas><figcaption>Difference × 32</figcaption></figure>
 </main>
 <p id="status">Loading…</p>
-<p>Drag to look. W, A, S and D move. Space draws another frame, which settles the edges. E runs the train on by half a second, into the eclipse, and Q starts again. F switches between 2026 and 2126, and G goes there in eight steps.</p>
+<p>Drag to look. W, A, S and D move. Space draws another frame, which settles the edges. E runs the train on by half a second, into the eclipse, and Q starts again. F switches between 2026 and 2126, and G goes there in eight steps. V fades the avatar halfway, out and back in.</p>
+<div hidden>
+  <!-- What src/avatar.ts and src/webcam.ts expect of the page. -->
+  <p id="avatarStatus"></p><p id="cameraStatus"></p><button id="retryCamera"></button><button id="centerFace"></button>
+</div>
 <script type="module" src="/src/renderPreview.ts"></script>
 </html>

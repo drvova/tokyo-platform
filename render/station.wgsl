@@ -19,32 +19,41 @@ struct Frame {
   crossing_z: f32,
   is_future: u32, // Whether this is 2126.
   time: f32, // Seconds, for the breeze and the water.
+  // Into the avatar's shadow map: texture coordinates, then depth. Zero without one.
+  avatar_projection: mat4x4f,
+  // Between the avatar's eyes and at the throat, far below the ground without one.
+  eyes: vec3f,
+  avatar_fill: f32, // Strength of the sky's light on the avatar.
+  neck: vec3f,
+  avatar_key: vec3f, // The sun's light on the avatar.
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
-@group(0) @binding(1) var probes: texture_3d<f32>;
-@group(0) @binding(2) var dfg_table: texture_2d<f32>;
-@group(0) @binding(3) var clamped: sampler;
-@group(0) @binding(4) var<uniform> sun_projection: mat4x4f;
-@group(0) @binding(5) var shadow_map: texture_depth_2d;
-@group(0) @binding(6) var shadow_sampler: sampler_comparison;
-@group(0) @binding(7) var reflections: texture_cube<f32>;
+@group(0) @binding(1) var<uniform> sun_projection: mat4x4f;
+@group(0) @binding(2) var shadow_map: texture_depth_2d;
+@group(0) @binding(3) var shadow_sampler: sampler_comparison;
+@group(0) @binding(4) var avatar_shadow_map: texture_depth_2d;
+// The avatar's materials have too many maps to bind what follows as well.
+@group(0) @binding(5) var probes: texture_3d<f32>;
+@group(0) @binding(6) var dfg_table: texture_2d<f32>;
+@group(0) @binding(7) var clamped: sampler;
+@group(0) @binding(8) var reflections: texture_cube<f32>;
 
 // Where the mesh being drawn stands.
 struct Placement {
   origin: vec3f,
   is_train: u32,
 }
-@group(0) @binding(8) var<uniform> placement: Placement;
+@group(0) @binding(9) var<uniform> placement: Placement;
 
 // What a century has left on the station. See ruin.wgsl and water.wgsl.
-@group(0) @binding(9) var repeating: sampler; // For photographs.
-@group(0) @binding(10) var erosion: texture_2d<f32>; // Stains, cracks and grain.
-@group(0) @binding(11) var rust: texture_2d<f32>;
-@group(0) @binding(12) var moss: texture_2d<f32>;
-@group(0) @binding(13) var litter: texture_2d<f32>;
-@group(0) @binding(14) var asphalt: texture_2d<f32>;
-@group(0) @binding(15) var banks: texture_2d<f32>; // How far inside a puddle, in meters.
-@group(0) @binding(16) var tiled: sampler; // For generated maps.
+@group(0) @binding(10) var repeating: sampler; // For photographs.
+@group(0) @binding(11) var erosion: texture_2d<f32>; // Stains, cracks and grain.
+@group(0) @binding(12) var rust: texture_2d<f32>;
+@group(0) @binding(13) var moss: texture_2d<f32>;
+@group(0) @binding(14) var litter: texture_2d<f32>;
+@group(0) @binding(15) var asphalt: texture_2d<f32>;
+@group(0) @binding(16) var banks: texture_2d<f32>; // How far inside a puddle, in meters.
+@group(0) @binding(17) var tiled: sampler; // For generated maps.
 
 // Interleaved gradient noise, which any few neighboring pixels spread evenly.
 fn pixel_noise(pixel: vec2f) -> f32 {
@@ -63,9 +72,9 @@ const TRAIN_LENGTH = 240.;
 // Reflectance of a dielectric seen head on.
 const DIELECTRIC = .04;
 
-// Tangent frame from screen derivatives, so meshes need no tangents. BC5
-// stores x and y; z follows from unit length.
-fn perturb_normal(normal: vec3f, position: vec3f, uv: vec2f, sampled: vec2f, strength: f32) -> vec3f {
+// Turns `normal` by `slope`, given in tangent space. The tangents come from screen
+// derivatives, so meshes need none.
+fn tilt(normal: vec3f, position: vec3f, uv: vec2f, slope: vec3f) -> vec3f {
   let across = cross(normal, dpdx(position));
   let down = cross(-dpdy(position), normal);
   let duv_x = dpdx(uv);
@@ -74,10 +83,13 @@ fn perturb_normal(normal: vec3f, position: vec3f, uv: vec2f, sampled: vec2f, str
   let bitangent = down * duv_x.y + across * duv_y.y;
   let longest = max(dot(tangent, tangent), dot(bitangent, bitangent));
   let scale = select(inverseSqrt(longest), 0., longest == 0.);
+  return normalize((tangent * slope.x + bitangent * slope.y) * scale + normal * slope.z);
+}
+
+// BC5 stores x and y; z follows from unit length.
+fn perturb_normal(normal: vec3f, position: vec3f, uv: vec2f, sampled: vec2f, strength: f32) -> vec3f {
   let xy = sampled * 2 - 1;
-  let z = sqrt(saturate(1 - dot(xy, xy)));
-  let slope = xy * strength * scale;
-  return normalize(tangent * slope.x + bitangent * slope.y + normal * z);
+  return tilt(normal, position, uv, vec3f(xy * strength, sqrt(saturate(1 - dot(xy, xy)))));
 }
 
 // Light arriving from each side of the cell, weighted by how far the normal
@@ -116,6 +128,32 @@ fn station_shadow(position: vec3f, pixel: vec2f) -> f32 {
     lit += textureSampleCompareLevel(shadow_map, shadow_sampler, tap, clip.z + .000013);
   }
   return lit / 5;
+}
+
+// Four filtered taps around `at`, whose z is the depth to compare.
+fn four_taps(map: texture_depth_2d, at: vec3f, radius: f32) -> f32 {
+  let texel = radius / vec2f(textureDimensions(map));
+  return (textureSampleCompareLevel(map, shadow_sampler, at.xy + vec2f(-1, -.5) * texel, at.z)
+    + textureSampleCompareLevel(map, shadow_sampler, at.xy + vec2f(.5, -1) * texel, at.z)
+    + textureSampleCompareLevel(map, shadow_sampler, at.xy + vec2f(1, .5) * texel, at.z)
+    + textureSampleCompareLevel(map, shadow_sampler, at.xy + vec2f(-.5, 1) * texel, at.z)) / 4;
+}
+
+// Share of the sun left by the avatar, whose map covers little of the station.
+fn avatar_shadow(position: vec3f) -> f32 {
+  let at = (frame.avatar_projection * vec4f(position, 1)).xyz;
+  if (any(abs(at - .5) >= vec3f(.5))) {
+    return 1;
+  }
+  return four_taps(avatar_shadow_map, at + vec3f(0, 0, .00045), .95);
+}
+
+// How far to lift the avatar's own shade, which would pile up in the narrow gaps
+// around the eyes and under the chin.
+fn soften(position: vec3f, around_eyes: f32, at_throat: f32) -> f32 {
+  let eyes = 1 - smoothstep(.055, .145, distance(position, frame.eyes));
+  let throat = 1 - smoothstep(.052, .089, distance(position, frame.neck));
+  return max(eyes * around_eyes, throat * at_throat);
 }
 
 // Soft shadow of the passing train: how much of the sunbeam its box covers. The
@@ -176,7 +214,7 @@ fn scatter(f0: vec3f, dfg: vec2f) -> Scattering {
 
 // Sunlight reaching `position`, looking up the station's shadow at `shaded`.
 fn sunlight(position: vec3f, shaded: vec3f, pixel: vec2f) -> vec3f {
-  return frame.sun_power * train_shadow(position) * station_shadow(shaded, pixel);
+  return frame.sun_power * train_shadow(position) * avatar_shadow(position) * station_shadow(shaded, pixel);
 }
 
 // `clip` is the fragment's position builtin, whose w holds the reciprocal of the

@@ -18,7 +18,7 @@ fn place_of(v: vec3f) -> vec2f {
 
 fn is_lit(position: vec3f) -> f32 {
   let clip = (sun_projection * vec4f(position, 1)).xyz;
-  return textureSampleCompareLevel(shadow_map, shadow_sampler, vec2f(clip.x, -clip.y) * .5 + .5, clip.z);
+  return textureSampleCompareLevel(shadow_map, shadow_sampler, vec2f(clip.x, -clip.y) * .5 + .5, clip.z) * avatar_shadow(position);
 }
 
 // How far the surface seen where `p` lands on the screen is in front of it.
