@@ -30,15 +30,15 @@ open_speakers :: proc() -> Bus {
 @(private)
 open_recording :: proc(frames: i32, rate: f64) -> Bus {return Bus(next())}
 @(private)
-record :: proc(recording: Bus) {}
+record :: proc(recording: Bus, others: ..Bus) {}
 @(private)
-load_sound :: proc(bus: Bus, name: string) {}
+load_puddles :: proc(bus: Bus, name: string) {}
 @(private)
 new_sound :: proc(samples: []f32, channels: i32, rate: f64) -> Sound {return Sound(next())}
 @(private)
 forget_sound :: proc(sound: Sound) {}
 @(private)
-new_bus :: proc(parent: Bus, level: f64, pans := b32(false)) -> Bus {
+new_bus :: proc(parent: Bus, level: f64, pans := false) -> Bus {
 	bus := Bus(next())
 	heard.levels[bus] = level
 	return bus
@@ -65,7 +65,7 @@ sample_rate :: proc(bus: Bus) -> f64 {return 8000}
 @(private)
 clock :: proc(bus: Bus) -> f64 {return heard.time}
 @(private)
-is_running :: proc(bus: Bus) -> b32 {return b32(heard.is_awake)}
+is_running :: proc(bus: Bus) -> bool {return heard.is_awake}
 @(private)
 resume :: proc "contextless" (bus: Bus) {heard.is_awake = true}
 @(private)

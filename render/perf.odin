@@ -1,6 +1,5 @@
 package render
 
-import "base:runtime"
 import "core:sys/wasm/js"
 import "core:time"
 
@@ -19,26 +18,20 @@ perf_elements := [perf.Field]string{
 	.Size  = "perfRes",
 }
 
-// Whether the page shows its performance panel, which is hidden at first.
-@(export)
-render_perf_show :: proc "c" (shown: b32) {
-	context = runtime.default_context()
-	perf.show(&r.perf, bool(shown))
-	r.timer.enabled = bool(shown)
+// Whether the performance panel is to see, which is hidden at first.
+perf_show :: proc(shown: bool) {
+	perf.show(&r.perf, shown)
+	r.timer.enabled = shown
 }
 
-// Before the page works on a frame. `now` is in milliseconds.
-@(export)
-render_perf_begin :: proc "c" (now: f64) {
-	context = runtime.default_context()
+// Before the work on a frame. `now` is in milliseconds.
+perf_begin :: proc(now: f64) {
 	perf.begin(&r.perf, now)
 	r.perf_start = time.tick_now()
 }
 
 // After that. `heap` is what the page uses of its memory in bytes.
-@(export)
-render_perf_end :: proc "c" (now, heap: f64, future: b32) {
-	context = runtime.default_context()
+perf_end :: proc(now, heap: f64, future: bool) {
 	cpu_ms := time.duration_milliseconds(time.tick_since(r.perf_start))
 	means, is_due := perf.end(&r.perf, now, cpu_ms)
 	if !is_due {

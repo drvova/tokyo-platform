@@ -1,7 +1,6 @@
 package render
 
-import "../model"
-import "base:runtime"
+import "../web"
 import "core:slice"
 import "cull"
 import "vendor:wgpu"
@@ -207,15 +206,20 @@ texture_view :: proc(id: Texture_Id) -> wgpu.TextureView {
 	return r.pictures[int(id) - len(Asset)].view
 }
 
-// Copy a canvas of the page, or what it is calling `render_picture` for if `source` is
-// negative. The page fills the texture in `copy_image`, so the pixels never pass through
-// here.
+// Where V starts on a picture.
+@(private)
+Origin :: enum {
+	Top,
+	Bottom,
+}
+
+// Copy a canvas or an ImageBitmap of the browser. The pixels never pass through here.
 @(private, require_results)
-create_picture :: proc(source: model.Picture_Id, width, height: u32, srgb, mipmapped: bool) -> Texture_Id {
+create_picture :: proc(source: web.Value, origin: Origin, width, height: u32, srgb, mipmapped: bool) -> Texture_Id {
 	format := wgpu.TextureFormat.RGBA8UnormSrgb if srgb else .RGBA8Unorm
 	levels := full_levels(width, height) if mipmapped else 1
 	texture := create_texture(format, {width, height, 1}, levels, usage = {.TextureBinding, .CopyDst, .RenderAttachment})
-	copy_image(r.queue, texture, source)
+	copy_image(texture, source, origin, width, height)
 	if mipmapped {
 		fill_mipmaps(texture, format, levels)
 	}
@@ -223,11 +227,14 @@ create_picture :: proc(source: model.Picture_Id, width, height: u32, srgb, mipma
 	return Texture_Id(len(Asset) + len(r.pictures) - 1)
 }
 
-// Copy an image that the page has decoded.
-@(export)
-render_picture :: proc "c" (width, height: u32, srgb, mipmapped: b32) -> Texture_Id {
-	context = runtime.default_context()
-	return create_picture(-1, width, height, bool(srgb), bool(mipmapped))
+// WebGPU has no such thing outside of browsers, so vendor:wgpu lacks it.
+@(private="file")
+copy_image :: proc(texture: wgpu.Texture, image: web.Value, origin: Origin, width, height: u32) {
+	source, target := web.construct("Object"), web.construct("Object")
+	web.set(source, "source", image)
+	web.set(source, "flipY", origin == .Bottom)
+	web.set(target, "texture", web.ask(web.get(gpu(), "textures"), "get", f64(uintptr(texture))))
+	web.call(browser_queue(), "copyExternalImageToTexture", source, target, web.list(f64(width), f64(height)))
 }
 
 // Free a picture that nothing draws anymore. Its number is not used again.
@@ -236,4 +243,17 @@ picture_discard :: proc(picture: Texture_Id) {
 	image := &r.pictures[int(picture) - len(Asset)]
 	destroy_image(image^)
 	image^ = {}
+}
+
+// The queue as the browser knows it.
+@(private, require_results)
+browser_queue :: proc() -> web.Value {
+	return web.ask(web.get(gpu(), "queues"), "get", f64(uintptr(r.queue)))
+}
+
+// The JavaScript of vendor:wgpu, which knows the objects behind its handles.
+// station/main.js puts it there.
+@(private="file", require_results)
+gpu :: proc() -> web.Value {
+	return web.get(web.get(web.global, "odin"), "gpu")
 }

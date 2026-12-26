@@ -10,18 +10,18 @@ import "core:testing"
 @(test)
 soundscape :: proc(t: ^testing.T) {
 	context.allocator = context.temp_allocator
-	audio_step(1.5, 0, 1, false, 0)
-	audio_update(0, 0, 0, 0, -1, 0, 0)
+	step(1.5, 0, 1, false, 0)
+	update(0, 0, 0, 0, -1, 0, 0)
 	testing.expect(t, len(heard.played) == 0, "silent before a click")
 
-	audio_start(0, 2.05, 12.25, 14.65)
+	start(0, 2.05, 12.25, 14.65)
 	for voice in heard.played {
 		for curve in ([2]Curve{voice.pitch, voice.level}) {
 			check_curve(t, curve)
 		}
 	}
 	first_buses := s
-	audio_start(0, 2.05, 12.25, 14.65)
+	start(0, 2.05, 12.25, 14.65)
 	testing.expect(t, s == first_buses, "a second click only continues")
 
 	mutes(t)
@@ -44,25 +44,25 @@ check_curve :: proc(t: ^testing.T, curve: Curve) {
 }
 
 mutes :: proc(t: ^testing.T) {
-	testing.expect(t, bool(audio_toggle()))
+	testing.expect(t, toggle_mute())
 	testing.expect_value(t, heard.levels[s.master], 0)
 	clear(&heard.played)
-	audio_step(1.5, 0, 1, false, 1)
+	step(1.5, 0, 1, false, 1)
 	testing.expect_value(t, len(heard.played), 0)
-	testing.expect(t, !bool(audio_toggle()))
+	testing.expect(t, !toggle_mute())
 	testing.expect_value(t, heard.levels[s.master], LOUDNESS)
 }
 
 splashes_vary :: proc(t: ^testing.T) {
 	clear(&heard.played)
-	audio_step(1.5, 1, 1, false, 1)
+	step(1.5, 1, 1, false, 1)
 	testing.expect_value(t, len(heard.played), 9) // Dry, on leaves, until the recording loads.
 
-	audio_loaded(99, 9)
+	puddles_loaded(99, 9)
 	recent: [dynamic]f64
 	for _ in 0 ..< 200 {
 		clear(&heard.played)
-		audio_step(1.5, 1, 1, false, 1)
+		step(1.5, 1, 1, false, 1)
 		testing.expect_value(t, len(heard.played), 2) // The weight of the foot, and the splash.
 		splash := slice.last(heard.played[:])
 		testing.expect_value(t, splash.sound, 99)
@@ -80,38 +80,38 @@ wheels_pass_joints :: proc(t: ^testing.T) {
 		clear(&heard.played)
 		// From far enough to hear a single joint, at z = 75.
 		for nose := 60.; nose < 330; nose += step {
-			audio_update(0, 100, 0, nose, -1, 0, 0)
+			update(0, 100, 0, nose, -1, 0, 0)
 		}
 		testing.expect_value(t, len(heard.played), 12 * 4 * 3)
-		audio_update(0, 100, 0, 0, -1, 0, 0)
+		update(0, 100, 0, 0, -1, 0, 0)
 	}
 	// A jump of the timetable is no wheel.
 	clear(&heard.played)
-	audio_update(0, 100, 0, 80, -1, 0, 0)
+	update(0, 100, 0, 80, -1, 0, 0)
 	testing.expect_value(t, len(heard.played), 0)
 }
 
 music_follows_the_crossing :: proc(t: ^testing.T) {
 	FAR :: 1000
 	clear(&heard.played)
-	audio_update(0, 0, 0, FAR, 1, 0, 0)
+	update(0, 0, 0, FAR, 1, 0, 0)
 	testing.expect_value(t, len(heard.played), 0) // Not mixed yet.
 
-	audio_recorded(50, 14.65)
-	audio_update(0, 0, 0, FAR, 1, 0, 0)
+	music_mixed(50, 14.65)
+	update(0, 0, 0, FAR, 1, 0, 0)
 	testing.expect_value(t, len(heard.played), 1)
 	testing.expect_value(t, slice.last(heard.played[:]).offset, 1)
 
 	heard.time += .5
-	audio_update(0, 0, 0, FAR, 1.4, 0, 0)
+	update(0, 0, 0, FAR, 1.4, 0, 0)
 	testing.expect_value(t, len(heard.played), 1) // Close enough.
 	heard.time += .5
-	audio_update(0, 0, 0, FAR, 1.6, 0, 0)
+	update(0, 0, 0, FAR, 1.6, 0, 0)
 	testing.expect_value(t, len(heard.played), 2)
 	testing.expect_value(t, len(heard.stopped), 1)
 	testing.expect_value(t, slice.last(heard.played[:]).offset, 1.6)
 
-	audio_update(0, 0, 0, FAR, -1, 0, 0)
+	update(0, 0, 0, FAR, -1, 0, 0)
 	testing.expect_value(t, len(heard.stopped), 2)
 	testing.expect_value(t, len(heard.played), 2)
 }
@@ -119,7 +119,7 @@ music_follows_the_crossing :: proc(t: ^testing.T) {
 birds_call_in_2126 :: proc(t: ^testing.T) {
 	clear(&heard.played)
 	for _ in 0 ..< 60 {
-		audio_update(0, 0, 0, 1000, -1, 1, 0)
+		update(0, 0, 0, 1000, -1, 1, 0)
 		heard.time += 1
 	}
 	testing.expect(t, len(heard.played) >= 3 * 4 && len(heard.played) <= 5 * 16)
@@ -134,11 +134,11 @@ birds_call_in_2126 :: proc(t: ^testing.T) {
 }
 
 pauses :: proc(t: ^testing.T) {
-	audio_pause()
+	suspend()
 	clear(&heard.played)
 	heard.time += 100
-	audio_update(0, 0, 0, 1000, 1, 1, 0)
+	update(0, 0, 0, 1000, 1, 1, 0)
 	testing.expect_value(t, len(heard.played), 0)
-	audio_start(1, 2.05, 12.25, 14.65)
+	start(1, 2.05, 12.25, 14.65)
 	testing.expect(t, heard.is_awake)
 }

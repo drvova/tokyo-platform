@@ -14,7 +14,7 @@ Playback :: distinct i32
 
 // How a value gets to a point from the one before.
 @(private)
-Shape :: enum i32 {
+Shape :: enum {
 	None, // The curve has ended.
 	Always,
 	Jump,
@@ -32,19 +32,19 @@ Point :: struct {
 Curve :: distinct [4]Point
 
 @(private)
-Filter :: enum i32 {
+Filter :: enum {
 	None,
 	Lowpass,
 	Bandpass,
 }
 
-// Something to hear once. Matches `play` in src/audio.ts.
+// Something to hear once.
 @(private)
 Voice :: struct {
 	bus:       Bus,
 	sound:     Sound, // Without one, a sine wave.
 	filter:    Filter,
-	loops:     b32,
+	loops:     bool,
 	start:     f64, // On the clock of the bus.
 	offset:    f64, // Into the sound.
 	duration:  f64, // Of the sound at its own speed. Infinite for one that stays.
@@ -57,8 +57,6 @@ Voice :: struct {
 	level:     Curve, // Without points, that of the sound.
 	pan:       Maybe(f64), // From -1 on the left to 1. Without one, both sides are louder.
 }
-#assert(size_of(Voice) == 280)
-
 @(private, require_results)
 always :: proc(value: f64) -> Curve {
 	return {0 = {value, 0, .Always}}

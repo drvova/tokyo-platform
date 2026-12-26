@@ -82,7 +82,7 @@ score :: proc(reveal, collapse, duration: f64) {
 	}
 	air(&m, 10.37, 1.54, .201, 115, 1450, .59, .29)
 	tone(m, 10.78, 1.07, .18, 72, 146, .32)
-	record(recording)
+	record(recording, m.mix)
 	forget_sound(room)
 	forget_sound(m.noise)
 }

@@ -1,3 +1,8 @@
+/*
+Deterministic half of the walk: the timetable, the player's movement and
+stride, collision, the camera, and what keys and pointers do to them.
+Nothing here allocates.
+*/
 package sim
 
 import "core:math"
@@ -32,7 +37,7 @@ Player :: struct {
 	took_over:   bool,
 }
 
-// Read by the page after every update.
+// What every update leaves to draw and hear.
 Output :: struct {
 	x, z, facing:                                 f64,
 	crouch, motion:                               f64,
@@ -83,6 +88,16 @@ world_restart :: proc "contextless" (w: ^World) {
 	timeline_restart(&w.timeline)
 	w.controls.crouch_toggle = false
 	player_halt(w)
+}
+
+// Move the timetable on to the frame of `now`, in milliseconds. Returns the seconds since
+// the one before.
+world_advance :: proc "contextless" (w: ^World, now: f64) -> (dt: f64) {
+	dt = timeline_tick(&w.timeline, now)
+	// Hold the crossing while leaving stream mode, too.
+	streaming := w.output.stream || w.output.blend > 0
+	timeline_advance(&w.timeline, dt, w.output.z, streaming)
+	return
 }
 
 // Let go of the keys when input is lost.

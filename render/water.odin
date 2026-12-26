@@ -55,8 +55,7 @@ water_init :: proc(w: ^Water) {
 
 // Set a foot on the paving of 2126 at `time`, which ripples a puddle there from then on.
 // Returns how wet it gets, up to one.
-@(export)
-render_footstep :: proc "c" (x, z, time: f32) -> f32 {
+footstep :: proc(x, z, time: f32) -> f32 {
 	wet := f32(math.smoothstep(0., .21, model.puddle_margin(f64(x), f64(z))))
 	if wet == 0 {
 		return 0

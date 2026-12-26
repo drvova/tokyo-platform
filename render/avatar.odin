@@ -1,6 +1,6 @@
 package render
 
-import "base:runtime"
+import "../web"
 import "core:math"
 import "core:math/linalg"
 import "core:slice"
@@ -17,7 +17,8 @@ import "webcam"
 Avatar :: struct {
 	pose:                                                 Avatar_Pose,
 	using current:                                        Avatar_File,
-	next:                                                 Avatar_File, // Until the page has decoded its pictures.
+	next:                                                 Avatar_File, // Until the browser has decoded its pictures.
+	opened:                                               int, // Files so far. An older one is not shown.
 	puppet:                                               puppet.Puppet,
 	pictures:                                             []Texture_Id,
 	surfaces:                                             []Avatar_Surface, // By shape.
@@ -45,7 +46,8 @@ Presence :: enum {
 @(private)
 Avatar_File :: struct {
 	model: ^vrm.Model, // Nil without an avatar.
-	bytes: [^]byte,
+	bytes: []byte,
+	done:  proc(problem: string),
 }
 
 // How the avatar moved since the last frame.
@@ -143,9 +145,9 @@ AVATAR_HEIGHT    :: 1.69
 @(private)
 AVATAR_CLEARANCE :: .012
 
-// For the console. The page tells the player.
+// For the console.
 @(private, rodata)
-avatar_errors := #partial [reader.Error]cstring {
+avatar_errors := #partial [reader.Error]string {
 	.Not_A_Binary_Gltf       = "Not a binary glTF file",
 	.Damaged_Gltf            = "Damaged glTF, or one with parts in other files",
 	.Damaged_Extension       = "Damaged VRM extension",
@@ -301,42 +303,62 @@ avatar_layer :: proc(a: ^Avatar, layer: Avatar_Layer) -> wgpu.RenderPipeline {
 	return pipeline
 }
 
-// Read a VRM file, which comes from `render_alloc`. It joins the station with
-// `render_avatar_show`. Returns what is wrong with it, or nil.
-@(export)
-render_avatar_open :: proc "c" (bytes: [^]byte, size: i32) -> cstring {
-	context = runtime.default_context()
-	defer free_all(context.temp_allocator)
+// Replace the avatar with the one in a VRM file, which is freed. `done` hears what is wrong
+// with it, if anything, or nothing if another file came first. The new one appears with its
+// first move.
+load_avatar :: proc(file: []byte, done: proc(problem: string)) {
 	next := &r.avatar.next
 	avatar_close(next)
-	model, err := reader.read(bytes[:size], AVATAR_HEIGHT, AVATAR_CLEARANCE)
+	r.avatar.opened += 1
+	model, err := reader.read(file, AVATAR_HEIGHT, AVATAR_CLEARANCE)
 	if err != .None {
-		free(bytes)
-		return avatar_errors[err]
+		delete(file)
+		done(avatar_errors[err])
+		return
 	}
-	next^ = {model, bytes}
-	return nil
+	next^ = {model, file, done}
+
+	options := web.construct("Object")
+	web.set(options, "premultiplyAlpha", "none")
+	web.set(options, "colorSpaceConversion", "none")
+	images := web.list()
+	for picture in model.pictures {
+		encoded := web.construct("Blob", web.list(picture.data))
+		web.call(images, "push", web.ask(web.global, "createImageBitmap", encoded, options))
+	}
+	web.then(web.ask(web.get(web.global, "Promise"), "all", images), rawptr(uintptr(r.avatar.opened)), proc(opened: rawptr, images: web.Value) {
+		next := &r.avatar.next
+		if r.avatar.opened == int(uintptr(opened)) {
+			done := next.done
+			avatar_show(images)
+			done("")
+		}
+		for i in 0 ..< int(web.get_number(images, "length")) {
+			web.call(web.at(images, i), "close")
+		}
+	}, proc(opened: rawptr, error: web.Value) {
+		next := &r.avatar.next
+		if r.avatar.opened == int(uintptr(opened)) {
+			done := next.done
+			avatar_close(next)
+			done(web.text(error))
+		}
+	})
 }
 
-// The `index`th picture of the avatar that was opened last, or nil after the last one.
-// The page decodes them, as `loadAvatar` does in src/renderAvatar.ts.
-@(export)
-render_avatar_picture :: proc "c" (index: i32) -> ^vrm.Picture {
-	context = runtime.default_context()
-	model := r.avatar.next.model
-	return &model.pictures[index] if int(index) < len(model.pictures) else nil
-}
-
-// Replace the avatar with the one that was opened last. `pictures` holds a number from
-// `render_picture` for each of its pictures. It appears with its first move.
-@(export)
-render_avatar_show :: proc "c" (pictures: [^]Texture_Id) {
-	context = runtime.default_context()
+// Replace the avatar with the next one, whose pictures the browser has decoded.
+@(private)
+avatar_show :: proc(images: web.Value) {
 	a := &r.avatar
 	avatar_clear(a)
 	a.current, a.next = a.next, {}
 	m := a.model
-	a.pictures = pictures[:len(m.pictures)]
+	a.pictures = make([]Texture_Id, len(m.pictures))
+	for &picture, i in a.pictures {
+		image := web.at(images, i)
+		width, height := u32(web.get_number(image, "width")), u32(web.get_number(image, "height"))
+		picture = create_picture(image, .Top, width, height, m.pictures[i].srgb, m.pictures[i].mipmapped)
+	}
 	puppet.puppet_init(&a.puppet, m)
 
 	size := u64(m.joint_count) * size_of(vrm.Joint)
@@ -361,35 +383,24 @@ render_avatar_show :: proc "c" (pictures: [^]Texture_Id) {
 	}
 }
 
-// Move the avatar for the next frame. `is_cut` tells that it has jumped here. `blend`
-// is how far it is into streaming, and zero without a webcam. `lens` is where the
-// camera is. Both pointers come from `render_alloc`.
-@(export)
-render_avatar_move :: proc "c" (
-	motion: ^puppet.Motion,
-	opacity: f32,
-	is_cut: b32,
-	blend: f64,
-	lens: ^vrm.Vector,
-) {
-	context = runtime.default_context()
-	defer free_all(context.temp_allocator)
-	defer free(motion)
-	defer free(lens)
+// Move the avatar for the next frame, if there is one. `is_cut` tells that it has jumped
+// here. `blend` is how far it is into streaming, and `lens` where the camera is, which it
+// looks at then. It follows `presenter`.
+move_avatar :: proc(motion: puppet.Motion, opacity: f32, is_cut: bool, blend: f64, lens: [3]f64, presenter: ^webcam.Webcam) {
 	a := &r.avatar
 	if a.model == nil {
 		return
 	}
-	a.puppet.is_cut ||= bool(is_cut)
-	face, has_face := webcam.face(&r.webcam)
+	a.puppet.is_cut ||= is_cut
+	face, has_face := webcam.face(presenter)
 	stream := puppet.Stream{
 		blend = blend,
-		lens  = lens^,
+		lens  = lens,
 		face  = &face if has_face else nil,
-		body  = webcam.body(&r.webcam),
-		hands = webcam.hands(&r.webcam),
+		body  = webcam.body(presenter),
+		hands = webcam.hands(presenter),
 	}
-	view := puppet.advance(&a.puppet, a.model, motion^, &stream if blend > 0 else nil)
+	view := puppet.advance(&a.puppet, a.model, motion, &stream if blend > 0 else nil)
 	a.pose = {
 		player      = linalg.array_cast(motion.position, f32),
 		opacity     = opacity,
@@ -416,7 +427,7 @@ render_avatar_move :: proc "c" (
 avatar_close :: proc(file: ^Avatar_File) {
 	if file.model != nil {
 		vrm.destroy(file.model)
-		free(file.bytes)
+		delete(file.bytes)
 		file^ = {}
 	}
 }

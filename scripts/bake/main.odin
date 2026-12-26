@@ -23,7 +23,7 @@ Job :: struct {
 }
 
 // bake <triangles> <sky> <output> [--future]
-// The triangles come from `bake_scene`.
+// The triangles come from scene.odin.
 main :: proc() {
 	is_future := len(os.args) == 5 && os.args[4] == "--future"
 	if len(os.args) != 4 && !is_future {

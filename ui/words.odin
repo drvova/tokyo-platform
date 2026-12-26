@@ -1,14 +1,14 @@
 package ui
 
-Language :: enum i32 {
+Language :: enum {
 	Japanese,
 	English,
 }
 
 Words :: [Language]string
 
-// What becomes of the webcam. Matches `statuses` in src/webcam.ts.
-Camera :: enum i32 {
+// What becomes of the webcam.
+Camera :: enum {
 	Permission,
 	Loading,
 	Search,
@@ -20,8 +20,8 @@ Camera :: enum i32 {
 	Failed,
 }
 
-// What becomes of a VRM file that is dropped. Matches `notices` in src/avatar.ts.
-Avatar :: enum i32 {
+// What becomes of a VRM file that is dropped.
+Avatar :: enum {
 	Loading,
 	Failed,
 	Wrong_File,

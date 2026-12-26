@@ -31,12 +31,9 @@ Stage :: enum {
 	Debris,
 }
 
-// Continue building, once the page is ready. Returns the share that is done, which is
-// everything at one.
-@(export)
-render_build :: proc "c" (train_nose: f32) -> f32 {
-	context = runtime.default_context()
-	defer free_all(context.temp_allocator)
+// Continue building. Returns the share that is done, which is everything at one. `obstacle`
+// hears about each solid that nobody can walk through.
+build :: proc(train_nose: f32, obstacle: proc(model.Obstacle)) -> f32 {
 	b := &r.builder
 	steps := 1
 	switch b.stage {
@@ -55,7 +52,7 @@ render_build :: proc "c" (train_nose: f32) -> f32 {
 		shadows_draw(&r.shadows, .Present)
 		reflect_station(.Present, train_nose)
 		for o in model.obstacles {
-			block(o.x, o.z, o.half_width, o.half_depth, o.height)
+			obstacle(o)
 		}
 	case .Ruins:
 		steps = build_scene(b, model.ruins[:])
@@ -72,7 +69,7 @@ render_build :: proc "c" (train_nose: f32) -> f32 {
 	case .Debris:
 		seed: model.Random
 		ticket, size := art.paint(.Return_Ticket, &seed)
-		debris_print(&r.debris, create_picture(ticket, u32(size.x), u32(size.y), srgb = true, mipmapped = true))
+		debris_print(&r.debris, create_picture(art.element(ticket), .Bottom, u32(size.x), u32(size.y), srgb = true, mipmapped = true))
 		// The GPU has its copies.
 		art.forget()
 		model.forget()
@@ -145,9 +142,8 @@ cast_shadow :: proc(mesh: model.Mesh) {
 	caster := shadows_add(&r.shadows, mesh.positions, mesh.indices, material.two_sided, {1})
 	if material.cutoff > 0 {
 		picture := material.color_map.(model.Picture)
-		rgba := make([]byte, int(picture.size.x * picture.size.y) * 4)
+		rgba := art.read(picture.id)
 		defer delete(rgba)
-		art.read(picture.id, rgba)
 		shadows_cut_out(&r.shadows, caster, mesh.uvs, rgba, picture.size, {f32(material.cutoff), b32(material.sways)})
 	} else if material.sways {
 		// Opaque all over.
@@ -328,7 +324,7 @@ texture_id :: proc(b: ^Builder, texture: model.Texture) -> Texture_Id {
 	case model.Picture:
 		id, found := b.pictures[t.id]
 		if !found {
-			id = create_picture(t.id, u32(t.size.x), u32(t.size.y), t.srgb, mipmapped = true)
+			id = create_picture(art.element(t.id), .Bottom, u32(t.size.x), u32(t.size.y), t.srgb, mipmapped = true)
 			b.pictures[t.id] = id
 		}
 		return id

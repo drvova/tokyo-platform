@@ -21,14 +21,14 @@ Ui :: struct {
 	camera:      Maybe(Camera), // Nil until there is one.
 }
 
-// Matches `shows` in src/ui.ts.
-Show :: enum u32 {
+// What only shows at times.
+Show :: enum {
 	Reflections,
 	Way_Back, // The button of phones that travels.
 	Return_Hint,
 	Date,
 }
-Shows :: bit_set[Show; u32]
+Shows :: bit_set[Show]
 
 ui_init :: proc(u: ^Ui, language: Language, has_touch, in_future, knows_way: bool) {
 	u^ = {

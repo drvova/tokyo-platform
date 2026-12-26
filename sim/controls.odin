@@ -2,8 +2,8 @@ package sim
 
 import "core:math"
 
-// The keys that do something. Matches `keyCodes` in src/walk.ts.
-Key :: enum i32 {
+// The keys that do something.
+Key :: enum {
 	W, A, S, D,
 	Shift_Left, Shift_Right,
 	C,
@@ -20,8 +20,8 @@ RUNNING  :: bit_set[Key]{.Shift_Left, .Shift_Right}
 @(private)
 WALKING  :: bit_set[Key]{.C, .Up, .Down, .Left, .Right}
 
-// What the page does about a key. Matches `actions` in src/walk.ts.
-Action :: enum i32 {
+// What to do about a key.
+Action :: enum {
 	Ignore,
 	Hold, // The key is held from now on.
 	Toggle_Reflections,
@@ -35,16 +35,16 @@ Action :: enum i32 {
 	Restart,
 }
 
-// What the page does about a pointer that is pressed. Matches src/walk.ts.
-Reaction :: enum u32 {
+// What to do about a pointer that is pressed.
+Reaction :: enum {
 	Begin, // The walk, or go on with it.
 	Focus, // The canvas.
 	Capture, // The pointer, to follow it beyond the canvas.
 	Lock, // The mouse, where the browser allows it.
 }
-Reactions :: bit_set[Reaction; u32]
+Reactions :: bit_set[Reaction]
 
-Pointer_Kind :: enum i32 {
+Pointer_Kind :: enum {
 	Mouse,
 	Touch,
 	Pen,

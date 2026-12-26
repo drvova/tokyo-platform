@@ -14,7 +14,7 @@ ROOF :: Paint{0x8c9190, .73, .15, 0}
 GLASS :: Paint{0x41505b, .3, .42, 0}
 RAILING :: Paint{0x555758, .47, .47, 0}
 
-// Of each kind of building, like the pictures of their fronts in src/cityArt.ts.
+// Of each kind of building, like the pictures of their fronts in art/city.odin.
 @(rodata)
 walls := [8]Paint{
 	{0xc6b9a8, .85, .04, 0},

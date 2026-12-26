@@ -5,14 +5,11 @@ import "core:math/linalg"
 
 import "../puppet"
 
-// What the trackers of MediaPipe answer. Matches src/tracking.worker.ts, which writes
-// every number as an f64. Points on the picture run from 0 to 1, with Y down. Points in
-// the world are in meters.
+// What the trackers of MediaPipe answer, which tracking/ writes in workers. Points on the
+// picture run from 0 to 1, with Y down. Points in the world are in meters.
 
-@(private)
 Point :: [3]f64
 
-@(private)
 Face_Result :: struct {
 	size:   [2]f64, // Of the picture.
 	pose:   matrix[4, 4]f64,
@@ -32,18 +29,15 @@ Blendshape :: enum {
 	Smile_Right = 45,
 }
 
-@(private)
 Joint :: struct {
 	using point: Point,
 	visibility:  f64,
 }
 
-@(private)
 Body_Result :: struct {
 	picture, world: [33]Joint,
 }
 
-@(private)
 Hand_Result :: struct {
 	is_left:        f64, // One, or zero for the right.
 	score:          f64, // How sure it is of the side.

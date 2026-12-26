@@ -9,14 +9,14 @@ import "core:math"
 
 import "../puppet"
 
-Tracker :: enum i32 {
+Tracker :: enum {
 	Face,
 	Body,
 	Hands,
 }
 
 // What there is to tell the presenter.
-Sight :: enum i32 {
+Sight :: enum {
 	Waiting, // For the first answer about the face.
 	Searching, // For the face.
 	Tracking,

@@ -2,6 +2,7 @@
 package art
 
 import "../model"
+import "../web"
 import "core:math"
 import "core:strconv"
 import "core:strings"
@@ -112,13 +113,18 @@ paint :: proc(artwork: model.Artwork, seed: ^model.Random) -> (id: model.Picture
 }
 
 // Copy RGBA rows of a picture, from the top.
-read :: proc(picture: model.Picture_Id, rgba: []byte) {
-	read_canvas(picture, raw_data(rgba))
+@(require_results)
+read :: proc(picture: model.Picture_Id) -> []byte {
+	return read_canvas(picture)
 }
 
 // Free every picture.
 forget :: proc() {
-	clear_canvases()
+	for c in contexts {
+		web.drop(c)
+	}
+	delete(contexts)
+	contexts = nil
 }
 
 @(private="file")

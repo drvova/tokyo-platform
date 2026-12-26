@@ -6,28 +6,66 @@ package bake
 
 import "../../art"
 import "../../model"
-import "base:runtime"
+import "../../web"
+import "core:fmt"
 import "core:math/linalg"
-
-foreign import page "page"
-
-@(default_calling_convention = "contextless", private)
-foreign page {
-	// The mean color of a canvas, or of the source of a texture.
-	average_picture :: proc(picture: model.Picture_Id, rgb: ^[3]u8) ---
-	average_file :: proc(name: string, rgb: ^[3]u8) ---
-}
+import "core:slice"
 
 @(private)
 triangles: [dynamic]Triangle
 
-main :: proc() {}
+// Those that color textures before BC encoding, as Image elements.
+@(private)
+sources: map[string]web.Value
 
-// Build the station of 2026 or 2126, without what grows under water. scripts/bake.ts reads
-// where the triangles are, and how many.
-@(export)
-bake_scene :: proc "c" (is_future: b32) -> ^runtime.Raw_Dynamic_Array {
-	context = runtime.default_context()
+@(private, rodata)
+source_files := [?][2]string{
+	{"asphalt_02", "surfaces/asphalt_02_diff_1k.jpg"},
+	{"concrete_floor", "surfaces/concrete_floor_diff_2k.jpg"},
+	{"concrete_floor_worn_001", "surfaces/concrete_floor_worn_001_diff_2k.jpg"},
+	{"corrugated_iron", "surfaces/corrugated_iron_diff_1k.jpg"},
+	{"ballast", "rails/Diffuse.jpg"},
+}
+
+@(private)
+one_pixel: web.Value
+
+main :: proc() {
+	canvas := web.ask(web.get(web.global, "document"), "createElement", "canvas")
+	options := web.construct("Object")
+	web.set(options, "willReadFrequently", true)
+	one_pixel = web.keep(web.ask(canvas, "getContext", "2d", options))
+
+	decoded := web.list()
+	for file in source_files {
+		image := web.construct("Image")
+		web.set(image, "src", fmt.tprintf("/texture-sources/%s", file[1]))
+		sources[file[0]] = web.keep(image)
+		web.call(decoded, "push", web.ask(image, "decode"))
+	}
+	failed :: proc(_: rawptr, error: web.Value) {
+		panic(web.text(error))
+	}
+	web.then(web.ask(web.get(web.global, "Promise"), "all", decoded), nil, proc(_: rawptr, _: web.Value) {
+		art.load_photos(nil, proc(_: rawptr, _: web.Value) {
+			list_triangles(web.get_text(web.get(web.global, "location"), "search") == "?future")
+			download()
+		}, failed)
+	}, failed)
+}
+
+@(private)
+download :: proc() {
+	link := web.ask(web.get(web.global, "document"), "createElement", "a")
+	file := web.construct("Blob", web.list(slice.to_bytes(triangles[:])))
+	web.set(link, "href", web.ask(web.get(web.global, "URL"), "createObjectURL", file))
+	web.set(link, "download", "triangles.bin")
+	web.call(link, "click")
+}
+
+// Build the station of 2026 or 2126, without what grows under water.
+@(private)
+list_triangles :: proc(is_future: bool) {
 	model.painter = art.PAINTER
 	scene := model.Scene{root = model.new_node()}
 	for step in model.station {
@@ -44,10 +82,9 @@ bake_scene :: proc "c" (is_future: b32) -> ^runtime.Raw_Dynamic_Array {
 		defer model.delete_mesh(mesh)
 		m := mesh.material
 		if !m.transparent && m.cutoff == 0 && m.look != .Pond && m.look != .River_Grass {
-			add_mesh(mesh, bool(is_future))
+			add_mesh(mesh, is_future)
 		}
 	}
-	return cast(^runtime.Raw_Dynamic_Array)&triangles
 }
 
 @(private)
@@ -57,14 +94,13 @@ add_mesh :: proc(mesh: model.Mesh, is_future: bool) {
 	if !mesh.painted {
 		tint = m.tint * (1 - .52 * m.metalness)
 	}
-	rgb: [3]u8
 	switch texture in m.color_map {
 	case model.File:
-		average_file(string(texture), &rgb)
-		tint *= light(rgb)
+		source, ok := sources[string(texture)]
+		fmt.assertf(ok, "No source of %s", texture)
+		tint *= average(source)
 	case model.Picture:
-		average_picture(texture.id, &rgb)
-		tint *= light(rgb)
+		tint *= average(art.element(texture.id))
 	}
 	// Area-average loss of reflectance to oxidation, spalling and ground cover.
 	if is_future && !m.organic {
@@ -109,7 +145,10 @@ add_mesh :: proc(mesh: model.Mesh, is_future: bool) {
 	}
 }
 
+// The mean light of an image or canvas.
 @(private, require_results)
-light :: proc(rgb: [3]u8) -> [3]f64 {
-	return model.linear(model.Color(rgb.r) << 16 | model.Color(rgb.g) << 8 | model.Color(rgb.b))
+average :: proc(image: web.Value) -> [3]f64 {
+	web.call(one_pixel, "drawImage", image, 0, 0, 1, 1)
+	rgba := web.bytes(web.get(web.ask(one_pixel, "getImageData", 0, 0, 1, 1), "data"), context.temp_allocator)
+	return model.linear(model.Color(rgba[0]) << 16 | model.Color(rgba[1]) << 8 | model.Color(rgba[2]))
 }

@@ -1,10 +1,9 @@
 package render
 
-import "base:runtime"
+import "../web"
 import "vendor:wgpu"
 
-// What the last frame took, for the page to show. Matches `stats` in src/render.ts.
-@(private)
+// What the last frame took.
 Stats :: struct {
 	draws, triangles: u32,
 	gpu_ms:           f32, // Zero until the first measurement.
@@ -105,24 +104,20 @@ draw_indexed :: proc(pass: wgpu.RenderPassEncoder, indices, copies: u32, first: 
 	wgpu.RenderPassEncoderDrawIndexed(pass, indices, copies, first, 0, 0)
 }
 
-@(export)
-render_stats :: proc "c" () -> ^Stats {
-	return &r.stats
+last_stats :: proc() -> Stats {
+	return r.stats
 }
 
 // Whether to time later frames on the GPU, which costs a little itself.
-@(export)
-render_time :: proc "c" (enabled: b32) {
-	r.timer.enabled = bool(enabled)
+time_frames :: proc(enabled: bool) {
+	r.timer.enabled = enabled
 }
 
-// Tell the page once the GPU has done everything asked of it so far.
-@(export)
-render_settle :: proc "c" () {
-	context = runtime.default_context()
-	wgpu.QueueOnSubmittedWorkDone(r.queue, {
-		callback = proc "c" (_: wgpu.QueueWorkDoneStatus, _: string, _, _: rawptr) {
-			settled()
-		},
+// Call `done` once the GPU has done everything asked of it so far.
+settle :: proc(done: proc()) {
+	web.then(web.ask(browser_queue(), "onSubmittedWorkDone"), rawptr(done), proc(done: rawptr, _: web.Value) {
+		(proc())(done)()
+	}, proc(_: rawptr, error: web.Value) {
+		r.host.failed(.Lost, web.text(error))
 	})
 }

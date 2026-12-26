@@ -1,97 +1,97 @@
 #+build js
 package ui
 
-import "base:runtime"
+import "../web"
 
-foreign import page "page"
-
-@(default_calling_convention = "contextless", private)
-foreign page {
-	// Set a property of the element, unless it is that already: screen readers would say
-	// it again.
-	write :: proc(selector, property, text: string) ---
-}
-
+// Where each text goes. The others are labels for screen readers.
 @(private, rodata)
 places := [Place]struct {
-	selector, property: string,
+	selector: string,
+	is_label: bool,
 }{
-	.Title              = {"title", "textContent"},
-	.Canvas             = {"canvas", "ariaLabel"},
-	.Year               = {"#year", "textContent"},
-	.Era                = {"#era", "textContent"},
-	.Destination        = {"#destination", "textContent"},
-	.Mobile_Destination = {"#mobileCross", "textContent"},
-	.Reflections        = {"#reflectionTitle", "textContent"},
-	.Planar             = {"#planar", "textContent"},
-	.Automatic_Ratio    = {"#ratioAuto", "textContent"},
-	.Crouch             = {"#btnCrouch", "ariaLabel"},
-	.Mute               = {"#btnMute", "ariaLabel"},
-	.Restart            = {"#btnRestart", "ariaLabel"},
-	.Stats              = {"#btnPerf", "ariaLabel"},
-	.Camera             = {"#cameraStatus", "textContent"},
-	.Avatar             = {"#avatarStatus", "textContent"},
+	.Title              = {"title", false},
+	.Canvas             = {"canvas", true},
+	.Year               = {"#year", false},
+	.Era                = {"#era", false},
+	.Destination        = {"#destination", false},
+	.Mobile_Destination = {"#mobileCross", false},
+	.Reflections        = {"#reflectionTitle", false},
+	.Planar             = {"#planar", false},
+	.Automatic_Ratio    = {"#ratioAuto", false},
+	.Crouch             = {"#btnCrouch", true},
+	.Mute               = {"#btnMute", true},
+	.Restart            = {"#btnRestart", true},
+	.Stats              = {"#btnPerf", true},
+	.Camera             = {"#cameraStatus", false},
+	.Avatar             = {"#avatarStatus", false},
 }
 
 @(private)
 u: Ui
 
-main :: proc() {}
+// Leaves what is there already: screen readers would say it again.
+@(private)
+write :: proc(place: Place, text: string) {
+	element := web.ask(web.get(web.global, "document"), "querySelector", places[place].selector)
+	if places[place].is_label {
+		if web.get_text(element, "ariaLabel") != text {
+			web.set(element, "ariaLabel", text)
+		}
+	} else if web.get_text(element, "textContent") != text {
+		web.set(element, "textContent", text)
+	}
+}
 
 @(private)
 write_all :: proc() {
 	buffer: [8]byte
 	for text, place in texts(u, buffer[:]) {
 		if place != .Avatar {
-			write(places[place].selector, places[place].property, text)
+			write(place, text)
 		}
 	}
 }
 
 // Before any other. `knows_way` is whether the visitor has travelled by hand before.
-@(export)
-ui_start :: proc "c" (language: Language, touch, in_future, knows_way: b32) {
-	context = runtime.default_context()
-	ui_init(&u, language, bool(touch), bool(in_future), bool(knows_way))
+start :: proc(language: Language, touch, in_future, knows_way: bool) {
+	ui_init(&u, language, touch, in_future, knows_way)
 	write_all()
 }
 
-@(export)
-ui_speak :: proc "c" (language: Language) {
-	context = runtime.default_context()
+speak :: proc(language: Language) {
 	u.language = language
 	write_all()
 }
 
 // For each frame. Returns what to show.
-@(export)
-ui_display :: proc "c" (seconds, age: f64, future: b32) -> Shows {
-	context = runtime.default_context()
-	if travel(&u, seconds, age, bool(future)) {
+display :: proc(seconds, age: f64, future: bool) -> Shows {
+	if travel(&u, seconds, age, future) {
 		write_all()
 	}
 	return shows(u, seconds)
 }
 
 // The visitor travels by hand.
-@(export)
-ui_travelled :: proc "c" () {
+travelled :: proc() {
 	u.knows_way = true
 }
 
-@(export)
-ui_restart :: proc "c" () {
+restart :: proc() {
 	u.has_crossed = false
 }
 
-@(export)
-ui_camera :: proc "c" (status: Camera) {
-	context = runtime.default_context()
+show_camera :: proc(status: Camera) {
 	u.camera = status
 	write_all()
 }
 
-@(export)
-ui_avatar :: proc "c" (status: Avatar) {
-	write(places[.Avatar].selector, places[.Avatar].property, avatar[status][u.language])
+// Nothing without a status.
+show_avatar :: proc(status: Maybe(Avatar)) {
+	shown, ok := status.?
+	write(.Avatar, avatar[shown][u.language] if ok else "")
+}
+
+// The visitor's avatar has loaded from this file.
+show_avatar_name :: proc(name: string) {
+	write(.Avatar, name)
 }

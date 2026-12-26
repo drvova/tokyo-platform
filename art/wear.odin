@@ -39,7 +39,7 @@ scuffs :: proc() -> []byte {
 		x, y := SIZE * random(rand), SIZE * random(rand)
 		fill_rect(c, x, y, .5 + math.pow(random(rand), 4) * 4, .8 + math.pow(random(rand), 3) * 4)
 	}
-	return take_pixels(c, SIZE * SIZE)
+	return read_canvas(c)
 }
 
 // A seamless breakup field, in RGBA rows: how far each point has weathered, its cracks
@@ -55,7 +55,7 @@ erosion :: proc() -> []byte {
 		x, y, angle := SIZE * random(rand), SIZE * random(rand), random(rand) * 6.28
 		fracture(c, rand, x, y, angle, 17 + 33 * random(rand), .97 + 3 * random(rand))
 	}
-	texels := take_pixels(c, SIZE * SIZE)
+	texels := read_canvas(c)
 
 	weathering := make([]f32, SIZE * SIZE)
 	defer delete(weathering)
@@ -113,11 +113,4 @@ fracture :: proc(c: Canvas, rand: ^Random, x, y, angle, length, width: f64) {
 		}
 		x, y = next_x, next_y
 	}
-}
-
-@(private="file", require_results)
-take_pixels :: proc(c: Canvas, count: int) -> []byte {
-	pixels := make([]byte, count * 4)
-	read_canvas(c, raw_data(pixels))
-	return pixels
 }

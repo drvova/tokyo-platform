@@ -1,6 +1,5 @@
 package render
 
-import "base:runtime"
 import "core:math"
 import "core:math/linalg"
 import "cull"
@@ -106,8 +105,6 @@ mirrors_draw :: proc(m: Mirrors, scene: Scene, needs_cast: ^bool) {
 
 // Whether the water reflects the station drawn again from below in every later frame,
 // or, as at the start, what is on the screen.
-@(export)
-render_mirrors :: proc "c" (enabled: b32) {
-	context = runtime.default_context()
-	r.uses_mirrors = bool(enabled)
+use_mirrors :: proc(enabled: bool) {
+	r.uses_mirrors = enabled
 }

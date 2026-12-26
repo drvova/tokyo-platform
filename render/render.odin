@@ -1,14 +1,14 @@
 /*
 WebGPU renderer for the station.
 
-The page fetches files and has the canvases that art/ draws on. Everything else happens
-here: decoding, geometry, uniforms and passes. The scene is drawn in linear light to
-a half-float target with a reversed depth buffer, then filmed for display.
+It draws to the only canvas that the page starts with. The scene is drawn in linear light
+to a half-float target with a reversed depth buffer, then filmed for display.
 */
 package render
 
 import "../art"
 import "../model"
+import "../web"
 import "base:runtime"
 import "core:fmt"
 import "core:math"
@@ -18,40 +18,25 @@ import "cull"
 import "perf"
 import "screen"
 import "vendor:wgpu"
-import "webcam"
 
-foreign import page "page"
-
-@(default_calling_convention = "contextless", private)
-foreign page {
-	// Answered by `render_loaded` with the file.
-	load :: proc(asset: Asset, name: string) ---
-	ready :: proc() ---
-	// Fill the first level of `texture` from a canvas, or if `source` is negative from the
-	// image that the page is calling `render_picture` for.
-	copy_image :: proc(queue: wgpu.Queue, texture: wgpu.Texture, source: model.Picture_Id) ---
-	// Keep whoever walks through the station out of a solid. Takes half of its width and
-	// depth.
-	block :: proc(x, z, width, depth, height: f64) ---
-	fail :: proc(failure: Failure, message: string) ---
-	// Answers `render_settle`.
-	settled :: proc() ---
-	limits :: proc() -> Limits ---
+// What the program does about the renderer.
+Host :: struct {
+	progress: proc(share: f32), // Of the files that have arrived.
+	ready:    proc(), // To build.
+	failed:   proc(failure: Failure, message: string),
 }
 
-@(private)
-Failure :: enum i32 {
+Failure :: enum {
 	Unavailable, // There is no GPU to use.
 	Lost,
 	Mistake, // In a file, or in this package.
 }
 
-// What the page asks to do without.
-@(private)
+// What to do without.
 Limits :: bit_set[enum {
 	Memory, // As on phones.
 	Blocks, // As if the GPU could not sample BC textures.
-}; u32]
+}]
 
 @(private)
 SCENE_FORMAT   :: wgpu.TextureFormat.RGBA16Float
@@ -130,6 +115,7 @@ Placement :: struct {
 
 @(private)
 Renderer :: struct {
+	host:           Host,
 	instance:       wgpu.Instance,
 	surface:        wgpu.Surface,
 	device:         wgpu.Device,
@@ -157,9 +143,8 @@ Renderer :: struct {
 	plants:         Plants,
 	drifters:       Drifters,
 	water:          Water,
-	uses_mirrors:   bool, // Set by `render_mirrors`.
+	uses_mirrors:   bool, // Set by `use_mirrors`.
 	avatar:         Avatar,
-	webcam:         webcam.Webcam,
 	eclipse:        Eclipse,
 	reflections:    [Era]wgpu.Texture,
 	mirror:         [Era]f32, // Strength of the reflections. Zero until `reflect_station`.
@@ -177,8 +162,10 @@ Renderer :: struct {
 @(private)
 r: Renderer
 
-main :: proc() {
-	r.limits = limits()
+// Calls `ready` once there is something to build with.
+init :: proc(limits: Limits, host: Host) {
+	r.limits = limits
+	r.host = host
 	r.instance = wgpu.CreateInstance()
 	r.surface = wgpu.InstanceCreateSurface(r.instance, &{
 		nextInChain = &wgpu.SurfaceSourceCanvasHTMLSelector{
@@ -195,8 +182,9 @@ main :: proc() {
 
 @(private)
 on_adapter :: proc "c" (status: wgpu.RequestAdapterStatus, adapter: wgpu.Adapter, message: string, _, _: rawptr) {
+	context = runtime.default_context()
 	if status != .Success {
-		fail(.Unavailable, message)
+		r.host.failed(.Unavailable, message)
 		return
 	}
 	// All of them can be done without.
@@ -218,19 +206,21 @@ on_adapter :: proc "c" (status: wgpu.RequestAdapterStatus, adapter: wgpu.Adapter
 
 @(private)
 on_error :: proc "c" (_: ^wgpu.Device, _: wgpu.ErrorType, message: string, _, _: rawptr) {
-	fail(.Mistake, message)
+	context = runtime.default_context()
+	r.host.failed(.Mistake, message)
 }
 
 @(private)
 on_lost :: proc "c" (_: ^wgpu.Device, _: wgpu.DeviceLostReason, message: string, _, _: rawptr) {
-	fail(.Lost, message)
+	context = runtime.default_context()
+	r.host.failed(.Lost, message)
 }
 
 @(private)
 on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, message: string, _, _: rawptr) {
 	context = runtime.default_context()
 	if status != .Success {
-		fail(.Unavailable, message)
+		r.host.failed(.Unavailable, message)
 		return
 	}
 	r.device = device
@@ -288,7 +278,11 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 
 	r.loading = ~{}
 	for name, asset in asset_names {
-		load(asset, name)
+		web.load(name, rawptr(uintptr(asset)), proc(asset: rawptr, file: web.Value) {
+			take_asset(Asset(uintptr(asset)), file)
+		}, proc(_: rawptr, error: web.Value) {
+			r.host.failed(.Mistake, web.text(error))
+		})
 	}
 	// Painted while the files arrive.
 	scuffs, erosion := art.scuffs(), art.erosion()
@@ -353,39 +347,28 @@ create_bindings :: proc() {
 	sky_bind(&r.sky)
 }
 
-// Memory for the page to copy a file into, released by `render_loaded`.
-@(export)
-render_alloc :: proc "c" (size: i32) -> [^]byte {
-	context = runtime.default_context()
-	return raw_data(make([]byte, size))
-}
-
-// Returns the share of the files that have arrived.
-@(export)
-render_loaded :: proc "c" (asset: Asset, data: [^]byte, size: i32) -> f32 {
-	context = runtime.default_context()
-	file := data[:size]
+@(private)
+take_asset :: proc(asset: Asset, buffer: web.Value) {
+	file := web.bytes(buffer)
 	defer delete(file)
 	texture, ok := upload_asset(asset, file)
 	if !ok {
-		fail(.Mistake, fmt.tprintf("Cannot read %s", asset_names[asset]))
-		return 0
+		r.host.failed(.Mistake, fmt.tprintf("Cannot read %s", asset_names[asset]))
+		return
 	}
 	r.textures[asset] = wgpu.TextureCreateView(texture)
 	r.loading -= {asset}
+	r.host.progress(1 - f32(card(r.loading)) / len(Asset))
 	if r.loading == {} {
 		create_bindings()
-		ready()
+		r.host.ready()
 	}
-	return 1 - f32(card(r.loading)) / len(Asset)
 }
 
 // Suit the canvas to a window of so many CSS pixels, each `density` pixels of the screen.
 // `chosen` is how many to draw for each instead, or zero. Returns the vertical field of
 // view in degrees.
-@(export)
-render_fit :: proc "c" (width, height, density, chosen: f64) -> f64 {
-	context = runtime.default_context()
+fit_window :: proc(width, height, density, chosen: f64) -> f64 {
 	fit := screen.fit({width, height}, density, chosen, .Memory in r.limits)
 	r.fov = f32(fit.fov * math.PI / 180)
 	r.scale = f64(fit.size.x) / width
@@ -415,9 +398,7 @@ resize :: proc(width, height: u32) {
 // runs from 0 in 2026 to 1 in 2126. Between the two, both are drawn and one turns into
 // the other.
 // `dust_time` is `time` as the dust of 2026 lives it, which slows down with the train.
-@(export)
-render_frame :: proc "c" (x, y, z, yaw, pitch, roll, time, walking, train_nose, train_speed, age, dust_time: f32) {
-	context = runtime.default_context()
+draw_frame :: proc(x, y, z, yaw, pitch, roll, time, walking, train_nose, train_speed, age, dust_time: f32) {
 	r.stats.draws, r.stats.triangles = 0, 0
 	timer_begin(&r.timer)
 	defer timer_end(&r.timer)
@@ -509,8 +490,7 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, roll, time, walking, train_nose, 
 
 // Set how far the eclipse has come, for every later frame. `seconds` is negative
 // outside one.
-@(export)
-render_eclipse :: proc "c" (seconds, night, disk, crossing_z: f32) {
+set_eclipse :: proc(seconds, night, disk, crossing_z: f32) {
 	r.eclipse = {seconds, night, disk, crossing_z}
 }
 

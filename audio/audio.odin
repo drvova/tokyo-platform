@@ -6,7 +6,6 @@ tells it to play.
 package audio
 
 import "../model"
-import "base:runtime"
 import "core:math"
 import "core:math/rand"
 
@@ -38,13 +37,9 @@ Soundscape :: struct {
 @(private)
 s: Soundscape
 
-main :: proc() {}
-
 // Start or continue. Browsers only allow it in answer to a click or key. `age` runs from 0
 // in 2026 to 1 in 2126. The others are the moments of the crossing in sim/timeline.odin.
-@(export)
-audio_start :: proc "c" (age, reveal, collapse, duration: f64) {
-	context = runtime.default_context()
+start :: proc(age, reveal, collapse, duration: f64) {
 	if s.master != 0 {
 		resume(s.master)
 		return
@@ -59,7 +54,7 @@ audio_start :: proc "c" (age, reveal, collapse, duration: f64) {
 	s.previous_nose = math.INF_F64
 	s.recent = -1
 	score(reveal, collapse, duration)
-	load_sound(s.master, "puddles.wav")
+	load_puddles(s.master, "puddles.wav")
 
 	rate := sample_rate(s.master)
 	seed := model.Random(39)
@@ -86,40 +81,34 @@ audio_start :: proc "c" (age, reveal, collapse, duration: f64) {
 	}
 }
 
-// The page answers `record`.
-@(export)
-audio_recorded :: proc "c" (sound: Sound, seconds: f64) {
+@(private)
+music_mixed :: proc(sound: Sound, seconds: f64) {
 	s.cue, s.cue_length = sound, seconds
 }
 
-// The page answers `load_sound`.
-@(export)
-audio_loaded :: proc "c" (sound: Sound, seconds: f64) {
+@(private)
+puddles_loaded :: proc(sound: Sound, seconds: f64) {
 	s.puddles, s.puddle_length = sound, seconds
 }
 
-@(export)
-audio_pause :: proc "c" () {
+suspend :: proc() {
 	if s.master != 0 {
 		pause(s.master)
 	}
 }
 
 // Returns whether it is silent now.
-@(export)
-audio_toggle :: proc "c" () -> b32 {
+toggle_mute :: proc() -> bool {
 	s.is_muted = !s.is_muted
 	if s.master != 0 {
 		approach_level(s.master, 0 if s.is_muted else LOUDNESS, .04)
 	}
-	return b32(s.is_muted)
+	return s.is_muted
 }
 
 // A foot lands at `foot_speed`, on the tactile paving or beside it. `water` is how wet it gets,
 // up to one, and `side` negative for the left one.
-@(export)
-audio_step :: proc "c" (foot_speed, water, side: f64, on_tiles: b32, age: f64) {
-	context = runtime.default_context()
+step :: proc(foot_speed, water, side: f64, on_tiles: bool, age: f64) {
 	if s.master == 0 || s.is_muted {
 		return
 	}
@@ -152,9 +141,7 @@ audio_step :: proc "c" (foot_speed, water, side: f64, on_tiles: b32, age: f64) {
 
 // Follow whoever listens at `x` and `z`, for each frame. `nose` is the front of the train,
 // `seconds` the time since the crossing, negative outside one, and `night` its darkness.
-@(export)
-audio_update :: proc "c" (x, z, yaw, nose, seconds, age, night: f64) {
-	context = runtime.default_context()
+update :: proc(x, z, yaw, nose, seconds, age, night: f64) {
 	if s.master == 0 || !is_running(s.master) {
 		return
 	}

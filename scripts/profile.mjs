@@ -1,17 +1,13 @@
 // npm run profile -- <output folder under .cache> [--mobile]
-// Inject the clock and camera controls only in this Vite server.
+// Moves the camera itself, with a build of the station that lets it.
 import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
 import {mkdir,writeFile} from 'node:fs/promises'
+import {bench} from './bench.mjs'
 
 const mobile=process.argv.includes('--mobile')
 const dir='.cache/'+(process.argv.slice(2).find(a=>!a.startsWith('--'))||'profile')
-const plugin={name:'measure',enforce:'pre',transform(src,id){
-  if(id.endsWith('/src/main.ts'))return src
-    .replace('frame(performance.now())','window.bench={odin,sim};frame(performance.now())')
-    .replaceAll('requestAnimationFrame(frame)','void 0')
-}}
-const server=await createServer({plugins:[plugin],server:{host:'127.0.0.1',port:5379,strictPort:true,watch:null,hmr:false}})
+const server=await createServer({plugins:[bench],server:{host:'127.0.0.1',port:5379,strictPort:true,watch:null,hmr:false}})
 const views=[
   ['avatarDusk',0,2.84,12.97,.046,-.17],['avatarSummer',1,2.84,12.97,.046,-.17],
   ['dusk',0,2.36,10.26,.046,-.036],['garden',1,2.36,10.26,.046,-.036],
@@ -60,6 +56,13 @@ try{
   })
   console.log(summary)
   if(!summary.timer)throw Error('This benchmark requires WebGPU timestamp-query')
+  await page.evaluate(()=>{
+    window.requestAnimationFrame=()=>0
+    window.settle=()=>new Promise(resolve=>{
+      window.settled=resolve
+      window.bench.bench_settle()
+    })
+  })
   await page.addStyleTag({content:'body > :not(canvas) { display: none !important; }'})
   const results={}
   for(const shot of views){
@@ -67,37 +70,31 @@ try{
     if(mobile && name.startsWith('avatar'))continue
     // Capture the same simulation time and jitter phase for each view.
     await page.evaluate(async([name,age,x,z,yaw,pitch])=>{
-      const {odin,sim}=window.bench
-      const nose=name==='train'?22:-61.2
-      odin.render_eclipse(-1,0,0,0)
-      odin.render_mirrors(name==='planar')
-      window.bench.draw=i=>{
-        const time=9.55+i/60
-        odin.moveAvatar({time,dt:1/60,position:{x:sim.output.x,y:0,z:sim.output.z},yaw:sim.output.facing,crouch:0,
-          steps:sim.steps,opacity:Number(name.startsWith('avatar')),isCut:i===-15})
-        odin.render_frame(x,1.564,z-i*.022,yaw+i*.0017,pitch,0,time,0,nose+i*14.85/60,14.85,age,time)
-      }
-      odin.render_time(false)
-      for(let i=-15;i<=0;i++)window.bench.draw(i)
-      await odin.settle()
+      const {bench,settle}=window
+      bench.bench_view(x,z,yaw,pitch,name==='train'?22:-61.2,age,name==='planar',name.startsWith('avatar'))
+      bench.bench_time(false)
+      for(let i=-15;i<=0;i++)bench.bench_draw(i,i===-15)
+      await settle()
     },shot)
     await page.locator('canvas').screenshot({path:dir+'/'+name+'.png'})
     const metrics=await page.evaluate(async()=>{
-      const {odin,draw}=window.bench
+      const {bench,settle}=window
       const round=x=>+x.toFixed(5)
       const frames=40
       const start=performance.now()
-      for(let i=0;i<frames;i++)draw(i)
+      for(let i=0;i<frames;i++)bench.bench_draw(i,false)
       const cpu=(performance.now()-start)/frames
-      await odin.settle()
+      await settle()
       const ms=(performance.now()-start)/frames
       // The GPU time is a running mean that has to forget the view before.
-      odin.render_time(true)
+      bench.bench_time(true)
       for(let i=0;i<64;i++){
-        draw(i)
-        await odin.settle()
+        bench.bench_draw(i,false)
+        await settle()
       }
-      const {draws,triangles,gpuMs}=odin.stats()
+      // Matches `Stats` in render/stats.odin.
+      const stats=new DataView(bench.memory.buffer,bench.bench_stats())
+      const draws=stats.getUint32(0,true),triangles=stats.getUint32(4,true),gpuMs=stats.getFloat32(8,true)
       return {ms:round(ms),cpu:round(cpu),draws,triangles,gpu:round(gpuMs)}
     })
     if(!metrics.gpu)throw Error('No GPU timings for '+name)
