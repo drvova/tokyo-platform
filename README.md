@@ -33,10 +33,10 @@ npm ci
 npm run dev
 ```
 
-The site runs on two [Odin](https://odin-lang.org) packages, compiled to WebAssembly by `npm run dev` and `npm run build`. `sim/` holds the timetable, movement, collision and camera. `render/` is the WebGPU renderer: it draws the station in both years, the train, the eclipse, the crossing into 2126, the water and the avatar, whose VRM files it reads and animates itself. Only what the camera or the water can see is drawn, and what is nearest hides the rest before it is shaded.
+The site runs on [Odin](https://odin-lang.org), compiled to WebAssembly by `npm run dev` and `npm run build`. `sim/` holds the timetable, movement, collision and camera. `model/` builds the station in both years and the train. `render/` is the WebGPU renderer: it draws what `model/` builds, the eclipse, the crossing into 2126, the water and the avatar, whose VRM files it reads and animates itself. Only what the camera or the water can see is drawn, and what is nearest hides the rest before it is shaded.
 
-The page around them is TypeScript. It builds the meshes of the station and the train with three.js, which draws nothing, paints the signs on canvases, and handles input, sound and webcam tracking.
+The page around them is TypeScript. It paints the signs on canvases, and handles input, sound and webcam tracking.
 
-After editing either package, run `npm run wasm` to rebuild both, or `npm run sim` or `npm run render` for one. `npm run sim:test` and `npm run render:test` test them natively.
+After editing any of them, run `npm run wasm` to rebuild everything, `npm run sim` for `sim/`, or `npm run render` for the other two. `npm run sim:test`, `npm run model:test` and `npm run render:test` test them natively.
 
 [MIT License](LICENSE) · [Asset credits](CREDITS.md)

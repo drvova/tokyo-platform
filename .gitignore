@@ -3,9 +3,11 @@ dist/
 .cache/
 /sim/sim.wasm
 /sim/sim-test
+/model/model-test
 /render/render.wasm
 /render/render-test
 /render/odin.js
 /render/wgpu.js
+/scripts/bake/bake.wasm
 /previews/
 *.log

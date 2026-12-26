@@ -22,11 +22,20 @@ instance_layout :: proc() -> wgpu.VertexBufferLayout {
 	}
 }
 
-// Frees `data`, which came from the page through `render_alloc`.
+// Frees `data`. Unlike `DeviceCreateBufferWithData`, this makes no copy of it here.
 @(private, require_results)
 upload_buffer :: proc(usage: wgpu.BufferUsageFlags, data: []$T) -> wgpu.Buffer {
 	defer delete(data)
-	return wgpu.DeviceCreateBufferWithData(r.device, &{usage = usage}, data)
+	return copy_buffer(usage, data)
+}
+
+// For elements of whole words.
+@(private, require_results)
+copy_buffer :: proc(usage: wgpu.BufferUsageFlags, data: []$T) -> wgpu.Buffer where size_of(T) % 4 == 0 {
+	size := uint(len(data) * size_of(T))
+	buffer := wgpu.DeviceCreateBuffer(r.device, &{usage = usage + {.CopyDst}, size = u64(size)})
+	wgpu.QueueWriteBuffer(r.queue, buffer, 0, raw_data(data), size)
+	return buffer
 }
 
 @(private, require_results)

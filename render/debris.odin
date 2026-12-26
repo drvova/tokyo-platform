@@ -1,6 +1,6 @@
 package render
 
-import "base:runtime"
+import "../model"
 import "vendor:wgpu"
 
 // Seconds after the crossing between which anything floats. DEBRIS_END follows
@@ -20,7 +20,7 @@ EMBERS         :: 12000
 @(private)
 Debris :: struct {
 	ticket_layout:                   wgpu.BindGroupLayout,
-	ticket_bindings:                 wgpu.BindGroup, // Set by `render_debris`.
+	ticket_bindings:                 wgpu.BindGroup, // Set by `debris_print`.
 	ticket_pipeline, ember_pipeline: wgpu.RenderPipeline,
 	tickets, embers:                 wgpu.Buffer,
 }
@@ -55,14 +55,14 @@ debris_init :: proc(d: ^Debris) {
 		blend = .Add,
 	)
 
-	seed := Random(172446)
+	seed := model.Random(172446)
 	tickets := make([][4]f32, TICKETS)
 	for &ticket, i in tickets {
 		side: f64 = 1 if i % 2 == 1 else -1
-		ticket.x = f32(side * (1.39 + 1.83 * random(&seed)))
-		ticket.y = f32(f64(i) * .5 - 52.5 + random(&seed))
-		ticket.z = f32(random(&seed))
-		ticket.w = f32(random(&seed))
+		ticket.x = f32(side * (1.39 + 1.83 * model.random(&seed)))
+		ticket.y = f32(f64(i) * .5 - 52.5 + model.random(&seed))
+		ticket.z = f32(model.random(&seed))
+		ticket.w = f32(model.random(&seed))
 	}
 	tickets[0] = {2.38, 9.46, .78, .95}
 	d.tickets = upload_buffer({.Vertex}, tickets)
@@ -70,9 +70,9 @@ debris_init :: proc(d: ^Debris) {
 	seed = 516
 	embers := make([][3]f32, EMBERS)
 	for &ember in embers {
-		ember.x = f32(random(&seed) * 21 - 10.5)
-		ember.y = f32(random(&seed))
-		ember.z = f32(random(&seed) * 122 - 59)
+		ember.x = f32(model.random(&seed) * 21 - 10.5)
+		ember.y = f32(model.random(&seed))
+		ember.z = f32(model.random(&seed) * 122 - 59)
 	}
 	d.embers = upload_buffer({.Vertex}, embers)
 }
@@ -98,10 +98,9 @@ embers_draw :: proc(d: ^Debris, pass: wgpu.RenderPassEncoder) {
 }
 
 // Let tickets printed with `print`, and embers, float during the eclipse.
-@(export)
-render_debris :: proc "c" (print: Texture_Id) {
-	context = runtime.default_context()
-	r.debris.ticket_bindings = bind_group(r.debris.ticket_layout, {
+@(private)
+debris_print :: proc(d: ^Debris, print: Texture_Id) {
+	d.ticket_bindings = bind_group(d.ticket_layout, {
 		{textureView = texture_view(print)},
 		{sampler = surface_sampler(.ClampToEdge, 4)},
 	})

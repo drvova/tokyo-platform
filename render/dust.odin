@@ -1,5 +1,6 @@
 package render
 
+import "../model"
 import "vendor:wgpu"
 
 // Dust over the platform in 2026, and pollen in 2126. dust.wgsl moves it.
@@ -28,12 +29,12 @@ dust_init :: proc(d: ^Dust) {
 		blend = .Add,
 	)
 
-	seed := Random(4338)
+	seed := model.Random(4338)
 	specks := make([][3]f32, SPECKS)
 	for &speck in specks {
-		speck.x = f32(random(&seed) * 9 - 4.5)
-		speck.y = f32(random(&seed) * 3.4 + .13)
-		speck.z = f32(random(&seed) * 108 - 54)
+		speck.x = f32(model.random(&seed) * 9 - 4.5)
+		speck.y = f32(model.random(&seed) * 3.4 + .13)
+		speck.z = f32(model.random(&seed) * 108 - 54)
 	}
 	d.specks = upload_buffer({.Vertex}, specks)
 }

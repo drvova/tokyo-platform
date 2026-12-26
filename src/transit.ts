@@ -1,5 +1,7 @@
-import { trainSpeed } from './daylight'
 import { loadSim, sim } from './sim'
+
+export const trainLength=240 // Meters.
+export const trainSpeed=14.85 // Meters per second.
 
 // The timetable itself is sim/timeline.odin.
 // Seconds after the crossing. Like the rest of sim, these need load() first.

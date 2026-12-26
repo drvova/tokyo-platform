@@ -1,5 +1,6 @@
 package render
 
+import "../model"
 import "vendor:wgpu"
 
 @(private)
@@ -47,9 +48,9 @@ create_eddies :: proc() -> wgpu.Texture {
 	SIZE :: 256
 	texels := make([]byte, SIZE * SIZE * 4)
 	defer delete(texels)
-	seed := Random(4413)
+	seed := model.Random(4413)
 	for &texel in texels {
-		texel = byte(random(&seed) * 256)
+		texel = byte(model.random(&seed) * 256)
 	}
 	return upload_repeating(texels, SIZE)
 }

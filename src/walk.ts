@@ -1,7 +1,4 @@
-import { MathUtils } from 'three'
-import { obstacles } from './parts'
 import { Soundscape } from './audio'
-import { waterMargin } from './waterline'
 import { transit } from './transit'
 import { sim } from './sim'
 import type { stationUI } from './ui'
@@ -13,7 +10,7 @@ const isRunKey=(code:string)=>code==='ShiftLeft'||code==='ShiftRight'
 
 export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<typeof stationUI>,avatar?:ReturnType<typeof createAvatar>) {
   const {call,input,output}=sim
-  for(const {x,z,w,d,height} of obstacles){
+  for(const {x,z,w,d,height} of odin.obstacles){
     if(!call.sim_add_obstacle(x,z,w,d,height))throw Error('Too many obstacles')
   }
   const cam=avatar?.cam
@@ -236,8 +233,7 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
     const {x,z,blend,camera_x,camera_y,camera_z}=output
     if(output.footfall){
       const {foot_x,foot_z,foot_side,foot_speed}=output
-      const wet=transit.age>.5?MathUtils.smoothstep(waterMargin(foot_x,foot_z),0,.21):0
-      if(wet>0)odin.render_footstep(foot_x,foot_z,t)
+      const wet=transit.age>.5?odin.render_footstep(foot_x,foot_z,t):0
       audio.step(foot_speed,Math.abs(x)>2.95,wet,foot_side)
     }
     audio.position(x,z,output.view_yaw)

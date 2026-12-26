@@ -1,5 +1,6 @@
 package render
 
+import "../model"
 import "core:math"
 import "core:math/linalg"
 import "vendor:wgpu"
@@ -66,52 +67,45 @@ shoals := [?]struct {
 	{{-5.96, 34}, 3.69, 16},
 }
 
-// Side of the platform, then the ends of the hole along it. Matches `roofGaps` in
-// src/roofDecay.ts.
-@(private, rodata)
-roof_gaps := [?][3]f64 {
-	{1, -44, -32}, {1, -25, -15}, {1, -12, 10.8}, {1, 14, 24}, {1, 29, 45},
-	{-1, -39, -33}, {-1, -30, -21}, {-1, -8, 6}, {-1, 9, 16}, {-1, 23, 36}, {-1, 42, 50},
-}
-
 @(private, rodata)
 leaf_tints := [?]u32{0x927733, 0x899022, 0xaa5b17, 0x5e771d, 0xb4903a}
 
 @(private)
 drifters_init :: proc(d: ^Drifters) {
-	seed := Random(903761)
+	seed := model.Random(903761)
 	for shoal, i in shoals {
 		school := f32(i)
 		for j in 0 ..< shoal.count {
 			fish := Fish{
 				center = shoal.center,
 				rate   = (.137 + .017 * school) * (-1 if i % 2 == 1 else 1),
-				phase  = school * 2 + f32(j) * .037 + f32(random(&seed)) * .56,
+				phase  = school * 2 + f32(j) * .037 + f32(model.random(&seed)) * .56,
 				size   = .398,
 				tint   = linear_color(0xee7226),
 			}
-			fish.radius.x = .47 + f32(random(&seed)) * .775
-			fish.radius.y = shoal.length * (.72 + f32(random(&seed)) * .49)
-			fish.depth = .136 + .316 * f32(random(&seed))
+			fish.radius.x = .47 + f32(model.random(&seed)) * .775
+			fish.radius.y = shoal.length * (.72 + f32(model.random(&seed)) * .49)
+			fish.depth = .136 + .316 * f32(model.random(&seed))
 			// Each shoal follows a large bright one.
 			if j > 0 {
-				fish.size = .129 + .16 * f32(random(&seed))
-				fish.tint = linear_color(0x53847a if random(&seed) < .18 else 0x142e2e)
+				fish.size = .129 + .16 * f32(model.random(&seed))
+				fish.tint = linear_color(0x53847a if model.random(&seed) < .18 else 0x142e2e)
 			}
 			append(&d.swimmers, fish)
 		}
 	}
 	seed = 7884
-	for gap in roof_gaps {
-		side, from, to := gap[0], gap[1], gap[2]
+	// Leaves fall through the holes in the roof.
+	for gap in model.roof_gaps {
+		side, from, to := expand_values(gap)
 		for _ in 0 ..< int(math.ceil((to - from) * 1.37)) {
 			fall: Fall
-			fall.start.x = f32(side * (2.58 + 1.29 * random(&seed)))
-			fall.start.y = f32(from + .5 + (to - from - 1) * random(&seed))
-			fall.phase = f32(random(&seed))
-			fall.speed = f32(.056 + random(&seed) * .116)
-			fall.span = f32(.82 + random(&seed) * 2.67)
-			fall.size = f32(.38 + random(&seed) * .57)
+			fall.start.x = f32(side * (2.58 + 1.29 * model.random(&seed)))
+			fall.start.y = f32(from + .5 + (to - from - 1) * model.random(&seed))
+			fall.phase = f32(model.random(&seed))
+			fall.speed = f32(.056 + model.random(&seed) * .116)
+			fall.span = f32(.82 + model.random(&seed) * 2.67)
+			fall.size = f32(.38 + model.random(&seed) * .57)
 			fall.tint = linear_color(leaf_tints[len(d.falls) % len(leaf_tints)])
 			append(&d.falls, fall)
 		}

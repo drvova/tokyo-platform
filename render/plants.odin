@@ -1,6 +1,5 @@
 package render
 
-import "base:runtime"
 import "cull"
 import "vendor:wgpu"
 
@@ -11,7 +10,7 @@ Plants :: struct {
 	meshes:   [dynamic]Plant_Mesh,
 }
 
-// Matches `plantKinds` in src/render.ts and the constants in plants.wgsl.
+// Matches the constants in plants.wgsl.
 @(private)
 Plant_Kind :: enum u32 {
 	Ground_Cover,
@@ -20,7 +19,6 @@ Plant_Kind :: enum u32 {
 	Pond,
 }
 
-// Matches `plantVertices` in src/render.ts.
 @(private)
 Plant_Vertex :: struct {
 	position: [3]f32,
@@ -84,31 +82,26 @@ plants_draw :: proc(p: ^Plants, pass: wgpu.RenderPassEncoder, view: cull.View) {
 	}
 }
 
-// Grow a mesh in every later frame of 2126. Takes ownership of the arrays, which come
-// from `render_alloc`. A mesh without a picture has a negative `cutoff`.
-@(export)
-render_plant :: proc "c" (
-	vertices: [^]Plant_Vertex, vertex_count: i32,
-	indices: [^]u32, count: i32,
-	kind: Plant_Kind,
-	roughness, cutoff: f32,
+// Grow a mesh in every later frame of 2126. Takes ownership of the arrays. A mesh without
+// a picture has a negative cutoff.
+@(private)
+plants_add :: proc(
+	p: ^Plants,
+	vertices: []Plant_Vertex,
+	indices: []u32,
+	finish: Plant_Finish,
 	picture: Texture_Id,
 	anisotropy: i32,
 ) {
-	context = runtime.default_context()
 	SWAY :: .07 // Meters, farther than sway.wgsl bends anything.
-	chunks := cull.chop(vertices[:vertex_count], indices[:count], SWAY, can_turn_away = false)
-	finish := wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform}}, Plant_Finish{
-		kind      = kind,
-		roughness = roughness,
-		cutoff    = cutoff,
-	})
-	append(&r.plants.meshes, Plant_Mesh{
-		vertices = upload_buffer({.Vertex}, vertices[:vertex_count]),
-		indices  = upload_buffer({.Index}, indices[:count]),
+	chunks := cull.chop(vertices, indices, SWAY, can_turn_away = false)
+	uniform := wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform}}, finish)
+	append(&p.meshes, Plant_Mesh{
+		vertices = upload_buffer({.Vertex}, vertices),
+		indices  = upload_buffer({.Index}, indices),
 		chunks   = chunks,
-		bindings = bind_group(r.plants.layout, {
-			{buffer = finish, size = size_of(Plant_Finish)},
+		bindings = bind_group(p.layout, {
+			{buffer = uniform, size = size_of(Plant_Finish)},
 			{textureView = texture_view(picture)},
 			{sampler = surface_sampler(.ClampToEdge, u16(anisotropy))},
 		}),

@@ -1,4 +1,4 @@
-import { random } from './parts'
+import { random } from './canvas'
 import { reveal, collapse, duration } from './transit'
 
 // Render once, off the main audio graph. A single stereo buffer can then be

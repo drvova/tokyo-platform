@@ -1,7 +1,6 @@
-import { random } from './parts'
-import { trainLength } from './daylight'
+import { random } from './canvas'
 import { score } from './score'
-import { transit } from './transit'
+import { trainLength, transit } from './transit'
 
 // Spatially quiet layers of traffic, overhead air and fluorescent ballast.
 // Sound only starts on user interaction.

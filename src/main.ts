@@ -1,21 +1,13 @@
-import * as T from 'three'
-import { buildModel, futureModel } from './model'
-import { batchScene } from './batch'
 import { isMobile } from './device'
 import { stationUI } from './ui'
-import { trainSpeed } from './daylight'
 import { perfMonitor } from './perf'
-import { bodies, eras, loadRenderer, maxSize } from './render'
+import { loadRenderer, maxSize } from './render'
 import { walker } from './walk'
-import { buildTrain } from './train'
-import { pondPlants } from './pond'
-import { riverGrass } from './rivergrass'
 import { sim } from './sim'
-import { transit } from './transit'
-import { print } from './lift'
-import { yieldPage } from './startup'
+import { trainSpeed, transit } from './transit'
 import { waterSSR } from './waterline'
 
+const clamp=(x:number,low:number,high:number)=>Math.max(low,Math.min(high,x))
 const params=new URLSearchParams(location.search)
 const startInFuture=params.get('year')==='2126'
 const showPerf=params.get('perf')==='1'
@@ -34,33 +26,7 @@ async function boot() {
   // Keep the VRM model and tracking code out of mobile startup.
   const avatar=isMobile?undefined:(await import('./avatar')).createAvatar(odin)
 
-  async function hand(model:T.Group,era:number,body:number) {
-    model.updateMatrixWorld()
-    const meshes=model.children.filter(o=>o instanceof T.Mesh)
-    odin.castShadows(meshes.filter(o=>o.castShadow),era)
-    await yieldPage()
-    odin.drawMeshes(meshes,body)
-    await yieldPage()
-    odin.render_reflections(era,transit.nose)
-    await yieldPage()
-  }
-  const raw=await buildModel()
-  ui.progress(45)
-  await yieldPage()
-  await hand(await batchScene(raw),eras.present,bodies.station)
-  ui.progress(58)
-  const ruins=await futureModel(raw)
-  ui.progress(68)
-  await yieldPage()
-  pondPlants(ruins)
-  await yieldPage()
-  await riverGrass(ruins)
-  await hand(ruins,eras.future,bodies.ruins)
-  ui.progress(80)
-  const train=await buildTrain()
-  odin.drawMeshes(train.children.filter(o=>o instanceof T.Mesh),bodies.train)
-  odin.floatDebris(print())
-  ui.progress(86)
+  await odin.build(transit.nose,built=>ui.progress(38+48*built))
   await avatar?.ready
 
   let fov=0
@@ -75,8 +41,8 @@ async function boot() {
     const vh=window.visualViewport?.height??innerHeight
     const aspect=vw/vh
     fov=aspect<1
-      ? T.MathUtils.clamp(68+(1-aspect)*28,67,84)
-      : T.MathUtils.clamp(68-(aspect-1)*9,52,67)
+      ? clamp(68+(1-aspect)*28,67,84)
+      : clamp(68-(aspect-1)*9,52,67)
     const auto=Math.min(isMobile?1.35:1.6,devicePixelRatio,Math.sqrt((isMobile?1250000:3500000)/(vw*vh)))
     const scale=Math.min((!isMobile && perf.pixelRatio) || auto,maxSize/Math.max(vw,vh))
     odin.render_resize(Math.ceil(vw*scale),Math.ceil(vh*scale))

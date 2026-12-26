@@ -7,6 +7,7 @@
   "scripts": {
     "sim": "odin build sim -target:js_wasm32 -o:speed -vet -strict-style -out:sim/sim.wasm",
     "sim:test": "odin test sim -vet -strict-style -out:sim/sim-test",
+    "model:test": "odin test model -o:speed -vet -strict-style -out:model/model-test",
     "render": "cp $(odin root)/core/sys/wasm/js/odin.js $(odin root)/vendor/wgpu/wgpu.js render/ && odin build render -target:js_wasm32 -extra-linker-flags:--export-table -o:speed -vet -strict-style -out:render/render.wasm",
     "render:test": "odin test render/cull -vet -strict-style -o:speed -out:render/render-test && odin test render/zstd -vet -strict-style -out:render/render-test && odin test render/ktx2 -vet -strict-style -out:render/render-test && odin test render/vrm -vet -strict-style -out:render/render-test && odin test render/puppet -vet -strict-style -out:render/render-test",
     "wasm": "npm run sim && npm run render",
@@ -19,16 +20,17 @@
     "preprofile": "npm run wasm",
     "profile": "node scripts/profile.mjs",
     "preview": "vite preview --port 4326 --strictPort",
+    "prebake": "npm run render && odin build scripts/bake -target:js_wasm32 -o:speed -vet -strict-style -out:scripts/bake/bake.wasm",
     "bake": "node scripts/bake.mjs",
     "capture": "node scripts/capture.mjs"
   },
   "dependencies": {
-    "@mediapipe/tasks-vision": "^1.4.0",
-    "three": "0.187.0"
+    "@mediapipe/tasks-vision": "^1.4.0"
   },
   "devDependencies": {
     "@types/three": "0.187.0",
     "playwright-core": "1.65.2",
+    "three": "0.187.0",
     "three-mesh-bvh": "^0.10.1",
     "typescript": "5.9.3",
     "vite": "8.4.1"

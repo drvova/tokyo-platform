@@ -8,7 +8,7 @@
 @group(1) @binding(5) var<uniform> footsteps: array<vec4f, 6>; // Where in x and z, then when.
 @group(1) @binding(6) var mirrors: texture_2d_array<f32>; // The tracks', then the paving's.
 
-// Match src/waterline.ts.
+// Match water.odin.
 const TRACK_LEVEL = -.5;
 const PUDDLE_LEVEL = .008;
 const EXTINCTION = vec3f(.66, .28, .19);

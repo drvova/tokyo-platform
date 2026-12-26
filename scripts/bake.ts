@@ -1,59 +1,86 @@
 import * as T from 'three'
 import { BVHShaderGLSL as glsl, MeshBVH, MeshBVHUniformStruct, FloatVertexAttributeTexture, SAH } from 'three-mesh-bvh'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
-import { buildModel, futureModel } from '../src/model'
-import { trackLevel, waterExtinction } from '../src/waterline'
-import { batchScene } from '../src/batch'
-import { sunDir, solarPower, summerSun, summerPower, cells, origin, pitch, skyGLSL } from '../src/daylight'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
-import { surface } from '../src/surface'
+import '../render/odin.js'
+import url from './bake/bake.wasm?url'
+import { loadPhotos } from '../src/posterArt'
+import { pictureHandler } from '../src/renderPictures'
 
-// Offline diffuse transport for the fixed time of day. Retain the actual
-// architecture, omitting sub-centimetre fittings, foliage cutouts and glass.
-function geometryOf(group:T.Group,future:boolean) {
-  const positions:number[]=[], finishes:number[]=[]
+const sunDir = new T.Vector3(.55,.245,-.8).normalize()
+const solarPower = new T.Color(15.8,9.18,4.77)
+// The summer sun sits high behind the viewer's right shoulder. Keep its
+// direction identical in the HDR sky, probe bake, shadows and water.
+const summerSun = new T.Vector3(.729,1,.534).normalize()
+const summerPower = new T.Color(9.6,9.26,8.12)
+const cells = new T.Vector3(32,12,224)
+const origin = new T.Vector3(-7.75,-.75,-55.75)
+const pitch = .5
+
+// Align the solar disc with the key light, preserving the panorama's horizon.
+const skyGLSL=/*glsl*/`
+  uniform sampler2D panorama;
+  uniform vec3 sunDir;
+  vec3 skyRadiance(vec3 ray) {
+    float elev = asin(clamp(ray.y,-1.,1.));
+    float azi = atan(ray.z,ray.x)-atan(sunDir.z,sunDir.x);
+    #ifdef SUMMER
+    return textureLod(panorama,vec2(.595+azi*.15915494,.5+elev*.31830989),0.).rgb;
+    #else
+    float sunHeight = asin(sunDir.y);
+    float tilt = (sunHeight-.0399)*(1.-smoothstep(sunHeight,1.55,elev));
+    vec2 uv = vec2(.60034+azi*.15915494,.5+(elev-tilt)*.31830989);
+    return textureLod(panorama,uv,0.).rgb;
+    #endif
+  }
+`
+// Of the water on the tracks of 2126.
+const trackLevel=-.5
+const waterExtinction=new T.Vector3(.66,.28,.19)
+
+type Exports={memory:WebAssembly.Memory,bake_scene(isFuture:boolean):number}
+// Ships with the Odin compiler.
+type OdinRuntime={
+  WasmMemoryInterface:new()=>{exports:Exports,loadString(at:number,length:number):string}
+  runWasm(url:string,console:null,imports:object,memory:unknown):Promise<void>
+}
+
+// Offline diffuse transport for the fixed time of day, through the actual architecture.
+// Odin lists its triangles in scripts/bake/scene.odin.
+async function buildScene(images:Map<string,CanvasImageSource>,future:boolean) {
+  const {odin}=window as unknown as {odin:OdinRuntime}
+  const memory=new odin.WasmMemoryInterface()
+  const {canvases,imports}=pictureHandler(memory)
   const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true})!
-  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
-  const p=new T.Vector3(),q=new T.Vector3(),albedo=new T.Color(), tint=new T.Color()
-  group.traverse(mesh=>{
-    if(!(mesh instanceof T.Mesh) || mesh instanceof T.InstancedMesh) return
-    const mat=mesh.material as T.MeshStandardMaterial
-    if(mat.transparent||mat.alphaTest||!mat.color)return
-    const map=mat.map?.image as CanvasImageSource
-    tint.copy(mat.color)
-    if(map){
-      ctx.drawImage(map,0,0,1,1)
-      const px=ctx.getImageData(0,0,1,1).data
-      tint.multiply(new T.Color().setRGB(px[0]/255,px[1]/255,px[2]/255,T.SRGBColorSpace))
+  const average=(image:CanvasImageSource,rgb:number)=>{
+    ctx.drawImage(image,0,0,1,1)
+    new Uint8Array(memory.exports.memory.buffer).set(ctx.getImageData(0,0,1,1).data.subarray(0,3),rgb)
+  }
+  await loadPhotos()
+  await odin.runWasm(url,null,{page:{
+    ...imports,
+    average_picture:(picture:number,rgb:number)=>average(canvases[picture],rgb),
+    average_file:(at:number,length:number,rgb:number)=>{
+      const name=memory.loadString(at,length)
+      const image=images.get(name)
+      if(!image)throw Error('No source of '+name)
+      average(image,rgb)
     }
-    const em=mat.emissive?.getHex()?mat.emissiveIntensity:0
-    const painted=mat.userData.finish==='paint'
-    if(!painted)tint.multiplyScalar(1-.52*(mat.metalness||0))
-    // Area-average loss of reflectance to oxidation, spalling and ground cover.
-    if(future&&!mat.userData.organic)tint.multiply(new T.Color(.71,.74,.62))
-    const g=mesh.geometry, pos=g.attributes.position,col=g.attributes.color
-    const ix=g.index
-    const n=ix?.count??pos.count
-    for(let k=0;k<n;k+=3) {
-      const j=ix?.getX(k)??k
-      a.fromBufferAttribute(pos,j)
-      b.fromBufferAttribute(pos,ix?.getX(k+1)??k+1)
-      c.fromBufferAttribute(pos,ix?.getX(k+2)??k+2)
-      if(p.subVectors(b,a).cross(q.subVectors(c,a)).lengthSq()<(em ? .0000003 : .000016)) continue
-      albedo.copy(tint)
-      if(painted)albedo.multiplyScalar(1-.052*g.attributes.uv.getY(j))
-      if(col)albedo.multiply(new T.Color().fromBufferAttribute(col,j))
-      positions.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z)
-      for(let i=0;i<3;i++)finishes.push(albedo.r,albedo.g,albedo.b,em)
-    }
-  })
+  }},memory)
+  const at=memory.exports.bake_scene(future)
+  const {buffer}=memory.exports.memory
+  // Two dynamic arrays, each with its address, length, capacity and allocator.
+  const triangles=new Uint32Array(buffer,at,7)
+  const count=triangles[1]
+  const positions=new Float32Array(buffer,triangles[0],count*9).slice()
+  const finishes=new Float32Array(buffer,triangles[5],count*12).slice()
   const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  geo.setAttribute('position',new T.BufferAttribute(positions,3))
   const paint=new FloatVertexAttributeTexture()
-  paint.updateFrom(new T.Float32BufferAttribute(finishes,4))
+  paint.updateFrom(new T.BufferAttribute(finishes,4))
   const bvh=new MeshBVHUniformStruct()
   bvh.updateFrom(new MeshBVH(geo,{strategy:SAH,targetLeafSize:5,maxDepth:45}))
-  console.log('Baking '+positions.length/9+' triangles')
+  console.log('Baking '+count+' triangles')
   return {bvh,paint}
 }
 
@@ -167,18 +194,17 @@ async function bake() {
   // Bake against the source radiance and colour swatches, before BC encoding.
   const base='/texture-sources/'
   const loader=new T.TextureLoader()
+  const images=new Map<string,CanvasImageSource>()
   const [sky]=await Promise.all([
     new HDRLoader().loadAsync(base+(future?'kloofendal_48d_partly_cloudy_puresky_4k.hdr':'qwantani_sunrise_puresky.hdr')),
     ...['asphalt_02','concrete_floor','concrete_floor_worn_001','corrugated_iron','ballast'].map(async key=>{
       const res=key==='asphalt_02'||key==='corrugated_iron'?'1k':'2k'
       const {image}=await loader.loadAsync(base+(key==='ballast'?'rails/Diffuse.jpg':'surfaces/'+key+'_diff_'+res+'.jpg'))
-      surface(key).image=image
+      images.set(key,image)
     })
   ])
   sky.wrapS=T.RepeatWrapping
-  const raw=await buildModel()
-  const model=await (future?futureModel(raw):batchScene(raw))
-  const {bvh,paint}=geometryOf(model,future)
+  const {bvh,paint}=await buildScene(images,future)
   const dir=new Float32Array(rays*4)
   for(let i=0;i<rays;i++){
     const az=i*2.39996323

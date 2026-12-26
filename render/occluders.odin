@@ -41,7 +41,7 @@ occluders_draw :: proc(o: ^Occluders, pass: wgpu.RenderPassEncoder, era: Era) {
 	corners := &o.corners[era]
 	if o.vertices[era] == nil && len(corners) > 0 {
 		o.count[era] = u32(len(corners))
-		o.vertices[era] = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Vertex}}, corners[:])
+		o.vertices[era] = copy_buffer({.Vertex}, corners[:])
 		delete(corners^)
 		corners^ = nil
 	}

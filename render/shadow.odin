@@ -1,6 +1,5 @@
 package render
 
-import "base:runtime"
 import "core:math/linalg"
 import "vendor:wgpu"
 
@@ -21,7 +20,7 @@ Shadows :: struct {
 	cut_out_layout: wgpu.BindGroupLayout,
 	// By whether the mesh is cut out, then whether it has two sides.
 	pipelines:      [2][2]wgpu.RenderPipeline,
-	// Waiting for `render_shadows`.
+	// Waiting for `shadows_draw`.
 	casters:        [dynamic]Caster,
 }
 
@@ -95,44 +94,38 @@ shadows_init :: proc(s: ^Shadows) {
 	}
 }
 
-// Add a mesh to the next shadow map. Takes ownership of the arrays, which come from
-// `render_alloc`.
-@(export)
-render_cast :: proc "c" (
-	positions: [^][3]f32, vertices: i32,
-	indices: [^]u32, count: i32,
-	instances: [^]matrix[4, 4]f32, copies: i32,
-	two_sided: b32,
-) {
-	context = runtime.default_context()
-	append(&r.shadows.casters, Caster{
-		positions = upload_buffer({.Vertex}, positions[:vertices]),
-		indices   = upload_buffer({.Index}, indices[:count]),
-		instances = upload_buffer({.Vertex}, instances[:copies]),
-		count     = u32(count),
-		copies    = u32(copies),
-		two_sided = bool(two_sided),
+// Add a mesh to the next shadow map, once for each of its `instances`.
+@(private)
+shadows_add :: proc(
+	s: ^Shadows,
+	positions: [][3]f32,
+	indices: []u32,
+	two_sided: bool,
+	instances: []matrix[4, 4]f32,
+) -> ^Caster {
+	append(&s.casters, Caster{
+		positions = copy_buffer({.Vertex}, positions),
+		indices   = copy_buffer({.Index}, indices),
+		instances = copy_buffer({.Vertex}, instances),
+		count     = u32(len(indices)),
+		copies    = u32(len(instances)),
+		two_sided = two_sided,
 	})
+	return &s.casters[len(s.casters) - 1]
 }
 
-// Let light through the latest caster wherever its texture's alpha is at or
-// below `cutoff`, and bend it as the breeze does at the start if it `sways`. Takes
-// ownership of the arrays like `render_cast`.
-@(export)
-render_cut_out :: proc "c" (uvs: [^][2]f32, rgba: [^]byte, width, height: i32, cutoff: f32, sways: b32) {
-	context = runtime.default_context()
-	caster := &r.shadows.casters[len(r.shadows.casters) - 1]
-	vertices := int(wgpu.BufferGetSize(caster.positions) / size_of([3]f32))
-	pixels := rgba[:width * height * 4]
-	defer delete(pixels)
-	caster.uvs = upload_buffer({.Vertex}, uvs[:vertices])
-	caster.outline = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform}}, Outline{cutoff, sways})
-	caster.alpha = upload_channel(pixels, int(width), int(height), 3)
+// Let light through a caster wherever the alpha of a picture, `rgba`, is at or below its
+// cutoff, and bend it as the breeze does at the start if it sways.
+@(private)
+shadows_cut_out :: proc(s: ^Shadows, caster: ^Caster, uvs: [][2]f32, rgba: []byte, size: [2]i32, outline: Outline) {
+	caster.uvs = copy_buffer({.Vertex}, uvs)
+	caster.outline = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform}}, outline)
+	caster.alpha = upload_channel(rgba, int(size.x), int(size.y), 3)
 	view := wgpu.TextureCreateView(caster.alpha)
 	defer wgpu.TextureViewRelease(view)
 	sampler := surface_sampler(.ClampToEdge)
 	defer wgpu.SamplerRelease(sampler)
-	caster.cut_out = bind_group(r.shadows.cut_out_layout, {
+	caster.cut_out = bind_group(s.cut_out_layout, {
 		{buffer = caster.outline, size = size_of(Outline)},
 		{textureView = view},
 		{sampler = sampler},
@@ -141,10 +134,8 @@ render_cut_out :: proc "c" (uvs: [^][2]f32, rgba: [^]byte, width, height: i32, c
 
 // Draw the casters into the map for `era` and release them. Until this runs,
 // everything is lit.
-@(export)
-render_shadows :: proc "c" (era: Era) {
-	context = runtime.default_context()
-	s := &r.shadows
+@(private)
+shadows_draw :: proc(s: ^Shadows, era: Era) {
 	encoder := wgpu.DeviceCreateCommandEncoder(r.device)
 	defer wgpu.CommandEncoderRelease(encoder)
 	pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{

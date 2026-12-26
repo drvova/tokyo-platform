@@ -1,6 +1,5 @@
 package render
 
-import "base:runtime"
 import "core:math"
 import "cull"
 import "vendor:wgpu"
@@ -54,25 +53,17 @@ create_stud_indices :: proc() -> wgpu.Buffer {
 }
 
 // Add a row of studs, which stand on their `instances`, to every later frame with `body`
-// in it. Takes ownership of `instances`, which comes from `render_alloc`. They are left
-// out of what the water reflects.
-@(export)
-render_studs :: proc "c" (instances: [^]matrix[4, 4]f32, copies: i32, red, green, blue, roughness, metalness: f32, body: Body) {
-	context = runtime.default_context()
+// in it. They are left out of what the water reflects.
+@(private)
+studs_add :: proc(paint: ^Paint, instances: []matrix[4, 4]f32, tint: [3]f32, roughness, metalness: f32, body: Body) {
 	bounds := cull.NOWHERE
-	for m in instances[:copies] {
+	for m in instances {
 		bounds = cull.include(bounds, m[3].xyz - STUD_BOTTOM)
 		bounds = cull.include(bounds, m[3].xyz + STUD_BOTTOM)
 	}
 	vertices := make([dynamic]Paint_Vertex)
 	defer delete(vertices)
-	unorm :: proc(x: f32) -> u16 {
-		return u16(math.round(x * 65535))
-	}
-	snorm :: proc(x: f32) -> i16 {
-		return i16(math.round(x * 32767))
-	}
-	color := [4]u16{unorm(red), unorm(green), unorm(blue), unorm(roughness)}
+	color := [4]u16{unorm(tint.r), unorm(tint.g), unorm(tint.b), unorm(roughness)}
 	SLOPE :: (STUD_BOTTOM - STUD_TOP) / STUD_HEIGHT
 	scale := 1 / math.sqrt(f32(1 + SLOPE * SLOPE))
 	for level in STUD_LEVELS {
@@ -92,10 +83,10 @@ render_studs :: proc "c" (instances: [^]matrix[4, 4]f32, copies: i32, red, green
 			)
 		}
 	}
-	append(&r.paint.studs, Stud_Row{
+	append(&paint.studs, Stud_Row{
 		vertices  = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Vertex}}, vertices[:]),
-		instances = upload_buffer({.Vertex}, instances[:copies]),
-		copies    = u32(copies),
+		instances = copy_buffer({.Vertex}, instances),
+		copies    = u32(len(instances)),
 		bounds    = bounds,
 		body      = body,
 	})

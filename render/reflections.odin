@@ -1,6 +1,5 @@
 package render
 
-import "base:runtime"
 import "core:math"
 import "core:math/linalg"
 import "vendor:wgpu"
@@ -41,9 +40,8 @@ CUBE_FACES := [6]struct {
 
 // Capture the station as it stands, with its shadows, and reflect it in every
 // later frame of `era`. The train is left out. Until this runs, nothing is reflected.
-@(export)
-render_reflections :: proc "c" (era: Era, train_nose: f32) {
-	context = runtime.default_context()
+@(private)
+reflect_station :: proc(era: Era, train_nose: f32) {
 	capture := create_texture(SCENE_FORMAT, {CAPTURE_SIZE, CAPTURE_SIZE, 6}, usage = {.RenderAttachment, .TextureBinding})
 	defer destroy_texture(capture)
 	capture_faces(capture, era, train_nose)

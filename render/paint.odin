@@ -1,6 +1,5 @@
 package render
 
-import "base:runtime"
 import "cull"
 import "vendor:wgpu"
 
@@ -15,7 +14,6 @@ Paint :: struct {
 	studs:         [dynamic]Stud_Row,
 }
 
-// Matches `paintVertices` in src/render.ts.
 @(private)
 Paint_Vertex :: struct {
 	position:         [3]f32,
@@ -82,25 +80,19 @@ paint_draw :: proc(paint: ^Paint, pass: wgpu.RenderPassEncoder, views: Views) {
 }
 
 // Add a painted mesh to every later frame with `body` in it. Takes ownership of the
-// arrays, which come from `render_alloc`. The train's meshes stand relative to its nose.
-@(export)
-render_paint :: proc "c" (
-	vertices: [^]Paint_Vertex, vertex_count: i32,
-	indices: [^]u32, count: i32,
-	body: Body,
-	two_sided: b32,
-) {
-	context = runtime.default_context()
+// arrays. The train's meshes stand relative to its nose.
+@(private)
+paint_add :: proc(paint: ^Paint, vertices: []Paint_Vertex, indices: []u32, body: Body, two_sided: bool) {
 	one_sided_station := !two_sided && body != .Train
-	chunks := cull.chop(vertices[:vertex_count], indices[:count], 0, can_turn_away = one_sided_station)
+	chunks := cull.chop(vertices, indices, 0, can_turn_away = one_sided_station)
 	if one_sided_station {
-		occluders_add(&r.occluders, body, vertices[:vertex_count], indices[:count])
+		occluders_add(&r.occluders, body, vertices, indices)
 	}
-	append(&r.paint.meshes, Paint_Mesh{
-		vertices  = upload_buffer({.Vertex}, vertices[:vertex_count]),
-		indices   = upload_buffer({.Index}, indices[:count]),
+	append(&paint.meshes, Paint_Mesh{
+		vertices  = upload_buffer({.Vertex}, vertices),
+		indices   = upload_buffer({.Index}, indices),
 		chunks    = chunks,
 		body      = body,
-		two_sided = bool(two_sided),
+		two_sided = two_sided,
 	})
 }

@@ -67,8 +67,7 @@ try{
     await download.saveAs(resolve(file))
   }))
   await page.evaluate(async({fps,seconds})=>{
-    const {transit}=await import('/src/transit.ts')
-    const {trainSpeed}=await import('/src/daylight.ts')
+    const {trainSpeed,transit}=await import('/src/transit.ts')
     await window.steps
     const canvas=document.querySelector('canvas')
     const config={codec:'avc1.640033',width:canvas.width,height:canvas.height,

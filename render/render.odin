@@ -7,6 +7,7 @@ a half-float target with a reversed depth buffer, then filmed for display.
 */
 package render
 
+import "../model"
 import "base:runtime"
 import "core:fmt"
 import "core:math"
@@ -21,9 +22,18 @@ foreign page {
 	// Answered by `render_loaded` with the file, or RGBA rows for `Scuffs`.
 	load :: proc(asset: Asset, name: string) ---
 	ready :: proc() ---
-	// Fill the first level of `texture` from the image that the page is calling
-	// `render_picture` for.
-	copy_image :: proc(queue: wgpu.Queue, texture: wgpu.Texture) ---
+	// Fill the first level of `texture` from a canvas, or if `source` is negative from the
+	// image that the page is calling `render_picture` for.
+	copy_image :: proc(queue: wgpu.Queue, texture: wgpu.Texture, source: model.Picture_Id) ---
+	// Copy the RGBA rows of a canvas, from the top.
+	read_picture :: proc(picture: model.Picture_Id, rgba: [^]byte) ---
+	// What `model.Page` needs.
+	paint :: proc(name: string, seed: ^model.Random, size: ^[2]i32) -> model.Picture_Id ---
+	new_sheet :: proc(width, height: i32) -> model.Picture_Id ---
+	place :: proc(sheet, picture: model.Picture_Id, x, y, margin: i32) ---
+	// Keep whoever walks through the station out of a solid. Takes half of its width and
+	// depth.
+	block :: proc(x, z, width, depth, height: f64) ---
 	fail :: proc(failure: Failure, message: string) ---
 	// Answers `render_settle`.
 	settled :: proc() ---
@@ -110,7 +120,7 @@ Eclipse :: struct {
 	seconds, night, disk, crossing_z: f32,
 }
 
-// What a mesh belongs to. The page calls them by number.
+// What a mesh belongs to.
 @(private)
 Body :: enum i32 {
 	Station,
@@ -133,6 +143,7 @@ Renderer :: struct {
 	limits:         Limits,
 	queue:          wgpu.Queue,
 	loading:        bit_set[Asset],
+	builder:        Builder,
 	textures:       [Asset]wgpu.TextureView,
 	frame:          wgpu.Buffer,
 	frame_layout:   wgpu.BindGroupLayout,
@@ -144,7 +155,7 @@ Renderer :: struct {
 	occluders:      Occluders,
 	paint:          Paint,
 	textured:       Textured,
-	pictures:       [dynamic]Image, // From `render_picture`.
+	pictures:       [dynamic]Image, // From `create_picture`.
 	sky:            Sky,
 	debris:         Debris,
 	dust:           Dust,
@@ -155,7 +166,7 @@ Renderer :: struct {
 	avatar:         Avatar,
 	eclipse:        Eclipse,
 	reflections:    [Era]wgpu.Texture,
-	mirror:         [Era]f32, // Strength of the reflections. Zero until `render_reflections`.
+	mirror:         [Era]f32, // Strength of the reflections. Zero until `reflect_station`.
 	clamped:        wgpu.Sampler,
 	post:           Post,
 	stats:          Stats,

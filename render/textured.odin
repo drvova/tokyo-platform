@@ -1,5 +1,6 @@
 package render
 
+import "../model"
 import "base:runtime"
 import "core:slice"
 import "cull"
@@ -14,7 +15,6 @@ Textured :: struct {
 	transparent: [dynamic]Textured_Mesh,
 }
 
-// Matches `variant` in src/render.ts.
 @(private)
 Variant :: enum i32 {
 	Solid,
@@ -25,7 +25,7 @@ Variant :: enum i32 {
 	Two_Sided_Glass,
 }
 
-// Matches `texturedVertices` in src/render.ts. The train's stand relative to its
+// The train's stand relative to its
 // nose, and everything else's in world space.
 @(private)
 Textured_Vertex :: struct {
@@ -59,21 +59,18 @@ Wear :: enum u32 {
 	Ruined_Enamel,
 }
 
-// An `Asset`, or a picture from `render_picture`. Negative for none.
+// An `Asset`, or a picture from `create_picture`. Negative for none.
 @(private)
 Texture_Id :: distinct i32
 
-// Matches `texturedMaterial` in src/render.ts.
 @(private)
 Textured_Material :: struct {
 	using finish:                 Textured_Finish,
 	color, normal, rough, glow:   Texture_Id,
 	variant:                      Variant,
-	repeats:                      b32,
+	repeats:                      bool,
 	anisotropy:                   i32,
-	_:                            i32,
 }
-#assert(size_of(Textured_Material) == 80)
 
 @(private)
 Textured_Mesh :: struct {
@@ -161,34 +158,26 @@ sort_transparent :: proc(t: ^Textured, view: matrix[4, 4]f32, train: [3]f32) -> 
 }
 
 // Add a textured mesh to every later frame with `body` in it. Takes ownership of the
-// memory, which comes from `render_alloc`.
-@(export)
-render_textured :: proc "c" (
-	vertices: [^]Textured_Vertex, vertex_count: i32,
-	indices: [^]u32, count: i32,
-	material: ^Textured_Material,
-	body: Body,
-) {
-	context = runtime.default_context()
-	defer free(material)
-	t := &r.textured
+// arrays.
+@(private)
+textured_add :: proc(t: ^Textured, vertices: []Textured_Vertex, indices: []u32, material: Textured_Material, body: Body) {
 	chunks: []cull.Chunk
 	switch material.variant {
 	case .Glass, .Two_Sided_Glass:
-		chunks = cull.whole(vertices[:vertex_count], indices[:count], 0)
+		chunks = cull.whole(vertices, indices, 0)
 	case .Solid, .Decal, .Cut_Out, .Leaves:
 		chunks = cull.chop(
-			vertices[:vertex_count], indices[:count], 0,
+			vertices, indices, 0,
 			can_turn_away = material.variant != .Leaves && body != .Train,
 		)
 	}
 	if material.variant == .Solid && body != .Train {
-		occluders_add(&r.occluders, body, vertices[:vertex_count], indices[:count])
+		occluders_add(&r.occluders, body, vertices, indices)
 	}
 	finish := wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform}}, material.finish)
 	mesh := Textured_Mesh{
-		vertices = upload_buffer({.Vertex}, vertices[:vertex_count]),
-		indices  = upload_buffer({.Index}, indices[:count]),
+		vertices = upload_buffer({.Vertex}, vertices),
+		indices  = upload_buffer({.Index}, indices),
 		chunks   = chunks,
 		bindings = bind_group(t.layout, {
 			{buffer = finish, size = size_of(Textured_Finish)},
@@ -218,20 +207,27 @@ texture_view :: proc(id: Texture_Id) -> wgpu.TextureView {
 	return r.pictures[int(id) - len(Asset)].view
 }
 
-// Copy one of the page's images. The page fills the texture in `copy_image`, so the
-// pixels never pass through here.
-@(export)
-render_picture :: proc "c" (width, height: u32, srgb, mipmapped: b32) -> Texture_Id {
-	context = runtime.default_context()
+// Copy a canvas of the page, or what it is calling `render_picture` for if `source` is
+// negative. The page fills the texture in `copy_image`, so the pixels never pass through
+// here.
+@(private, require_results)
+create_picture :: proc(source: model.Picture_Id, width, height: u32, srgb, mipmapped: bool) -> Texture_Id {
 	format := wgpu.TextureFormat.RGBA8UnormSrgb if srgb else .RGBA8Unorm
 	levels := full_levels(width, height) if mipmapped else 1
 	texture := create_texture(format, {width, height, 1}, levels, usage = {.TextureBinding, .CopyDst, .RenderAttachment})
-	copy_image(r.queue, texture)
+	copy_image(r.queue, texture, source)
 	if mipmapped {
 		fill_mipmaps(texture, format, levels)
 	}
 	append(&r.pictures, Image{texture, wgpu.TextureCreateView(texture)})
 	return Texture_Id(len(Asset) + len(r.pictures) - 1)
+}
+
+// Copy an image that the page has decoded.
+@(export)
+render_picture :: proc "c" (width, height: u32, srgb, mipmapped: b32) -> Texture_Id {
+	context = runtime.default_context()
+	return create_picture(-1, width, height, bool(srgb), bool(mipmapped))
 }
 
 // Free a picture that nothing draws anymore. Its number is not used again.
