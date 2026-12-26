@@ -7,15 +7,20 @@ import { lightMaterials, loadProbes } from './materials'
 import { nose } from './daylight'
 import { illuminate } from './illumination'
 import { optics } from './optics'
-import { ageMaps } from './patina'
-import { buildModel } from './model'
-import { loadRenderer, type Renderer } from './render'
+import { ageMaps, breeze } from './patina'
+import { buildModel, futureModel } from './model'
+import { pondPlants } from './pond'
+import { riverGrass } from './rivergrass'
+import { shoals } from './fish'
+import { windfall } from './windfall'
+import { splash, waterMargin } from './waterline'
+import { bodies, eras, loadRenderer, type Renderer } from './render'
 import { buildTrain, runTrain } from './train'
 import { print, suspendedDebris } from './lift'
 import { sim } from './sim'
 import { transit } from './transit'
 
-// Compares the station at sunrise as drawn by Odin and by three.js.
+// Compares the station in both years as drawn by Odin and by three.js.
 const canvas=(id:string)=>document.querySelector<HTMLCanvasElement>('#'+id)!
 const status=document.querySelector('#status')!
 const {width,height}=canvas('odin')
@@ -29,22 +34,38 @@ async function loadStation(odin:Renderer) {
   checkTextureSupport(renderer)
   const weather=await ageMaps(loadSurfaces(readTexture))
 
-  const model=await batchScene(await buildModel())
-  model.updateMatrixWorld()
-  const meshes=model.children.filter(o=>o instanceof T.Mesh)
-  odin.castShadows(meshes.filter(o=>o.castShadow))
-  odin.drawMeshes(meshes)
-  odin.render_reflections(nose.value)
+  const hand=(model:T.Group,era:number,body:number)=>{
+    model.updateMatrixWorld()
+    const meshes=model.children.filter(o=>o instanceof T.Mesh)
+    odin.castShadows(meshes.filter(o=>o.castShadow),era)
+    odin.drawMeshes(meshes,body)
+    odin.render_reflections(era,nose.value)
+  }
+  const raw=await buildModel()
+  const model=await batchScene(raw)
+  hand(model,eras.present,bodies.station)
+  const ruins=await futureModel(raw)
+  pondPlants(ruins)
+  await riverGrass(ruins)
+  hand(ruins,eras.future,bodies.ruins)
+  const swim=shoals(ruins),fall=windfall(ruins)
+  swim(0)
+  fall(0)
   const train=await buildTrain()
-  odin.drawMeshes(train.children.filter(o=>o instanceof T.Mesh),true)
+  odin.drawMeshes(train.children.filter(o=>o instanceof T.Mesh),bodies.train)
   odin.floatDebris(print())
 
   const probes=await loadProbes()
   lightMaterials(model,probes)
+  lightMaterials(ruins,await loadProbes(true),false,weather)
   lightMaterials(train,probes,true)
   const scene=new T.Scene()
   scene.add(model)
-  const sun=await illuminate(scene,renderer,await readTexture('sunrise'),()=>{},new PMREMGenerator(renderer),()=>{})
+  const later=new T.Scene()
+  later.add(ruins)
+  const filter=new PMREMGenerator(renderer)
+  const sun=await illuminate(scene,renderer,await readTexture('sunrise'),()=>{},filter,()=>{})
+  const laterSun=await illuminate(later,renderer,await readTexture('summer'),()=>{},filter,()=>{},true)
   // Neither side has the train in its reflections.
   scene.add(train)
   const showDebris=suspendedDebris(scene)
@@ -55,11 +76,13 @@ async function loadStation(odin:Renderer) {
   camera.updateProjectionMatrix()
   // The capture's target is still bound.
   renderer.setRenderTarget(null)
-  // Only 2026 is drawn, so it can stand in for 2126.
-  const film=optics(renderer,camera,{scene,sun},{scene,sun},weather)
+  const film=optics(renderer,camera,{scene,sun},{scene:later,sun:laterSun},weather)
   film.resize(width,height,1)
   return {camera,train,render:(time:number,walking:number)=>{
     showDebris()
+    breeze.value=time
+    swim(time)
+    fall(time)
     camera.updateMatrixWorld()
     film.draw(time,walking)
   }}
@@ -92,7 +115,7 @@ try {
     const {x:seconds,y:night,z:disk,w:crossingZ}=transit.field.value
     odin.render_eclipse(seconds,night,disk,crossingZ)
     const trainSpeed=transit.running?transit.velocity.value:0
-    odin.render_frame(x,y,z,rotation.y,rotation.x,camera.fov*Math.PI/180,time,walking,nose.value,trainSpeed)
+    odin.render_frame(x,y,z,rotation.y,rotation.x,camera.fov*Math.PI/180,time,walking,nose.value,trainSpeed,transit.age.value)
     const ours=pixels('odin')
     render(time,walking)
     walking=0
@@ -114,7 +137,7 @@ try {
     canvas('difference').getContext('2d')!.putImageData(difference,0,0)
     status.textContent=`Mean difference ${(sum/(width*height*3)).toFixed(4)} of 255, worst ${worst}, `
       +`${(changed/(width*height)*100).toFixed(3)}% of pixels off by more than 1. `
-      +(transit.seconds<0?'No eclipse':`Eclipse at ${transit.seconds.toFixed(1)} s`)
+      +(transit.age.value?`${2026+Math.round(transit.age.value*100)}`:transit.seconds<0?'No eclipse':`Eclipse at ${transit.seconds.toFixed(1)} s`)
   }
 
   camera.position.set(2.36,1.563,10.26)
@@ -157,6 +180,12 @@ try {
       redraw()
       return
     }
+    if(e.key==='f'||e.key==='g'){
+      transit.age.value=e.key==='f'?1-Math.round(transit.age.value):(transit.age.value+.125)%1.125
+      time+=1/60
+      redraw()
+      return
+    }
     if(e.key===' '){
       e.preventDefault()
       time+=1/60
@@ -168,6 +197,11 @@ try {
     camera.position.add(new T.Vector3(step[0],0,step[1]).multiplyScalar(.5).applyAxisAngle(T.Object3D.DEFAULT_UP,camera.rotation.y))
     walking=1.4
     time+=.5/walking
+    const {x,z}=camera.position
+    if(waterMargin(x,z)>0){
+      splash(x,z,time)
+      odin.render_footstep(x,z,time)
+    }
     redraw()
   })
 } catch(error) {

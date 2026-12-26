@@ -7,7 +7,7 @@ import "vendor:wgpu"
 Paint :: struct {
 	layout:   wgpu.BindGroupLayout,
 	bindings: wgpu.BindGroup,
-	pipeline: wgpu.RenderPipeline,
+	pipelines: [2]wgpu.RenderPipeline, // By whether the mesh has two sides.
 	meshes:   [dynamic]Paint_Mesh,
 }
 
@@ -26,51 +26,51 @@ Paint_Mesh :: struct {
 	vertices, indices, instances: wgpu.Buffer,
 	count, copies:                u32,
 	body:                         Body,
+	two_sided:                    bool,
 }
 
 @(private)
 paint_init :: proc(paint: ^Paint) {
-	paint.layout = bind_group_layout({texture_entry(0, ._2D), texture_entry(1, ._2D), sampler_entry(2)})
+	paint.layout = bind_group_layout({texture_entry(0, ._2D)})
 	attributes := [?]wgpu.VertexAttribute {
 		{format = .Float32x3, offset = u64(offset_of(Paint_Vertex, position)), shaderLocation = 0},
 		{format = .Snorm16x4, offset = u64(offset_of(Paint_Vertex, normal_metalness)), shaderLocation = 5},
 		{format = .Unorm16x4, offset = u64(offset_of(Paint_Vertex, color_roughness)), shaderLocation = 6},
 		{format = .Float32, offset = u64(offset_of(Paint_Vertex, glow)), shaderLocation = 7},
 	}
-	paint.pipeline = create_pipeline(
-		STATION_SHADER + #load("instance.wgsl", string) + #load("paint.wgsl", string),
-		{r.frame_layout, paint.layout},
-		{
+	for &pipeline, two_sided in paint.pipelines {
+		pipeline = create_pipeline(
+			STATION_SHADER + RUIN_SHADER + #load("instance.wgsl", string) + #load("paint.wgsl", string),
+			{r.frame_layout, paint.layout},
 			{
-				stepMode       = .Vertex,
-				arrayStride    = size_of(Paint_Vertex),
-				attributeCount = len(attributes),
-				attributes     = raw_data(&attributes),
+				{
+					stepMode       = .Vertex,
+					arrayStride    = size_of(Paint_Vertex),
+					attributeCount = len(attributes),
+					attributes     = raw_data(&attributes),
+				},
+				instance_layout(),
 			},
-			instance_layout(),
-		},
-		SCENE_FORMAT,
-		true,
-	)
+			SCENE_FORMAT,
+			true,
+			cull = .None if two_sided == 1 else .Back,
+		)
+	}
 }
 
 @(private)
 paint_bind :: proc(paint: ^Paint) {
-	paint.bindings = bind_group(paint.layout, {
-		{textureView = r.textures[.Asphalt]},
-		{textureView = r.textures[.Scuffs]},
-		{sampler = surface_sampler(.Repeat)},
-	})
+	paint.bindings = bind_group(paint.layout, {{textureView = r.textures[.Scuffs]}})
 }
 
 @(private)
 paint_draw :: proc(paint: ^Paint, pass: wgpu.RenderPassEncoder, bodies: bit_set[Body]) {
-	wgpu.RenderPassEncoderSetPipeline(pass, paint.pipeline)
 	wgpu.RenderPassEncoderSetBindGroup(pass, 1, paint.bindings)
 	for mesh in paint.meshes {
 		if mesh.body not_in bodies {
 			continue
 		}
+		wgpu.RenderPassEncoderSetPipeline(pass, paint.pipelines[int(mesh.two_sided)])
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.frame_bindings[mesh.body])
 		wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, mesh.vertices, 0, wgpu.BufferGetSize(mesh.vertices))
 		wgpu.RenderPassEncoderSetVertexBuffer(pass, 1, mesh.instances, 0, wgpu.BufferGetSize(mesh.instances))
@@ -79,14 +79,15 @@ paint_draw :: proc(paint: ^Paint, pass: wgpu.RenderPassEncoder, bodies: bit_set[
 	}
 }
 
-// Add a painted mesh to every later frame. Takes ownership of the arrays, which
-// come from `render_alloc`. The train's meshes stand relative to its nose.
+// Add a painted mesh to every later frame with `body` in it. Takes ownership of the
+// arrays, which come from `render_alloc`. The train's meshes stand relative to its nose.
 @(export)
 render_paint :: proc "c" (
 	vertices: [^]Paint_Vertex, vertex_count: i32,
 	indices: [^]u32, count: i32,
 	instances: [^]matrix[4, 4]f32, copies: i32,
-	is_train: b32,
+	body: Body,
+	two_sided: b32,
 ) {
 	context = runtime.default_context()
 	append(&r.paint.meshes, Paint_Mesh{
@@ -95,6 +96,7 @@ render_paint :: proc "c" (
 		instances = upload_buffer({.Vertex}, instances[:copies]),
 		count     = u32(count),
 		copies    = u32(copies),
-		body      = .Train if is_train else .Station,
+		body      = body,
+		two_sided = bool(two_sided),
 	})
 }

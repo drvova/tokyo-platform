@@ -40,13 +40,13 @@ CUBE_FACES := [6]struct {
 }
 
 // Capture the station as it stands, with its shadows, and reflect it in every
-// later frame. The train is left out. Until this runs, nothing is reflected.
+// later frame of `era`. The train is left out. Until this runs, nothing is reflected.
 @(export)
-render_reflections :: proc "c" (train_nose: f32) {
+render_reflections :: proc "c" (era: Era, train_nose: f32) {
 	context = runtime.default_context()
 	capture := create_texture(SCENE_FORMAT, {CAPTURE_SIZE, CAPTURE_SIZE, 6}, usage = {.RenderAttachment, .TextureBinding})
 	defer destroy_texture(capture)
-	capture_faces(capture, train_nose)
+	capture_faces(capture, era, train_nose)
 
 	source := create_texture(SCENE_FORMAT, {REFLECTION_SIZE, REFLECTION_SIZE, 6}, SOURCE_LEVELS, usage = {.RenderAttachment, .TextureBinding})
 	defer destroy_texture(source)
@@ -76,16 +76,16 @@ render_reflections :: proc "c" (train_nose: f32) {
 		} else if level < INTEGRATED_LEVEL {
 			pipeline = sample_lobe
 		}
-		filter_level(encoder, pipeline, layout, source, 0, SOURCE_LEVELS, r.reflections, level)
+		filter_level(encoder, pipeline, layout, source, 0, SOURCE_LEVELS, r.reflections[era], level)
 	}
 	commands := wgpu.CommandEncoderFinish(encoder)
 	defer wgpu.CommandBufferRelease(commands)
 	wgpu.QueueSubmit(r.queue, {commands})
-	r.mirror = MIRROR
+	r.mirror[era] = MIRROR
 }
 
 @(private)
-capture_faces :: proc(capture: wgpu.Texture, train_nose: f32) {
+capture_faces :: proc(capture: wgpu.Texture, era: Era, train_nose: f32) {
 	depth := create_texture(DEPTH_FORMAT, {CAPTURE_SIZE, CAPTURE_SIZE, 1}, usage = {.RenderAttachment})
 	defer destroy_texture(depth)
 	depth_view := wgpu.TextureCreateView(depth)
@@ -97,7 +97,7 @@ capture_faces :: proc(capture: wgpu.Texture, train_nose: f32) {
 		encoder := wgpu.DeviceCreateCommandEncoder(r.device)
 		defer wgpu.CommandEncoderRelease(encoder)
 		view := linalg.matrix4_look_at_f32(CAPTURE_EYE, CAPTURE_EYE + face.forward, face.up)
-		draw_scene(encoder, color_view, depth_view, CAPTURE_EYE, view, projection, train_nose, {.Station})
+		draw_scene(encoder, color_view, depth_view, CAPTURE_EYE, view, projection, era, {.Station} if era == .Present else {.Ruins}, train_nose, 0)
 		commands := wgpu.CommandEncoderFinish(encoder)
 		defer wgpu.CommandBufferRelease(commands)
 		// Faces share the frame's uniforms, so each is submitted before the next writes them.

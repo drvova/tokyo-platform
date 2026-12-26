@@ -5,7 +5,12 @@ import {
   CanvasTexture, DoubleSide, InstancedMesh, Matrix4, RepeatWrapping, SRGBColorSpace,
   type Mesh, type MeshStandardMaterial, type Texture
 } from 'three'
+import { decayMap } from './patina'
 import { scuffMap } from './surface'
+
+// Match `Era` and `Body` in render/.
+export const eras={present:0,future:1}
+export const bodies={station:0,train:1,ruins:2}
 
 // Page side of the Odin package in render/. It draws to the canvas #odin.
 export type Renderer={
@@ -13,18 +18,24 @@ export type Renderer={
   // Draws the frame `time` seconds after the start, on top of the ones before it.
   render_frame(
     x:number,y:number,z:number,yaw:number,pitch:number,fov:number,
-    time:number,walking:number,trainNose:number,trainSpeed:number
+    time:number,walking:number,trainNose:number,trainSpeed:number,
+    age:number // From 0 in 2026 to 1 in 2126.
   ):void
-  // Captures what has been added so far, for reflections in every later frame.
-  render_reflections(trainNose:number):void
+  // Captures what has been added to one of `eras` so far, for reflections in its
+  // later frames.
+  render_reflections(era:number,trainNose:number):void
+  // Ripples the puddles of 2126 around a foot that lands at `time`.
+  render_footstep(x:number,z:number,time:number):void
   // Outside an eclipse `seconds` is negative. The arguments are `transit.field`.
   render_eclipse(seconds:number,night:number,disk:number,crossingZ:number):void
-  // Draws the static shadow map once. Later changes to the meshes have no effect.
-  castShadows(meshes:Mesh[]):void
-  // Adds the station's batched meshes to every later frame, in their own materials
-  // rather than `lightMaterials`'s. Odin lays the platform paving itself. It also
-  // moves the train, whose meshes come from `buildTrain`.
-  drawMeshes(meshes:Mesh[],isTrain?:boolean):void
+  // Draws the static shadow map of one of `eras` once. Later changes to the meshes
+  // have no effect.
+  castShadows(meshes:Mesh[],era:number):void
+  // Adds the batched meshes of one of `bodies` to every later frame, in their own
+  // materials rather than `lightMaterials`'s. Odin lays the platform paving itself
+  // and has its own fish and falling leaves. It also moves the train, whose meshes
+  // come from `buildTrain`.
+  drawMeshes(meshes:Mesh[],body:number):void
   // Lets tickets with this printed on them, and embers, float during the eclipse.
   floatDebris(ticket:Texture):void
 }
@@ -32,10 +43,14 @@ type Exports=Omit<Renderer,'castShadows'|'drawMeshes'|'floatDebris'> & {
   memory:WebAssembly.Memory
   render_alloc(size:number):number
   render_cast(positions:number,vertices:number,indices:number,count:number,instances:number,copies:number,twoSided:boolean):void
-  render_cut_out(uvs:number,rgba:number,width:number,height:number,cutoff:number):void
-  render_shadows():void
-  render_paint(vertices:number,vertexCount:number,indices:number,count:number,instances:number,copies:number,isTrain:boolean):void
-  render_textured(vertices:number,vertexCount:number,indices:number,count:number,material:number,isTrain:boolean):void
+  render_cut_out(uvs:number,rgba:number,width:number,height:number,cutoff:number,sways:boolean):void
+  render_shadows(era:number):void
+  render_paint(vertices:number,vertexCount:number,indices:number,count:number,instances:number,copies:number,body:number,twoSided:boolean):void
+  render_textured(vertices:number,vertexCount:number,indices:number,count:number,material:number,body:number):void
+  render_plant(
+    vertices:number,vertexCount:number,indices:number,count:number,
+    kind:number,roughness:number,cutoff:number,picture:number,anisotropy:number
+  ):void
   render_picture(width:number,height:number,srgb:boolean):number
   render_debris(print:number):void
   render_loaded(asset:number,data:number,size:number):void
@@ -57,6 +72,7 @@ function canvasPixels(canvas:HTMLCanvasElement) {
 
 async function read(name:string) {
   if(name==='scuffs')return canvasPixels(scuffMap().image as HTMLCanvasElement)
+  if(name==='erosion')return (await decayMap()).image.data as Uint8Array
   const response=await fetch(import.meta.env.BASE_URL+name)
   if(!response.ok)throw Error(`${name}: ${response.status}`)
   return new Uint8Array(await response.arrayBuffer())
@@ -81,11 +97,12 @@ function transforms(mesh:Mesh) {
   return data
 }
 
-// Matches `Paint_Vertex` in render/paint.odin. Batched paint keeps its color in
-// the vertices and its roughness and metalness in the UVs.
+// Matches `Paint_Vertex` in render/paint.odin. Batched paint keeps its roughness
+// and metalness in the UVs.
 function paintVertices(mesh:Mesh) {
   const {position,normal,uv,color,emissiveGain}=mesh.geometry.attributes
   const material=mesh.material as MeshStandardMaterial
+  const isPaint=material.userData.finish==='paint'
   const reals=new Float32Array(position.count*8)
   const signed=new Int16Array(reals.buffer),unsigned=new Uint16Array(reals.buffer)
   for(let i=0;i<position.count;i++){
@@ -96,11 +113,11 @@ function paintVertices(mesh:Mesh) {
     signed[short+6]=Math.round(normal.getX(i)*32767)
     signed[short+7]=Math.round(normal.getY(i)*32767)
     signed[short+8]=Math.round(normal.getZ(i)*32767)
-    signed[short+9]=Math.round((color?uv.getY(i):material.metalness)*32767)
+    signed[short+9]=Math.round((isPaint?uv.getY(i):material.metalness)*32767)
     unsigned[short+10]=Math.round((color?color.getX(i):material.color.r)*65535)
     unsigned[short+11]=Math.round((color?color.getY(i):material.color.g)*65535)
     unsigned[short+12]=Math.round((color?color.getZ(i):material.color.b)*65535)
-    unsigned[short+13]=Math.round((color?uv.getX(i):material.roughness)*65535)
+    unsigned[short+13]=Math.round((isPaint?uv.getX(i):material.roughness)*65535)
     reals[i*8+7]=emissiveGain?.getX(i)??0
   }
   return reals
@@ -127,6 +144,41 @@ function texturedVertices(mesh:Mesh) {
   return reals
 }
 
+// Matches `Plant_Vertex` in render/plants.odin.
+function plantVertices(mesh:Mesh) {
+  const {position,normal,uv,color}=mesh.geometry.attributes
+  const reals=new Float32Array(position.count*10)
+  const signed=new Int16Array(reals.buffer)
+  for(let i=0;i<position.count;i++){
+    reals[i*10]=position.getX(i)
+    reals[i*10+1]=position.getY(i)
+    reals[i*10+2]=position.getZ(i)
+    signed[i*20+6]=Math.round(normal.getX(i)*32767)
+    signed[i*20+7]=Math.round(normal.getY(i)*32767)
+    signed[i*20+8]=Math.round(normal.getZ(i)*32767)
+    reals[i*10+5]=uv.getX(i)
+    reals[i*10+6]=uv.getY(i)
+    reals[i*10+7]=color.getX(i)
+    reals[i*10+8]=color.getY(i)
+    reals[i*10+9]=color.getZ(i)
+  }
+  return reals
+}
+
+// Matches `Plant_Kind` in render/plants.odin. Only the plants of 2126 have colored
+// vertices.
+const plantFinishes=['groundcover','crown','riverGrass','pond']
+function plantKind({userData,vertexColors}:MeshStandardMaterial) {
+  return vertexColors?plantFinishes.indexOf(userData.finish):-1
+}
+
+// Matches `Wear` in render/textured.odin.
+function wear(material:MeshStandardMaterial,body:number) {
+  const isAlive=material.userData.organic || (material.alphaTest && material.side===DoubleSide)
+  if(body!==bodies.ruins || isAlive)return 0
+  return material.userData.finish==='enamel'?2:1
+}
+
 // Matches `Variant` in render/textured.odin.
 function variant(material:MeshStandardMaterial) {
   const twoSided=material.side===DoubleSide
@@ -138,7 +190,7 @@ function variant(material:MeshStandardMaterial) {
 
 // Matches `Textured_Material` in render/textured.odin. Leaves out metalness maps,
 // which `lightMaterials` does not use either.
-function texturedMaterial(material:MeshStandardMaterial,id:(texture:Texture|null)=>number) {
+function texturedMaterial(material:MeshStandardMaterial,body:number,id:(texture:Texture|null)=>number) {
   const {color,map,normalMap,emissiveMap,userData}=material
   const packed=!!map && material.roughnessMap===map
   const reals=new Float32Array(20)
@@ -147,14 +199,16 @@ function texturedMaterial(material:MeshStandardMaterial,id:(texture:Texture|null
     material.opacity,material.roughness,material.metalness,
     normalMap?material.normalScale.x:0,material.alphaTest,packed?1:0
   ],3)
-  new Int32Array(reals.buffer).set([
+  const integers=new Int32Array(reals.buffer)
+  integers[9]=wear(material,body)
+  integers.set([
     id(map),id(normalMap),id(packed?null:material.roughnessMap),id(userData.atlasEmissive?map:emissiveMap),
     variant(material),map?.wrapS===RepeatWrapping?1:0,map?.anisotropy??1
   ],12)
   return reals
 }
 
-function castShadows(exports:Exports,meshes:Mesh[]) {
+function castShadows(exports:Exports,meshes:Mesh[],era:number) {
   for(const mesh of meshes){
     const {position,uv}=mesh.geometry.attributes
     const index=mesh.geometry.index!
@@ -169,11 +223,14 @@ function castShadows(exports:Exports,meshes:Mesh[]) {
       const canvas=material.map!.image as HTMLCanvasElement
       exports.render_cut_out(
         give(exports,uv.array as Float32Array),give(exports,canvasPixels(canvas)),
-        canvas.width,canvas.height,material.alphaTest
+        canvas.width,canvas.height,material.alphaTest,!!material.userData.sway
       )
+    }else if(material.userData.sway){
+      const opaque=new Uint8Array(4).fill(255)
+      exports.render_cut_out(give(exports,uv.array as Float32Array),give(exports,opaque),1,1,-1,true)
     }
   }
-  exports.render_shadows()
+  exports.render_shadows(era)
 }
 
 export function loadRenderer():Promise<Renderer> {
@@ -202,7 +259,7 @@ export function loadRenderer():Promise<Renderer> {
     return id
   }
 
-  const drawMeshes=(meshes:Mesh[],isTrain=false)=>{
+  const drawMeshes=(meshes:Mesh[],body:number)=>{
     const {exports}=memory
     for(const mesh of meshes){
       const material=mesh.material as MeshStandardMaterial
@@ -211,13 +268,22 @@ export function loadRenderer():Promise<Renderer> {
       const vertices=mesh.geometry.attributes.position.count
       const index=mesh.geometry.index!
       const indices=give(exports,Uint32Array.from(index.array))
-      if(finish==='paint'||mesh instanceof InstancedMesh){
+      const kind=plantKind(material)
+      if(kind>=0){
+        exports.render_plant(
+          give(exports,plantVertices(mesh)),vertices,indices,index.count,
+          kind,material.roughness,material.alphaTest||-1,textureId(material.map),material.map?.anisotropy??1
+        )
+      }else if(finish==='paint'||material.vertexColors||mesh instanceof InstancedMesh){
         const instances=transforms(mesh)
-        exports.render_paint(give(exports,paintVertices(mesh)),vertices,indices,index.count,give(exports,instances),instances.length/16,isTrain)
+        exports.render_paint(
+          give(exports,paintVertices(mesh)),vertices,indices,index.count,
+          give(exports,instances),instances.length/16,body,material.side===DoubleSide
+        )
       }else{
         exports.render_textured(
           give(exports,texturedVertices(mesh)),vertices,indices,index.count,
-          give(exports,texturedMaterial(material,textureId)),isTrain
+          give(exports,texturedMaterial(material,body,textureId)),body
         )
       }
     }
@@ -241,7 +307,7 @@ export function loadRenderer():Promise<Renderer> {
       },
       ready:()=>resolve({
         ...memory.exports,
-        castShadows:meshes=>castShadows(memory.exports,meshes),
+        castShadows:(meshes,era)=>castShadows(memory.exports,meshes,era),
         drawMeshes,
         floatDebris:ticket=>memory.exports.render_debris(textureId(ticket))
       }),

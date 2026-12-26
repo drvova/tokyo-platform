@@ -18,9 +18,15 @@ Asset :: enum i32 {
 	Corrugated_Iron_Normal,
 	Ballast,
 	Ballast_Normal,
+	Rust,
+	Moss,
+	Litter,
+	Sunrise,
+	Summer,
 	Scuffs,
-	Probes,
-	Sky,
+	Erosion,
+	Daylight, // Probes.
+	Afterlight, // Likewise, in 2126.
 }
 
 @(private, rodata)
@@ -35,13 +41,21 @@ asset_names := [Asset]string {
 	.Corrugated_Iron_Normal = "textures/corrugated_iron-normal.ktx2",
 	.Ballast                = "textures/ballast.ktx2",
 	.Ballast_Normal         = "textures/ballast-normal.ktx2",
+	.Rust                   = "textures/rusty_metal_04.ktx2",
+	.Moss                   = "textures/concrete_moss.ktx2",
+	.Litter                 = "textures/forest_floor.ktx2",
+	.Sunrise                = "textures/sunrise.ktx2",
+	.Summer                 = "textures/summer.ktx2",
 	.Scuffs                 = "scuffs",
-	.Probes                 = "daylight.bin",
-	.Sky                    = "textures/sunrise.ktx2",
+	.Erosion                = "erosion",
+	.Daylight               = "daylight.bin",
+	.Afterlight             = "afterlight.bin",
 }
 
 @(private)
 SCUFFS_SIZE :: 2048
+@(private)
+EROSION_SIZE :: 1024
 
 // Six directions side by side along x, half-float RGBA.
 @(private)
@@ -50,7 +64,7 @@ PROBES :: wgpu.Extent3D{32 * 6, 12, 224}
 @(private, require_results)
 upload_asset :: proc(asset: Asset, file: []byte) -> (texture: wgpu.Texture, ok: bool) {
 	switch asset {
-	case .Concrete ..= .Ballast_Normal, .Sky:
+	case .Concrete ..= .Summer:
 		source, err := ktx2.read(file)
 		if err != .None {
 			return nil, false
@@ -62,7 +76,12 @@ upload_asset :: proc(asset: Asset, file: []byte) -> (texture: wgpu.Texture, ok: 
 			return nil, false
 		}
 		return upload_channel(file, SCUFFS_SIZE, SCUFFS_SIZE, 0), true
-	case .Probes:
+	case .Erosion:
+		if len(file) != EROSION_SIZE * EROSION_SIZE * 4 {
+			return nil, false
+		}
+		return upload_repeating(file, EROSION_SIZE), true
+	case .Daylight, .Afterlight:
 		row := PROBES.width * 8
 		if len(file) != int(row * PROBES.height * PROBES.depthOrArrayLayers) {
 			return nil, false
@@ -88,6 +107,17 @@ upload_blocks :: proc(source: ktx2.Texture) -> wgpu.Texture {
 		rows := ktx2.blocks(ktx2.mip_extent(source.height, i))
 		write_texture(texture, u32(i), level, columns * ktx2.BLOCK_BYTES, rows, {columns * 4, rows * 4, 1})
 	}
+	return texture
+}
+
+// A square of RGBA rows, with mipmaps.
+@(private, require_results)
+upload_repeating :: proc(texels: []byte, size: u32) -> wgpu.Texture {
+	levels := full_levels(size, size)
+	extent := wgpu.Extent3D{size, size, 1}
+	texture := create_texture(.RGBA8Unorm, extent, levels, usage = {.TextureBinding, .CopyDst, .RenderAttachment})
+	write_texture(texture, 0, texels, size * 4, size, extent)
+	fill_mipmaps(texture, .RGBA8Unorm, levels)
 	return texture
 }
 

@@ -12,7 +12,7 @@ import { yieldPage } from './startup'
 
 // A seamless breakup field. Branching cracks and the broad lower-frequency
 // weather pattern use different scales so consecutive slabs age differently.
-async function decayMap(){
+export async function decayMap(){
   const n=1024,rng=random(101027)
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=n

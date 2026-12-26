@@ -17,6 +17,8 @@ struct Frame {
   night: f32,
   disk: f32,
   crossing_z: f32,
+  is_future: u32, // Whether this is 2126.
+  time: f32, // Seconds, for the breeze and the water.
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var probes: texture_3d<f32>;
@@ -33,6 +35,16 @@ struct Placement {
   is_train: u32,
 }
 @group(0) @binding(8) var<uniform> placement: Placement;
+
+// What a century has left on the station. See ruin.wgsl and water.wgsl.
+@group(0) @binding(9) var repeating: sampler; // For photographs.
+@group(0) @binding(10) var erosion: texture_2d<f32>; // Stains, cracks and grain.
+@group(0) @binding(11) var rust: texture_2d<f32>;
+@group(0) @binding(12) var moss: texture_2d<f32>;
+@group(0) @binding(13) var litter: texture_2d<f32>;
+@group(0) @binding(14) var asphalt: texture_2d<f32>;
+@group(0) @binding(15) var banks: texture_2d<f32>; // How far inside a puddle, in meters.
+@group(0) @binding(16) var tiled: sampler; // For generated maps.
 
 // Interleaved gradient noise, which any few neighboring pixels spread evenly.
 fn pixel_noise(pixel: vec2f) -> f32 {
@@ -107,9 +119,9 @@ fn station_shadow(position: vec3f, pixel: vec2f) -> f32 {
 }
 
 // Soft shadow of the passing train: how much of the sunbeam its box covers. The
-// train lies inside its own box, so it is left out.
+// train lies inside its own box, so it is left out. None run in 2126.
 fn train_shadow(position: vec3f) -> f32 {
-  if (placement.is_train != 0) {
+  if (placement.is_train != 0 || frame.is_future != 0) {
     return 1;
   }
   let a = (vec3f(-7.42, -.37, frame.train_nose - TRAIN_LENGTH) - position) / frame.sun;
@@ -209,7 +221,8 @@ fn reflected(s: Surface, arriving: vec3f) -> Lit {
 
   let dielectric = scatter(vec3f(DIELECTRIC), dfg);
   let metal = scatter(s.color, dfg);
-  let indirect = probe_light(s.position, s.normal) * (diffuse * (1 - dielectric.single - dielectric.multiple)
+  let gain = select(1., 1.28, frame.is_future != 0);
+  let indirect = gain * probe_light(s.position, s.normal) * (diffuse * (1 - dielectric.single - dielectric.multiple)
     + mix(dielectric.multiple, metal.multiple, s.metalness))
     + reflected_light(to_eye, s.normal, roughness) * mix(dielectric.single, metal.single, s.metalness);
   return Lit(direct, indirect);

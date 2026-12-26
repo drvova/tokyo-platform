@@ -9,6 +9,7 @@ struct Finish {
   normal_strength: f32, // Zero without a normal map.
   cutoff: f32,
   packed_roughness: f32, // One when the color map keeps roughness in its alpha.
+  wear: u32, // Matches `Wear` in textured.odin.
 }
 @group(1) @binding(0) var<uniform> finish: Finish;
 @group(1) @binding(1) var color_map: texture_2d<f32>;
@@ -41,7 +42,11 @@ fn surface(in: Varyings, base: vec4f, front: bool) -> Surface {
   let measured = textureSample(roughness_map, texels, in.uv).g;
   let glow = textureSample(glow_map, texels, in.uv).rgb * in.glow;
   let roughness = finish.roughness * measured * mix(1, base.a, finish.packed_roughness);
-  return Surface(in.position, geometry_normal, normal, base.rgb * finish.tint, roughness, finish.metalness, glow);
+  let s = Surface(in.position, geometry_normal, normal, base.rgb * finish.tint, roughness, finish.metalness, glow);
+  if (finish.wear == 0) {
+    return s;
+  }
+  return ruined(s, finish.wear == 2);
 }
 
 @fragment
@@ -65,24 +70,7 @@ fn cut_out(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec
 fn leaves(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(color_map, texels, in.uv);
   let s = surface(in, base, front);
-  // Stems painted into the texture are redder than leaves, and block light.
-  let stem = 1 - smoothstep(-.005, .04, base.g - base.r);
-  let thickness = 1.04 - smoothstep(.04, .45, base.g) * .51 + stem * 4;
-  let depth = vec3f(.82, .73, 1.95) * thickness;
-  let pigment = saturate(s.color);
-  let transmission = mix(pigment, sqrt(pigment), .54) * exp(-depth);
-
-  // Leaves are flat, so shadows are looked up on their sunward side.
-  let sun = sunlight(s.position, s.position + frame.sun * .019, in.clip.xy);
-  let behind = -dot(s.normal, frame.sun);
-  let ahead = -dot(normalize(frame.eye - s.position), frame.sun);
-  // Henyey-Greenstein scattering, mostly forwards.
-  let phase = (1 - .52 * .52) * pow(max(.01, 1 + .52 * .52 - ahead * 2 * .52), -1.5);
-  let filtered = transmission * exp(-depth * .42 * (1 - abs(behind)));
-  var light = reflected(s, sun);
-  light.key += sun / PI * filtered * max(0., (behind + .24) / 1.24) * (.63 + phase * .33);
-  light.bounce += probe_light(s.position, -s.normal) * transmission * .46;
-  let color = leaving(s, light, in.clip);
+  let color = shade_leaf(s, twig_thickness(base), in.clip);
   if (base.a <= finish.cutoff) {
     discard;
   }

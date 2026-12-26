@@ -1,35 +1,29 @@
-// The camera: motion blur, a wide lens, glare, exposure and grain, encoded as sRGB.
+// The camera: motion blur, a wide lens, glare, exposure and grain.
 
 @group(1) @binding(2) var scene: texture_2d<f32>;
 @group(1) @binding(3) var occlusion: texture_2d<f32>;
 @group(1) @binding(4) var shafts: texture_2d<f32>;
 @group(1) @binding(5) var bloom: texture_2d<f32>; // One level for each radius.
 
-const EXPOSURE = 1.08;
+// How each year is graded.
+struct Grade {
+  exposure: f32,
+  bloom: f32,
+  shafts: f32,
+  glare: vec3f,
+  vignette: f32,
+  saturation: f32,
+  shadows: vec3f, // Tints, by brightness.
+  highlights: vec3f,
+  lift: vec3f, // Added to the darkest tones.
+  grain: f32,
+}
+const DAWN = Grade(1.08, .105, 1, vec3f(1), .204, .868, vec3f(1), vec3f(1), vec3f(.0015, .006, .012), .025);
+const SUMMER = Grade(1.15, .063, .82, vec3f(.71, 1.26, 2.1), .109, 1.086, vec3f(.78, .996, 1.17),
+  vec3f(1.014, 1.005, .978), vec3f(.0075, .018, .025), .016);
 
 fn scene_at(place: vec2f) -> vec3f {
   return textureSampleLevel(scene, clamped, flip(place), 0).rgb;
-}
-
-// Blends the four nearest texels of a smaller image, favoring those whose distance,
-// kept in `channel`, is close to `away`.
-fn enlarge(small: texture_2d<f32>, channel: u32, place: vec2f, away: f32, nearest: f32, softness: f32, sharpness: f32) -> vec3f {
-  let size = vec2f(textureDimensions(small));
-  let f = flip(place) * size - .5;
-  let base = floor(f);
-  let part = f - base;
-  var sum = vec3f();
-  var weights = 0.;
-  for (var i = 0; i < 4; i++) {
-    let corner = vec2f(f32(i & 1), f32(i >> 1));
-    let s = textureLoad(small, vec2u(clamp(base + corner, vec2f(), size - 1)), 0);
-    let gap = abs(s[channel] - away) / max(away, nearest);
-    let share = mix(1 - part, part, corner);
-    let weight = share.x * share.y / (softness + gap * gap * sharpness);
-    sum += s.rgb * weight;
-    weights += weight;
-  }
-  return sum / weights;
 }
 
 // Smears `color` along its path since the last frame, as far as the shutter is open.
@@ -54,16 +48,6 @@ fn blurred(place: vec2f, p: vec3f, color: vec3f) -> vec3f {
     weights += weight;
   }
   return mix(color, sum / max(weights, 1.), smoothstep(1., 3.5, extent) * .76);
-}
-
-// Bright pixels are lit directly, so nothing around them takes their light.
-fn occluded(place: vec2f, away: f32, color: vec3f) -> vec3f {
-  let brightness = dot(color, vec3f(.33));
-  if (brightness >= 1 || away > 40) {
-    return color;
-  }
-  let open = enlarge(occlusion, 1, place, away, .15, .002, 180).r;
-  return color * mix(open, 1., smoothstep(.35, 1., brightness));
 }
 
 // Glare, a star and a faint ghost while the sun is in the picture and unobstructed.
@@ -94,9 +78,18 @@ fn shoulder(light: vec3f) -> vec3f {
   return saturate(x * (x * 2.46 + .04) / (x * (x * 2.43 + .76) + .147));
 }
 
-@fragment
-fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
-  let lens = flip(at.xy / frame.viewport) * 2 - 1;
+struct Developed {
+  color: vec3f,
+  place: vec2f, // Where the lens took it from.
+  grain: f32,
+}
+
+fn develop(at: vec2f) -> Developed {
+  var grade = DAWN;
+  if (frame.is_future != 0) {
+    grade = SUMMER;
+  }
+  let lens = flip(at / frame.viewport) * 2 - 1;
   let edge = dot(lens, lens);
   let warped = lens * (.935 + edge * .032);
   var place = warped * .5 + .5;
@@ -121,7 +114,10 @@ fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
   if (post.is_moving != 0) {
     color = blurred(place, p, color);
   }
-  color = occluded(place, -p.z, color);
+  // The water has already done this in 2126.
+  if (frame.is_future == 0) {
+    color = occluded(occlusion, place, -p.z, color);
+  }
 
   // Nothing glows inside the black disk.
   var hole = 0.;
@@ -137,15 +133,31 @@ fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
   }
   let air = enlarge(shafts, 3, place, -p.z, .5, .004, 120);
   color += (1 - hole * .94)
-    * (glow * (.105 + frame.night * .046) + air * mix(vec3f(1), vec3f(.42, .17, .074) * frame.disk, frame.night));
-  color += (1 - frame.night) * glare(place) + vec3f(.19, .154, .102) * flash;
-  color *= 1 - .204 * edge;
+    * (glow * (grade.bloom + frame.night * .046) + air * mix(vec3f(grade.shafts), vec3f(.42, .17, .074) * frame.disk, frame.night));
+  color += (1 - frame.night) * glare(place) * grade.glare + vec3f(.19, .154, .102) * flash;
+  color *= 1 - grade.vignette * edge;
 
-  var tone = shoulder(color * EXPOSURE);
+  var tone = shoulder(color * grade.exposure);
   let luma = dot(tone, vec3f(.23, .69, .08));
-  tone = mix(vec3f(luma), tone, .868) + vec3f(.0015, .006, .012) * (1 - smoothstep(0., .32, luma));
-  tone = max(tone, vec3f());
-  let encoded = select(pow(tone, vec3f(.41666)) * 1.055 - .055, tone * 12.92, tone <= vec3f(.0031308));
+  tone = mix(vec3f(luma), tone, grade.saturation) * mix(grade.shadows, grade.highlights, smoothstep(.03, .55, luma));
+  tone += grade.lift * (1 - smoothstep(0., .32, luma));
   let grain = pixel_noise(vec2f(at.x, frame.viewport.y - at.y) + fract(post.time * 13) * 243) - .5;
-  return vec4f(encoded + grain * (.025 - luma * .012), 1);
+  return Developed(max(tone, vec3f()), place, grain * (grade.grain - luma * .012));
+}
+
+@fragment
+fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  let shot = develop(at.xy);
+  return vec4f(encode(shot.color) + shot.grain, 1);
+}
+
+// Leaves the light linear for crossing.wgsl, with the distance to what is seen.
+@fragment
+fn still(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  let shot = develop(at.xy);
+  var away = max(1., -seen(shot.place).z);
+  if (frame.is_future != 0) {
+    away = textureSampleLevel(scene, clamped, flip(shot.place), 0).a;
+  }
+  return vec4f(shot.color + shot.grain, away);
 }

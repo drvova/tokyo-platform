@@ -105,8 +105,6 @@ pavings_init :: proc(p: ^Pavings) {
 		texture_entry(1, ._2D),
 		texture_entry(2, ._2D),
 		texture_entry(3, ._2D),
-		texture_entry(4, ._2D),
-		sampler_entry(5),
 	})
 	attributes := [?]wgpu.VertexAttribute {
 		{format = .Float32x3, offset = u64(offset_of(Paving_Vertex, position)), shaderLocation = 0},
@@ -114,7 +112,7 @@ pavings_init :: proc(p: ^Pavings) {
 		{format = .Float32x2, offset = u64(offset_of(Paving_Vertex, uv)), shaderLocation = 2},
 	}
 	p.pipeline = create_pipeline(
-		STATION_SHADER + #load("paving.wgsl", string),
+		STATION_SHADER + RUIN_SHADER + #load("paving.wgsl", string),
 		{r.frame_layout, p.layout},
 		{{
 			stepMode       = .Vertex,
@@ -129,7 +127,6 @@ pavings_init :: proc(p: ^Pavings) {
 
 @(private)
 pavings_bind :: proc(p: ^Pavings) {
-	sampler := surface_sampler(.Repeat)
 	for &bindings, paving in p.bindings {
 		bindings = bind_group(p.layout, {
 			{
@@ -138,9 +135,7 @@ pavings_bind :: proc(p: ^Pavings) {
 			},
 			{textureView = r.textures[paving_maps[paving][0]]},
 			{textureView = r.textures[paving_maps[paving][1]]},
-			{textureView = r.textures[.Asphalt]},
 			{textureView = r.textures[.Scuffs]},
-			{sampler = sampler},
 		})
 	}
 }
@@ -162,4 +157,10 @@ pavings_draw :: proc(p: ^Pavings, pass: wgpu.RenderPassEncoder) {
 linear :: proc "contextless" (channel: u8) -> f32 {
 	c := f32(channel) / 255
 	return c / 12.92 if c <= .04045 else math.pow((c + .055) / 1.055, 2.4)
+}
+
+// Linear light from an sRGB color, 0xRRGGBB.
+@(private, require_results)
+linear_color :: proc "contextless" (hex: u32) -> [3]f32 {
+	return {linear(u8(hex >> 16)), linear(u8(hex >> 8)), linear(u8(hex))}
 }

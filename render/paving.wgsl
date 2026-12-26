@@ -9,9 +9,7 @@ struct Finish {
 @group(1) @binding(0) var<uniform> finish: Finish;
 @group(1) @binding(1) var color_map: texture_2d<f32>; // Roughness in alpha.
 @group(1) @binding(2) var normal_map: texture_2d<f32>;
-@group(1) @binding(3) var asphalt: texture_2d<f32>;
-@group(1) @binding(4) var abrasions: texture_2d<f32>;
-@group(1) @binding(5) var repeating: sampler;
+@group(1) @binding(3) var abrasions: texture_2d<f32>;
 
 struct Varyings {
   @builtin(position) clip: vec4f,
@@ -61,5 +59,9 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let slope = sign(from_center) * bevel;
   let normal = normalize(mapped + vec3f(slope.x, 0, slope.y) * .184);
 
-  return vec4f(shade(Surface(in.position, geometry_normal, normal, color, roughness, 0, vec3f()), in.clip), 1);
+  var s = Surface(in.position, geometry_normal, normal, color, roughness, 0, vec3f());
+  if (frame.is_future != 0) {
+    s = overgrown(s);
+  }
+  return vec4f(shade(s, in.clip), 1);
 }

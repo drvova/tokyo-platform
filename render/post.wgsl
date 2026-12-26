@@ -16,6 +16,7 @@ struct Post {
   train_speed: f32,
   is_first: u32, // Whether there is no last frame to draw on.
   is_moving: u32, // Whether the viewer or the train has moved since.
+  age: f32, // From 0 in 2026 to 1 in 2126.
 }
 
 @group(1) @binding(0) var<uniform> post: Post;
@@ -50,10 +51,46 @@ fn seen(place: vec2f) -> vec3f {
   return vec3f((place * 2 - 1) * post.half_extent * d, -d);
 }
 
+// Display encoding, sRGB.
+fn encode(light: vec3f) -> vec3f {
+  return select(pow(light, vec3f(.41666)) * 1.055 - .055, light * 12.92, light <= vec3f(.0031308));
+}
+
+// Blends the four nearest texels of a smaller image, favoring those whose distance,
+// kept in `channel`, is close to `away`.
+fn enlarge(small: texture_2d<f32>, channel: u32, place: vec2f, away: f32, nearest: f32, softness: f32, sharpness: f32) -> vec3f {
+  let size = vec2f(textureDimensions(small));
+  let f = flip(place) * size - .5;
+  let base = floor(f);
+  let part = f - base;
+  var sum = vec3f();
+  var weights = 0.;
+  for (var i = 0; i < 4; i++) {
+    let corner = vec2f(f32(i & 1), f32(i >> 1));
+    let s = textureLoad(small, vec2u(clamp(base + corner, vec2f(), size - 1)), 0);
+    let gap = abs(s[channel] - away) / max(away, nearest);
+    let share = mix(1 - part, part, corner);
+    let weight = share.x * share.y / (softness + gap * gap * sharpness);
+    sum += s.rgb * weight;
+    weights += weight;
+  }
+  return sum / weights;
+}
+
+// Bright pixels are lit directly, so nothing around them takes their light.
+fn occluded(occlusion: texture_2d<f32>, place: vec2f, away: f32, color: vec3f) -> vec3f {
+  let brightness = dot(color, vec3f(.33));
+  if (brightness >= 1 || away > 40) {
+    return color;
+  }
+  let open = enlarge(occlusion, 1, place, away, .15, .002, 180).r;
+  return color * mix(open, 1., smoothstep(.35, 1., brightness));
+}
+
 // Where the last frame drew what is now at `position` in view space.
 fn previous_clip(position: vec3f) -> vec4f {
   var world = (post.camera * vec4f(position, 1)).xyz;
-  if (abs(world.x - TRAIN_X) < 1.55 && world.y > -.9 && world.y < 3.99
+  if (frame.is_future == 0 && abs(world.x - TRAIN_X) < 1.55 && world.y > -.9 && world.y < 3.99
     && world.z < frame.train_nose && world.z > frame.train_nose - TRAIN_LENGTH) {
     world.z -= post.train_speed * post.elapsed;
   }

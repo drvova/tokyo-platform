@@ -2,10 +2,9 @@
 // whose far side bends over and below the shadow.
 
 @group(1) @binding(2) var eddies: texture_2d<f32>; // Noise.
-@group(1) @binding(3) var repeating: sampler;
 
 fn noise(at: vec2f) -> vec4f {
-  return textureSampleLevel(eddies, repeating, at / 256, 0);
+  return textureSampleLevel(eddies, tiled, at / 256, 0);
 }
 
 // Needs derivatives, so call it under uniform control flow.
@@ -14,7 +13,7 @@ fn cloud(start: vec2f) -> f32 {
   var p = start;
   var v = 0.;
   for (var i = 0; i < 6; i++) {
-    v += textureSample(eddies, repeating, p / 256).r * exp2(f32(i) * -.8);
+    v += textureSample(eddies, tiled, p / 256).r * exp2(f32(i) * -.8);
     p = spin * p + vec2f(4.7, 3.2);
   }
   return v * .457;
@@ -87,7 +86,7 @@ fn eclipsed_sky(ray: vec3f, daylight: vec3f) -> vec3f {
   let far_glow = east_glow * select(.42, 1.21, above);
   color += plasma(length(far), atan2(abs(far.y), far.x), t, far_glow) * smoothstep(1., 1.04, d);
   color *= smoothstep(.986, 1.009, d);
-  let flare = textureSampleLevel(eddies, repeating, p * .054 + vec2f(t * .024, t * .006), 0).r;
+  let flare = textureSampleLevel(eddies, tiled, p * .054 + vec2f(t * .024, t * .006), 0).r;
   color += vec3f(1, .56, .227) * (.52 + flare) * east_glow * (exp(rim * -166) * 8.4 + exp(rim * -24) * .87);
 
   // The near side crosses in front of the shadow.

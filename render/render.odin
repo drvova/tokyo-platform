@@ -34,14 +34,6 @@ DEPTH_FORMAT   :: wgpu.TextureFormat.Depth32Float
 DISPLAY_FORMAT :: wgpu.TextureFormat.BGRA8Unorm
 
 @(private)
-SUN_DIRECTION     :: [3]f32{.55, .245, -.8} // Not normalized.
-@(private)
-SUN_POWER         :: [3]f32{15.8, 9.18, 4.77}
-@(private)
-FOG_COLOR         :: [3]f32{.65, .556, .46}
-@(private)
-FOG_DENSITY       :: .0076
-@(private)
 NIGHT_FOG_COLOR   :: [3]f32{.037, .082, .106}
 @(private)
 NIGHT_FOG_DENSITY :: .0106
@@ -66,6 +58,8 @@ FAR  :: 420
 // What every shader lit by the station starts with.
 @(private)
 STATION_SHADER :: #load("station.wgsl", string) + #load("eclipse.wgsl", string)
+@(private)
+RUIN_SHADER    :: #load("ruin.wgsl", string)
 
 // Matches `Frame` in station.wgsl.
 @(private)
@@ -82,7 +76,9 @@ Frame :: struct {
 	viewport:         [2]f32,
 	night, disk:      f32,
 	crossing_z:       f32,
-	_:                [3]f32,
+	is_future:        b32,
+	time:             f32,
+	_:                f32,
 }
 #assert(size_of(Frame) == 224)
 
@@ -92,11 +88,12 @@ Eclipse :: struct {
 	seconds, night, disk, crossing_z: f32,
 }
 
-// What a mesh belongs to.
+// What a mesh belongs to. The page calls them by number.
 @(private)
-Body :: enum {
+Body :: enum i32 {
 	Station,
 	Train,
+	Ruins, // The station in 2126.
 }
 
 // Matches `Placement` in station.wgsl.
@@ -118,7 +115,7 @@ Renderer :: struct {
 	frame_layout:   wgpu.BindGroupLayout,
 	placements:     [Body]wgpu.Buffer,
 	frame_bindings: [Body]wgpu.BindGroup,
-	sun:            wgpu.Buffer,
+	suns:           [Era]wgpu.Buffer, // From the world into the shadow map.
 	shadows:        Shadows,
 	paving:         Pavings,
 	paint:          Paint,
@@ -126,9 +123,12 @@ Renderer :: struct {
 	pictures:       [dynamic]wgpu.TextureView, // From `render_picture`.
 	sky:            Sky,
 	debris:         Debris,
+	plants:         Plants,
+	drifters:       Drifters,
+	water:          Water,
 	eclipse:        Eclipse,
-	reflections:    wgpu.Texture,
-	mirror:         f32, // Strength of the reflections. Zero until `render_reflections`.
+	reflections:    [Era]wgpu.Texture,
+	mirror:         [Era]f32, // Strength of the reflections. Zero until `render_reflections`.
 	clamped:        wgpu.Sampler,
 	post:           Post,
 	target:         Target, // Remade whenever the canvas changes size.
@@ -196,19 +196,38 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 		shadow_sampler_entry(6),
 		texture_entry(7, .Cube),
 		uniform_entry(8),
+		sampler_entry(9),
+		texture_entry(10, ._2D),
+		texture_entry(11, ._2D),
+		texture_entry(12, ._2D),
+		texture_entry(13, ._2D),
+		texture_entry(14, ._2D),
+		texture_entry(15, ._2D),
+		sampler_entry(16),
+	})
+	r.clamped = wgpu.DeviceCreateSampler(device, &{
+		magFilter     = .Linear,
+		minFilter     = .Linear,
+		mipmapFilter  = .Linear,
+		lodMaxClamp   = 32,
+		maxAnisotropy = 1,
 	})
 	// New buffers hold zeros, which is where the station stays.
 	for &placement in r.placements {
 		placement = wgpu.DeviceCreateBuffer(device, &{usage = {.Uniform, .CopyDst}, size = size_of(Placement)})
 	}
-	sun_projection := sun_projection_matrix()
-	r.sun = wgpu.DeviceCreateBufferWithData(device, &{usage = {.Uniform}}, sun_projection)
+	for &sun, era in r.suns {
+		sun = wgpu.DeviceCreateBufferWithData(device, &{usage = {.Uniform}}, sun_projection_matrix(era))
+	}
 	shadows_init(&r.shadows)
 	pavings_init(&r.paving)
 	paint_init(&r.paint)
 	textured_init(&r.textured)
 	sky_init(&r.sky)
 	debris_init(&r.debris)
+	plants_init(&r.plants)
+	drifters_init(&r.drifters)
+	water_init(&r.water)
 	r.eclipse.seconds = -1
 	post_init(&r.post)
 
@@ -221,19 +240,19 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 @(private)
 create_bindings :: proc() {
 	dfg := upload_dfg()
-	r.reflections = create_texture(
-		SCENE_FORMAT,
-		{REFLECTION_SIZE, REFLECTION_SIZE, 6},
-		REFLECTION_LEVELS,
-		usage = {.RenderAttachment, .TextureBinding},
-	)
-	r.clamped = wgpu.DeviceCreateSampler(r.device, &{
-		magFilter     = .Linear,
-		minFilter     = .Linear,
-		mipmapFilter  = .Linear,
-		lodMaxClamp   = 32,
-		maxAnisotropy = 1,
-	})
+	banks := wgpu.TextureCreateView(create_banks())
+	repeating := surface_sampler(.Repeat)
+	tiled := surface_sampler(.Repeat, 1)
+	reflections: [Era]wgpu.TextureView
+	for &texture, era in r.reflections {
+		texture = create_texture(
+			SCENE_FORMAT,
+			{REFLECTION_SIZE, REFLECTION_SIZE, 6},
+			REFLECTION_LEVELS,
+			usage = {.RenderAttachment, .TextureBinding},
+		)
+		reflections[era] = cube_view(texture, 0, REFLECTION_LEVELS)
+	}
 	comparison := wgpu.DeviceCreateSampler(r.device, &{
 		magFilter     = .Linear,
 		minFilter     = .Linear,
@@ -241,18 +260,26 @@ create_bindings :: proc() {
 		lodMaxClamp   = 32,
 		maxAnisotropy = 1,
 	})
-	reflections := cube_view(r.reflections, 0, REFLECTION_LEVELS)
 	for &bindings, body in r.frame_bindings {
+		era := Era.Future if body == .Ruins else .Present
 		bindings = bind_group(r.frame_layout, {
 			{buffer = r.frame, size = size_of(Frame)},
-			{textureView = r.textures[.Probes]},
+			{textureView = r.textures[daylights[era].probes]},
 			{textureView = dfg},
 			{sampler = r.clamped},
-			{buffer = r.sun, size = size_of(matrix[4, 4]f32)},
-			{textureView = r.shadows.view},
+			{buffer = r.suns[era], size = size_of(matrix[4, 4]f32)},
+			{textureView = r.shadows.views[era]},
 			{sampler = comparison},
-			{textureView = reflections},
+			{textureView = reflections[era]},
 			{buffer = r.placements[body], size = size_of(Placement)},
+			{sampler = repeating},
+			{textureView = r.textures[.Erosion]},
+			{textureView = r.textures[.Rust]},
+			{textureView = r.textures[.Moss]},
+			{textureView = r.textures[.Litter]},
+			{textureView = r.textures[.Asphalt]},
+			{textureView = banks},
+			{sampler = tiled},
 		})
 	}
 	pavings_bind(&r.paving)
@@ -302,9 +329,10 @@ render_resize :: proc "c" (width, height: u32) {
 }
 
 // Draw the next frame, `time` seconds after the start. Angles and the vertical field
-// of view are in radians, and speeds in meters per second.
+// of view are in radians, and speeds in meters per second. `age` runs from 0 in 2026
+// to 1 in 2126. Between the two, both are drawn and one turns into the other.
 @(export)
-render_frame :: proc "c" (x, y, z, yaw, pitch, fov, time, walking, train_nose, train_speed: f32) {
+render_frame :: proc "c" (x, y, z, yaw, pitch, fov, time, walking, train_nose, train_speed, age: f32) {
 	context = runtime.default_context()
 	display := wgpu.SurfaceGetCurrentTexture(r.surface)
 	defer wgpu.TextureRelease(display.texture)
@@ -313,23 +341,49 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, time, walking, train_nose, t
 
 	t := &r.target
 	eye := [3]f32{x, y, z}
-	view := view_matrix(eye, yaw, pitch)
-	projection := projection_matrix(fov, t.size.x / t.size.y, NEAR, FAR)
-	jitter := post_jitter(&r.post, t)
-	shifted := projection
-	shifted[0, 2] = jitter.x
-	shifted[1, 2] = jitter.y
-	bodies := bit_set[Body]{.Station}
-	if train_nose - TRAIN_LENGTH < TRAIN_EXIT {
-		bodies += {.Train}
+	shot := Shot{
+		view        = view_matrix(eye, yaw, pitch),
+		projection  = projection_matrix(fov, t.size.x / t.size.y, NEAR, FAR),
+		time        = time,
+		walking     = walking,
+		train_speed = train_speed,
+		age         = age,
 	}
-	encoder := wgpu.DeviceCreateCommandEncoder(r.device)
-	defer wgpu.CommandEncoderRelease(encoder)
-	draw_scene(encoder, t.color.view, t.depth.view, eye, view, shifted, train_nose, bodies)
-	post_draw(&r.post, t, encoder, display_view, view, projection, jitter, time, walking, train_speed)
-	commands := wgpu.CommandEncoderFinish(encoder)
-	defer wgpu.CommandBufferRelease(commands)
-	wgpu.QueueSubmit(r.queue, {commands})
+	is_crossing := age > 0 && age < 1
+	if !is_crossing {
+		shot.jitter = post_jitter(&r.post, t)
+	}
+	shifted := shot.projection
+	shifted[0, 2] = shot.jitter.x
+	shifted[1, 2] = shot.jitter.y
+	for era in Era {
+		if !is_crossing && era != (.Future if age == 1 else .Present) {
+			continue
+		}
+		bodies := bit_set[Body]{.Ruins}
+		if era == .Present {
+			bodies = {.Station}
+			if train_nose - TRAIN_LENGTH < TRAIN_EXIT {
+				bodies += {.Train}
+			}
+		}
+		// Both years share the uniforms, so each is submitted before the next writes them.
+		encoder := wgpu.DeviceCreateCommandEncoder(r.device)
+		defer wgpu.CommandEncoderRelease(encoder)
+		draw_scene(encoder, t.color.view, t.depth.view, eye, shot.view, shifted, era, bodies, train_nose, time)
+		if is_crossing {
+			post_still(&r.post, t, encoder, era, shot)
+			if era == .Future {
+				post_cross(&r.post, t, encoder, display_view)
+			}
+		} else {
+			post_draw(&r.post, t, encoder, display_view, era, shot)
+		}
+		commands := wgpu.CommandEncoderFinish(encoder)
+		defer wgpu.CommandBufferRelease(commands)
+		wgpu.QueueSubmit(r.queue, {commands})
+	}
+	post_advance(&r.post, shot)
 }
 
 // Set how far the eclipse has come, for every later frame. `seconds` is negative
@@ -347,24 +401,29 @@ draw_scene :: proc(
 	color, depth: wgpu.TextureView,
 	eye: [3]f32,
 	view, projection: matrix[4, 4]f32,
-	train_nose: f32,
+	era: Era,
 	bodies: bit_set[Body],
+	train_nose, time: f32,
 ) {
+	daylight := daylights[era]
+	eclipse := r.eclipse if era == .Present else {seconds = -1}
 	wgpu.QueueWriteBuffer(r.queue, r.frame, 0, &Frame{
 		view        = view,
 		projection  = projection,
 		eye         = eye,
 		train_nose  = train_nose,
-		sun         = linalg.normalize(SUN_DIRECTION),
-		sun_power   = SUN_POWER,
-		mirror      = r.mirror,
-		fog_color   = linalg.lerp(FOG_COLOR, NIGHT_FOG_COLOR, r.eclipse.night),
-		fog_density = linalg.lerp(f32(FOG_DENSITY), NIGHT_FOG_DENSITY, r.eclipse.night),
-		seconds     = r.eclipse.seconds,
+		sun         = linalg.normalize(daylight.direction),
+		sun_power   = daylight.power,
+		mirror      = r.mirror[era],
+		fog_color   = linalg.lerp(daylight.fog_color, NIGHT_FOG_COLOR, eclipse.night),
+		fog_density = linalg.lerp(daylight.fog_density, NIGHT_FOG_DENSITY, eclipse.night),
+		seconds     = eclipse.seconds,
 		viewport    = r.target.size,
-		night       = r.eclipse.night,
-		disk        = r.eclipse.disk,
-		crossing_z  = r.eclipse.crossing_z,
+		night       = eclipse.night,
+		disk        = eclipse.disk,
+		crossing_z  = eclipse.crossing_z,
+		is_future   = era == .Future,
+		time        = time,
 	}, size_of(Frame))
 	train := Placement{origin = {TRAIN_X, 0, train_nose}, is_train = true}
 	wgpu.QueueWriteBuffer(r.queue, r.placements[.Train], 0, &train, size_of(train))
@@ -385,15 +444,21 @@ draw_scene :: proc(
 		},
 	})
 	defer wgpu.RenderPassEncoderRelease(pass)
-	wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.frame_bindings[.Station])
+	wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(era))
 	pavings_draw(&r.paving, pass)
 	paint_draw(&r.paint, pass, bodies)
 	textured_draw(&r.textured, r.textured.opaque[:], pass, bodies)
-	floats := debris_floats(&r.debris)
+	// The meshes before may have been the train's.
+	wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(era))
+	if era == .Future {
+		plants_draw(&r.plants, pass)
+		drifters_draw(&r.drifters, pass, time)
+	}
+	floats := era == .Present && debris_floats(&r.debris)
 	if floats {
 		tickets_draw(&r.debris, pass)
 	}
-	sky_draw(&r.sky, pass)
+	sky_draw(&r.sky, pass, era)
 	farther := sort_transparent(&r.textured, view, train.origin)
 	textured_draw(&r.textured, r.textured.transparent[:farther], pass, bodies)
 	if floats {
@@ -401,6 +466,12 @@ draw_scene :: proc(
 	}
 	textured_draw(&r.textured, r.textured.transparent[farther:], pass, bodies)
 	wgpu.RenderPassEncoderEnd(pass)
+}
+
+// For everything that no body owns.
+@(private, require_results)
+frame_bindings :: proc(era: Era) -> wgpu.BindGroup {
+	return r.frame_bindings[.Station if era == .Present else .Ruins]
 }
 
 @(private, require_results)

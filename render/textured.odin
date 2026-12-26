@@ -45,7 +45,16 @@ Textured_Finish :: struct {
 	normal_strength:  f32,
 	cutoff:           f32,
 	packed_roughness: f32,
-	_:                [3]f32,
+	wear:             Wear,
+	_:                [2]f32,
+}
+
+// What 2126 has done to a surface. Matches `finish.wear` in textured.wgsl.
+@(private)
+Wear :: enum u32 {
+	None, // Alive, or still in 2026.
+	Ruined,
+	Ruined_Enamel,
 }
 
 // An `Asset`, or a picture from `render_picture`. Negative for none.
@@ -98,7 +107,7 @@ textured_init :: proc(t: ^Textured) {
 		case .Leaves:  fragment = "leaves"
 		}
 		pipeline = create_pipeline(
-			STATION_SHADER + #load("textured.wgsl", string),
+			STATION_SHADER + RUIN_SHADER + #load("leaves.wgsl", string) + #load("textured.wgsl", string),
 			{r.frame_layout, t.layout},
 			{{
 				stepMode       = .Vertex,
@@ -149,14 +158,14 @@ sort_transparent :: proc(t: ^Textured, view: matrix[4, 4]f32, train: [3]f32) -> 
 	return
 }
 
-// Add a textured mesh to every later frame. Takes ownership of the memory, which
-// comes from `render_alloc`.
+// Add a textured mesh to every later frame with `body` in it. Takes ownership of the
+// memory, which comes from `render_alloc`.
 @(export)
 render_textured :: proc "c" (
 	vertices: [^]Textured_Vertex, vertex_count: i32,
 	indices: [^]u32, count: i32,
 	material: ^Textured_Material,
-	is_train: b32,
+	body: Body,
 ) {
 	context = runtime.default_context()
 	defer free(material)
@@ -181,7 +190,7 @@ render_textured :: proc "c" (
 		}),
 		variant  = material.variant,
 		center   = (low + high) / 2,
-		body     = .Train if is_train else .Station,
+		body     = body,
 	}
 	switch material.variant {
 	case .Solid, .Decal, .Cut_Out, .Leaves: append(&t.opaque, mesh)

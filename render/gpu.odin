@@ -163,6 +163,7 @@ create_pipeline :: proc(
 	cull := wgpu.CullMode.Back,
 	depth_bias: i32 = 0,
 	blend := Blend.None,
+	vertex := "vertex",
 ) -> wgpu.RenderPipeline {
 	module := shader_module(source)
 	defer wgpu.ShaderModuleRelease(module)
@@ -188,7 +189,7 @@ create_pipeline :: proc(
 		layout = layout,
 		vertex = {
 			module      = module,
-			entryPoint  = "vertex",
+			entryPoint  = vertex,
 			bufferCount = len(buffers),
 			buffers     = raw_data(buffers),
 		},

@@ -23,9 +23,18 @@ Post_Frame :: struct {
 	walking:                       f32,
 	train_speed:                   f32,
 	is_first, is_moving:           b32,
-	_:                             [2]f32,
+	age:                           f32,
+	_:                             f32,
 }
 #assert(size_of(Post_Frame) == 272)
+
+// What the camera sees, and what has moved.
+@(private)
+Shot :: struct {
+	view, projection:                matrix[4, 4]f32,
+	jitter:                          [2]f32, // Added to the projection when drawing.
+	time, walking, train_speed, age: f32,
+}
 
 // Passes between the drawn scene and the display.
 @(private)
@@ -33,7 +42,9 @@ Post :: struct {
 	frame:                                                     wgpu.Buffer,
 	color_format:                                              wgpu.TextureFormat, // Of the images without alpha.
 	depth_layout, antialias_layout, bloom_layout, film_layout: wgpu.BindGroupLayout,
+	crossing_layout:                                           wgpu.BindGroupLayout,
 	occlusion, shafts, antialias, bright, soften, film:        wgpu.RenderPipeline,
+	still, crossing:                                           wgpu.RenderPipeline,
 	drawn:                                                     u32, // Frames so far.
 	time:                                                      f32, // Of the last frame.
 	previous:                                                  matrix[4, 4]f32, // As in `Post_Frame`.
@@ -45,20 +56,33 @@ Image :: struct {
 	view:    wgpu.TextureView,
 }
 
+// The images that the camera can film.
+@(private)
+Reel :: enum {
+	Dry, // As drawn.
+	Flooded,
+	History_0,
+	History_1,
+}
+
 // Everything the size of the canvas or a fraction of it.
 @(private)
 Target :: struct {
 	size:                                   [2]f32,
 	color, depth, occlusion, shafts, bloom: Image,
+	flooded:                                Image, // With the distance to the surface in alpha.
 	history:                                [2]Image, // Written in turn.
 	latest:                                 int, // The history written last.
-	is_new:                                 bool, // No frame has been drawn.
+	remembered:                             Maybe(Era), // What the history shows.
+	stills:                                 [Era]Image, // Of both years, while one turns into the other.
 	bloom_levels:                           [BLOOM_LEVELS]wgpu.TextureView, // Nil past the smallest.
 	depth_bindings:                         wgpu.BindGroup,
-	antialias_bindings:                     [2]wgpu.BindGroup, // Reading that history.
-	bright_bindings:                        [2]wgpu.BindGroup, // Likewise.
+	water_bindings:                         wgpu.BindGroup,
+	crossing_bindings:                      wgpu.BindGroup,
+	antialias_bindings:                     [Era][2]wgpu.BindGroup, // Reading that history.
+	bright_bindings:                        [Reel]wgpu.BindGroup,
 	soften_bindings:                        [BLOOM_LEVELS - 1]wgpu.BindGroup, // Reading that level.
-	film_bindings:                          [2]wgpu.BindGroup, // Reading that history.
+	film_bindings:                          [Reel]wgpu.BindGroup,
 }
 
 // Offsets within a pixel, from the Halton sequence in bases 2 and 3.
@@ -96,17 +120,27 @@ post_init :: proc(p: ^Post) {
 		texture_entry(5, ._2D),
 	})
 
+	p.crossing_layout = bind_group_layout({
+		uniform_entry(0),
+		depth_texture_entry(1),
+		texture_entry(2, ._2D),
+		texture_entry(3, ._2D),
+	})
+
 	OCCLUSION :: POST_SHADER + #load("occlusion.wgsl", string)
 	SHAFTS :: POST_SHADER + #load("shafts.wgsl", string)
 	ANTIALIAS :: POST_SHADER + #load("antialias.wgsl", string)
 	BLOOM :: #load("bloom.wgsl", string)
 	FILM :: POST_SHADER + #load("film.wgsl", string)
+	CROSSING :: POST_SHADER + #load("crossing.wgsl", string)
 	p.occlusion = create_pipeline(OCCLUSION, {r.frame_layout, p.depth_layout}, {}, .RG16Float, false)
 	p.shafts = create_pipeline(SHAFTS, {r.frame_layout, p.depth_layout}, {}, .RGBA16Float, false)
 	p.antialias = create_pipeline(ANTIALIAS, {r.frame_layout, p.antialias_layout}, {}, p.color_format, false)
 	p.bright = create_pipeline(BLOOM, {p.bloom_layout}, {}, p.color_format, false, "bright")
 	p.soften = create_pipeline(BLOOM, {p.bloom_layout}, {}, p.color_format, false, "again")
 	p.film = create_pipeline(FILM, {r.frame_layout, p.film_layout}, {}, DISPLAY_FORMAT, false)
+	p.still = create_pipeline(FILM, {r.frame_layout, p.film_layout}, {}, SCENE_FORMAT, false, "still")
+	p.crossing = create_pipeline(CROSSING, {r.frame_layout, p.crossing_layout}, {}, DISPLAY_FORMAT, false)
 }
 
 @(private, require_results)
@@ -125,13 +159,16 @@ destroy_image :: proc(image: Image) {
 @(private, require_results)
 target_create :: proc(p: ^Post, width, height: u32) -> (t: Target) {
 	t.size = {f32(width), f32(height)}
-	t.is_new = true
 	t.color = create_image(SCENE_FORMAT, width, height)
 	t.depth = create_image(DEPTH_FORMAT, width, height)
 	t.occlusion = create_image(.RG16Float, (width + 1) / 2, (height + 1) / 2)
 	t.shafts = create_image(.RGBA16Float, (width + 3) / 4, (height + 3) / 4)
+	t.flooded = create_image(SCENE_FORMAT, width, height)
 	for &history in t.history {
 		history = create_image(p.color_format, width, height)
+	}
+	for &still in t.stills {
+		still = create_image(SCENE_FORMAT, width, height)
 	}
 	half := [2]u32{max(width / 2, 1), max(height / 2, 1)}
 	levels := min(full_levels(half.x, half.y), BLOOM_LEVELS)
@@ -143,18 +180,36 @@ target_create :: proc(p: ^Post, width, height: u32) -> (t: Target) {
 	uniform := wgpu.BindGroupEntry{buffer = p.frame, size = size_of(Post_Frame)}
 	depth := wgpu.BindGroupEntry{textureView = t.depth.view}
 	t.depth_bindings = bind_group(p.depth_layout, {uniform, depth})
-	for history, i in t.history {
-		t.antialias_bindings[i] = bind_group(p.antialias_layout, {
+	t.water_bindings = bind_group(r.water.layout, {
+		uniform,
+		depth,
+		{textureView = t.color.view},
+		{textureView = t.occlusion.view},
+		{textureView = r.water.waves},
+		{buffer = r.water.footsteps, size = wgpu.BufferGetSize(r.water.footsteps)},
+	})
+	t.crossing_bindings = bind_group(p.crossing_layout, {
+		uniform,
+		depth,
+		{textureView = t.stills[.Present].view},
+		{textureView = t.stills[.Future].view},
+	})
+	for &bindings, era in t.antialias_bindings {
+		for history, i in t.history {
+			bindings[i] = bind_group(p.antialias_layout, {
+				uniform,
+				depth,
+				{textureView = t.color.view if era == .Present else t.flooded.view},
+				{textureView = history.view},
+			})
+		}
+	}
+	for image, reel in ([Reel]Image{.Dry = t.color, .Flooded = t.flooded, .History_0 = t.history[0], .History_1 = t.history[1]}) {
+		t.bright_bindings[reel] = bind_group(p.bloom_layout, {{textureView = image.view}, {sampler = r.clamped}})
+		t.film_bindings[reel] = bind_group(p.film_layout, {
 			uniform,
 			depth,
-			{textureView = t.color.view},
-			{textureView = history.view},
-		})
-		t.bright_bindings[i] = bind_group(p.bloom_layout, {{textureView = history.view}, {sampler = r.clamped}})
-		t.film_bindings[i] = bind_group(p.film_layout, {
-			uniform,
-			depth,
-			{textureView = history.view},
+			{textureView = image.view},
 			{textureView = t.occlusion.view},
 			{textureView = t.shafts.view},
 			{textureView = t.bloom.view},
@@ -175,17 +230,23 @@ target_destroy :: proc(t: ^Target) {
 			}
 		}
 	}
-	release(t.depth_bindings)
-	release(..t.antialias_bindings[:])
-	release(..t.bright_bindings[:])
+	release(t.depth_bindings, t.water_bindings, t.crossing_bindings)
 	release(..t.soften_bindings[:])
-	release(..t.film_bindings[:])
+	for bindings in t.antialias_bindings {
+		release(bindings[0], bindings[1])
+	}
+	for reel in Reel {
+		release(t.bright_bindings[reel], t.film_bindings[reel])
+	}
 	for view in t.bloom_levels {
 		if view != nil {
 			wgpu.TextureViewRelease(view)
 		}
 	}
-	for image in ([?]Image{t.color, t.depth, t.occlusion, t.shafts, t.bloom, t.history[0], t.history[1]}) {
+	for image in ([?]Image{
+		t.color, t.depth, t.occlusion, t.shafts, t.bloom, t.flooded,
+		t.history[0], t.history[1], t.stills[.Present], t.stills[.Future],
+	}) {
 		if image.texture != nil {
 			destroy_image(image)
 		}
@@ -198,21 +259,49 @@ post_jitter :: proc(p: ^Post, t: ^Target) -> [2]f32 {
 	return jitters[p.drawn % len(jitters)] * 2 / t.size
 }
 
-// Show the scene in `t`, which was drawn from `view` with `projection` shifted by
-// `jitter`.
+// Show `era` as drawn in `t`, on top of the frames before it.
 @(private)
-post_draw :: proc(
-	p: ^Post,
-	t: ^Target,
-	encoder: wgpu.CommandEncoder,
-	display: wgpu.TextureView,
-	view, projection: matrix[4, 4]f32,
-	jitter: [2]f32,
-	time, walking, train_speed: f32,
-) {
-	camera := linalg.inverse(view)
-	current := projection * view
-	sun := (view * [4]f32{expand_values(linalg.normalize(SUN_DIRECTION)), 0}).xyz
+post_draw :: proc(p: ^Post, t: ^Target, encoder: wgpu.CommandEncoder, display: wgpu.TextureView, era: Era, shot: Shot) {
+	is_first := t.remembered != era
+	write_post_frame(p, era, shot, is_first)
+	light_air(p, t, encoder, era)
+	past := t.latest
+	t.latest = 1 - past
+	fullscreen(encoder, t.history[t.latest].view, p.antialias, {frame_bindings(era), t.antialias_bindings[era][past]})
+	film(p, t, encoder, display, p.film, era, .History_0 if t.latest == 0 else .History_1)
+	t.remembered = era
+}
+
+// Keep `era` as drawn in `t` for `post_cross`. It is not antialiased.
+@(private)
+post_still :: proc(p: ^Post, t: ^Target, encoder: wgpu.CommandEncoder, era: Era, shot: Shot) {
+	write_post_frame(p, era, shot, true)
+	light_air(p, t, encoder, era)
+	film(p, t, encoder, t.stills[era].view, p.still, era, .Dry if era == .Present else .Flooded)
+	t.remembered = nil
+}
+
+// Show one year turning into the other, from stills of both.
+@(private)
+post_cross :: proc(p: ^Post, t: ^Target, encoder: wgpu.CommandEncoder, display: wgpu.TextureView) {
+	fullscreen(encoder, display, p.crossing, {frame_bindings(.Future), t.crossing_bindings})
+}
+
+// Finish a frame, however it was shown.
+@(private)
+post_advance :: proc(p: ^Post, shot: Shot) {
+	if shot.age == 0 || shot.age == 1 {
+		p.drawn += 1
+	}
+	p.time = shot.time
+	p.previous = shot.projection * shot.view
+}
+
+@(private)
+write_post_frame :: proc(p: ^Post, era: Era, shot: Shot, is_first: bool) {
+	camera := linalg.inverse(shot.view)
+	current := shot.projection * shot.view
+	sun := (shot.view * [4]f32{expand_values(linalg.normalize(daylights[era].direction)), 0}).xyz
 	// The shadow map's rows run downwards.
 	to_texture := matrix[4, 4]f32{
 		.5, 0, 0, .5,
@@ -220,46 +309,59 @@ post_draw :: proc(
 		0, 0, 1, 0,
 		0, 0, 0, 1,
 	}
-	extent := [2]f32{1 / projection[0, 0], 1 / projection[1, 1]}
+	extent := [2]f32{1 / shot.projection[0, 0], 1 / shot.projection[1, 1]}
 	wgpu.QueueWriteBuffer(r.queue, p.frame, 0, &Post_Frame{
 		camera            = camera,
 		previous          = p.previous,
-		view_to_sun       = to_texture * sun_projection_matrix() * camera,
+		view_to_sun       = to_texture * sun_projection_matrix(era) * camera,
 		sun_direction     = sun,
-		time              = time,
+		time              = shot.time,
 		sun_place         = {
 			sun.x / (-sun.z * extent.x) * .5 + .5,
 			sun.y / (-sun.z * extent.y) * .5 + .5,
 			-sun.z,
 		},
-		elapsed           = time - p.time,
+		elapsed           = shot.time - p.time,
 		half_extent       = extent,
-		depth_to_nearness = {1, projection[2, 2]} / projection[2, 3],
-		jitter            = jitter,
-		walking           = walking,
-		train_speed       = train_speed,
-		is_first          = b32(t.is_new),
-		is_moving         = current != p.previous || train_speed != 0,
+		depth_to_nearness = {1, shot.projection[2, 2]} / shot.projection[2, 3],
+		jitter            = shot.jitter,
+		walking           = shot.walking,
+		train_speed       = shot.train_speed,
+		is_first          = b32(is_first),
+		is_moving         = current != p.previous || (era == .Present && shot.train_speed != 0),
+		age               = shot.age,
 	}, size_of(Post_Frame))
+}
 
-	past := t.latest
-	t.latest = 1 - past
-	frame := r.frame_bindings[.Station]
+// What the depth alone decides, and the water.
+@(private)
+light_air :: proc(p: ^Post, t: ^Target, encoder: wgpu.CommandEncoder, era: Era) {
+	frame := frame_bindings(era)
 	fullscreen(encoder, t.occlusion.view, p.occlusion, {frame, t.depth_bindings})
 	fullscreen(encoder, t.shafts.view, p.shafts, {frame, t.depth_bindings})
-	fullscreen(encoder, t.history[t.latest].view, p.antialias, {frame, t.antialias_bindings[past]})
-	fullscreen(encoder, t.bloom_levels[0], p.bright, {t.bright_bindings[t.latest]})
+	if era == .Future {
+		fullscreen(encoder, t.flooded.view, r.water.pipeline, {frame, t.water_bindings})
+	}
+}
+
+// Film `reel` through `pipeline`, with its bloom.
+@(private)
+film :: proc(
+	p: ^Post,
+	t: ^Target,
+	encoder: wgpu.CommandEncoder,
+	target: wgpu.TextureView,
+	pipeline: wgpu.RenderPipeline,
+	era: Era,
+	reel: Reel,
+) {
+	fullscreen(encoder, t.bloom_levels[0], p.bright, {t.bright_bindings[reel]})
 	for source, i in t.soften_bindings {
 		if source != nil {
 			fullscreen(encoder, t.bloom_levels[i + 1], p.soften, {source})
 		}
 	}
-	fullscreen(encoder, display, p.film, {frame, t.film_bindings[t.latest]})
-
-	t.is_new = false
-	p.drawn += 1
-	p.time = time
-	p.previous = current
+	fullscreen(encoder, target, pipeline, {frame_bindings(era), t.film_bindings[reel]})
 }
 
 // Cover `target` with one triangle.

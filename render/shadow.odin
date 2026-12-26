@@ -8,18 +8,16 @@ import "vendor:wgpu"
 SHADOW_SIZE :: wgpu.Extent3D{8192, 4096, 1}
 
 // Metres from the platform's centre to the sun camera, and its orthographic
-// volume, which holds the whole platform and what shades it.
+// volume, which holds the whole platform and what shades it in either year.
 @(private)
 SUN_DISTANCE :: 128
-@(private)
-SUN_LEFT, SUN_RIGHT, SUN_BOTTOM, SUN_TOP :: -46, 46, -22, 24
 @(private)
 SUN_NEAR, SUN_FAR :: 2, 223
 
 @(private)
 Shadows :: struct {
-	view:           wgpu.TextureView,
-	bindings:       wgpu.BindGroup,
+	views:          [Era]wgpu.TextureView,
+	bindings:       [Era]wgpu.BindGroup,
 	cut_out_layout: wgpu.BindGroupLayout,
 	// By whether the mesh is cut out, then whether it has two sides.
 	pipelines:      [2][2]wgpu.RenderPipeline,
@@ -34,20 +32,28 @@ Caster :: struct {
 	two_sided:                     bool,
 	// Nil for a solid mesh.
 	uvs:                           wgpu.Buffer,
-	cutoff:                        wgpu.Buffer,
+	outline:                       wgpu.Buffer, // An `Outline`.
 	alpha:                         wgpu.Texture,
 	cut_out:                       wgpu.BindGroup,
 }
 
+// Matches `Outline` in shadow.wgsl.
+@(private)
+Outline :: struct {
+	cutoff: f32,
+	sways:  b32,
+}
+
 @(private)
 shadows_init :: proc(s: ^Shadows) {
-	map_texture := create_texture(DEPTH_FORMAT, SHADOW_SIZE, usage = {.RenderAttachment, .TextureBinding})
-	s.view = wgpu.TextureCreateView(map_texture)
 	sun_layout := bind_group_layout({uniform_entry(0)})
-	s.bindings = bind_group(sun_layout, {{buffer = r.sun, size = size_of(matrix[4, 4]f32)}})
+	for &view, era in s.views {
+		view = wgpu.TextureCreateView(create_texture(DEPTH_FORMAT, SHADOW_SIZE, usage = {.RenderAttachment, .TextureBinding}))
+		s.bindings[era] = bind_group(sun_layout, {{buffer = r.suns[era], size = size_of(matrix[4, 4]f32)}})
+	}
 	s.cut_out_layout = bind_group_layout({uniform_entry(0), texture_entry(1, ._2D), sampler_entry(2)})
 
-	module := shader_module(#load("instance.wgsl", string) + #load("shadow.wgsl", string))
+	module := shader_module(#load("instance.wgsl", string) + #load("sway.wgsl", string) + #load("shadow.wgsl", string))
 	defer wgpu.ShaderModuleRelease(module)
 	position := wgpu.VertexAttribute{format = .Float32x3, shaderLocation = 0}
 	uv := wgpu.VertexAttribute{format = .Float32x2, shaderLocation = 5}
@@ -88,7 +94,7 @@ shadows_init :: proc(s: ^Shadows) {
 	}
 }
 
-// Add a mesh to the shadow map. Takes ownership of the arrays, which come from
+// Add a mesh to the next shadow map. Takes ownership of the arrays, which come from
 // `render_alloc`.
 @(export)
 render_cast :: proc "c" (
@@ -109,46 +115,47 @@ render_cast :: proc "c" (
 }
 
 // Let light through the latest caster wherever its texture's alpha is at or
-// below `cutoff`. Takes ownership of the arrays like `render_cast`.
+// below `cutoff`, and bend it as the breeze does at the start if it `sways`. Takes
+// ownership of the arrays like `render_cast`.
 @(export)
-render_cut_out :: proc "c" (uvs: [^][2]f32, rgba: [^]byte, width, height: i32, cutoff: f32) {
+render_cut_out :: proc "c" (uvs: [^][2]f32, rgba: [^]byte, width, height: i32, cutoff: f32, sways: b32) {
 	context = runtime.default_context()
 	caster := &r.shadows.casters[len(r.shadows.casters) - 1]
 	vertices := int(wgpu.BufferGetSize(caster.positions) / size_of([3]f32))
 	pixels := rgba[:width * height * 4]
 	defer delete(pixels)
 	caster.uvs = upload_buffer({.Vertex}, uvs[:vertices])
-	caster.cutoff = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform}}, cutoff)
+	caster.outline = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform}}, Outline{cutoff, sways})
 	caster.alpha = upload_channel(pixels, int(width), int(height), 3)
 	view := wgpu.TextureCreateView(caster.alpha)
 	defer wgpu.TextureViewRelease(view)
 	sampler := surface_sampler(.ClampToEdge)
 	defer wgpu.SamplerRelease(sampler)
 	caster.cut_out = bind_group(r.shadows.cut_out_layout, {
-		{buffer = caster.cutoff, size = size_of(f32)},
+		{buffer = caster.outline, size = size_of(Outline)},
 		{textureView = view},
 		{sampler = sampler},
 	})
 }
 
-// Draw the casters into the map and release them. Until this runs, everything
-// is lit.
+// Draw the casters into the map for `era` and release them. Until this runs,
+// everything is lit.
 @(export)
-render_shadows :: proc "c" () {
+render_shadows :: proc "c" (era: Era) {
 	context = runtime.default_context()
 	s := &r.shadows
 	encoder := wgpu.DeviceCreateCommandEncoder(r.device)
 	defer wgpu.CommandEncoderRelease(encoder)
 	pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
 		depthStencilAttachment = &{
-			view            = s.view,
+			view            = s.views[era],
 			depthLoadOp     = .Clear,
 			depthStoreOp    = .Store,
 			depthClearValue = 0,
 		},
 	})
 	defer wgpu.RenderPassEncoderRelease(pass)
-	wgpu.RenderPassEncoderSetBindGroup(pass, 0, s.bindings)
+	wgpu.RenderPassEncoderSetBindGroup(pass, 0, s.bindings[era])
 	for c in s.casters {
 		wgpu.RenderPassEncoderSetPipeline(pass, s.pipelines[int(c.uvs != nil)][int(c.two_sided)])
 		wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, c.positions, 0, wgpu.BufferGetSize(c.positions))
@@ -166,7 +173,7 @@ render_shadows :: proc "c" () {
 	wgpu.QueueSubmit(r.queue, {commands})
 
 	for c in s.casters {
-		for buffer in ([?]wgpu.Buffer{c.positions, c.indices, c.instances, c.uvs, c.cutoff}) {
+		for buffer in ([?]wgpu.Buffer{c.positions, c.indices, c.instances, c.uvs, c.outline}) {
 			if buffer != nil {
 				wgpu.BufferDestroy(buffer)
 				wgpu.BufferRelease(buffer)
@@ -183,16 +190,16 @@ render_shadows :: proc "c" () {
 
 // World to the shadow map's clip space, with depth 1 nearest the sun.
 @(private, require_results)
-sun_projection_matrix :: proc "contextless" () -> matrix[4, 4]f32 {
+sun_projection_matrix :: proc "contextless" (era: Era) -> matrix[4, 4]f32 {
 	DEPTH :: f32(SUN_FAR - SUN_NEAR)
-	WIDTH :: f32(SUN_RIGHT - SUN_LEFT)
-	HEIGHT :: f32(SUN_TOP - SUN_BOTTOM)
+	light := daylights[era]
+	width, height := light.half_width * 2, light.top - light.bottom
 	projection := matrix[4, 4]f32{
-		2 / WIDTH, 0, 0, -f32(SUN_RIGHT + SUN_LEFT) / WIDTH,
-		0, 2 / HEIGHT, 0, -f32(SUN_TOP + SUN_BOTTOM) / HEIGHT,
+		2 / width, 0, 0, 0,
+		0, 2 / height, 0, -(light.top + light.bottom) / height,
 		0, 0, 1 / DEPTH, SUN_FAR / DEPTH,
 		0, 0, 0, 1,
 	}
-	eye := linalg.normalize(SUN_DIRECTION) * SUN_DISTANCE
+	eye := linalg.normalize(light.direction) * SUN_DISTANCE
 	return projection * linalg.matrix4_look_at_f32(eye, {}, {0, 1, 0})
 }
