@@ -98,6 +98,8 @@ pictures := [model.Artwork]Picture{
 	.Foliage                 = {1024, 1024, foliage},
 	.Bark                    = {512, 512, bark},
 	.Leaf_Sprays             = {1536, 1536, leaf_sprays},
+	.Ticket_Gates            = {1280, 256, ticket_gates},
+	.To_Platforms            = {1536, 320, to_platforms},
 }
 
 // For the model to draw with.

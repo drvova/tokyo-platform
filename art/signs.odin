@@ -237,6 +237,31 @@ way_out :: proc(c: Canvas, _: ^Random) {
 }
 
 @(private)
+ticket_gates :: proc(c: Canvas, _: ^Random) {
+	YELLOW :: 0xffda13ff
+	rect(c, YELLOW, 0, 0, 1280, 256)
+	centered(c, "改札口", 330, 98, 126)
+	centered(c, "Ticket Gates", 330, 205, 54)
+	rect(c, INK, 640, 30, 5, 196)
+	centered(c, "←  北口      南口  →", 960, 98, 74)
+	centered(c, "North Exit        South Exit", 960, 198, 44)
+}
+
+@(private)
+to_platforms :: proc(c: Canvas, _: ^Random) {
+	rect(c, 0xf4f3ecff, 0, 0, 1536, 320)
+	rect(c, 0xf15a22ff, 0, 284, 1536, 36)
+	centered(c, "↑", 110, 142, 190)
+	for number, i in ([?]string{"3", "4"}) {
+		x := 210 + f64(i) * 205
+		rect(c, INK, x, 50, 180, 184, 18)
+		centered(c, number, x + 90, 146, 150, 0xffffffff)
+	}
+	centered(c, "中央線（快速）", 1060, 98, 96)
+	centered(c, "Chūō Line (Rapid)", 1060, 208, 58)
+}
+
+@(private)
 column_name :: proc(c: Canvas, _: ^Random) {
 	rect(c, WHITE, 0, 0, 192, 1024)
 	rect(c, ORANGE, 0, 0, 192, 84)

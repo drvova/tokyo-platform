@@ -22,13 +22,14 @@ Obstacle :: struct {
 	x, z:                 f64,
 	half_width, half_depth: f64,
 	height:               f64,
+	base:                 f64, // What it stands on, above the platform.
 }
 
 obstacles: [dynamic]Obstacle
 
 @(private)
-block :: proc(x, z, width, depth: f64, height := 4.0) {
-	append(&obstacles, Obstacle{x, z, width / 2, depth / 2, height})
+block :: proc(x, z, width, depth: f64, height := 4.0, base := 0.0) {
+	append(&obstacles, Obstacle{x, z, width / 2, depth / 2, height, base})
 }
 
 // Add a shape at a position, turned by some angles.

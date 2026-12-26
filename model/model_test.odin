@@ -4,6 +4,9 @@ package model
 import "base:runtime"
 import "core:testing"
 
+import "../sim"
+import "../stairs"
+
 @(private = "file")
 expect_covered :: proc(t: ^testing.T, points: [][2]f64, area: f64, loc := #caller_location) {
 	triangles := triangulate(points)
@@ -70,6 +73,62 @@ expect_sound :: proc(t: ^testing.T, root: ^Node, most_batches: int, loc := #call
 	}
 }
 
+// Walk down to the ticket gates and back up between the obstacles of the model.
+@(private = "file")
+expect_stairs_lead_somewhere :: proc(t: ^testing.T) {
+	FRAME :: 1. / 60
+	world := new(sim.World)
+	sim.world_init(world)
+	for o in obstacles {
+		append(&world.obstacles, sim.Obstacle{o.x, o.z, o.half_width, o.half_depth, o.height, o.base})
+	}
+	p, out := &world.player, &world.output
+	walk :: proc(t: ^testing.T, world: ^sim.World, yaw: f64, seconds: int) {
+		p := &world.player
+		p.aim, p.yaw = yaw, yaw
+		world.input = {forward = 1, fov = 61}
+		for frame in 0 ..< seconds * 60 {
+			before := p.height
+			sim.world_update(world, FRAME, f64(frame) * FRAME)
+			testing.expect(t, abs(p.height - before) < .05, "The player falls")
+			lens := [3]f64{world.output.camera_x, world.output.camera_y, world.output.camera_z}
+			is_under_slab := lens.z < stairs.OPENING_END && lens.y < stairs.CEILING
+			testing.expect(t, lens.y > stairs.slope(lens.z) + .1, "The camera is below the ground")
+			testing.expect(t, lens.y > .1 || is_under_slab || lens.z > stairs.OPENING_END - .1, "The camera is in the platform")
+		}
+	}
+	for mode in ([?]sim.Mode{.First_Person, .Third_Person}) {
+		world.chase.mode = mode
+		world.timeline.future = false
+		p.position = {0, -10.5}
+		p.height = 0
+		walk(t, world, 0, 24)
+		testing.expect_value(t, out.y, stairs.FLOOR)
+		testing.expect(t, out.z < -31 && out.z > -32)
+		walk(t, world, 3.14159265, 24)
+		testing.expect_value(t, out.y, 0)
+		testing.expect(t, out.z > -11)
+
+		// Nobody comes in over the parapet, from any side.
+		p.position = {0, -21}
+		walk(t, world, 3.14159265, 3)
+		testing.expect_value(t, out.y, 0)
+
+		// The flood stops them on the stairs, or sends them up from below.
+		world.timeline.future = true
+		p.position = {0, -10.5}
+		walk(t, world, 0, 12)
+		testing.expect(t, out.y < TRACK_WATER && out.y > -1.1)
+		p.position = {0, -26}
+		p.height = stairs.FLOOR
+		sim.world_update(world, FRAME, 0)
+		testing.expect(t, out.surfaced)
+		testing.expect_value(t, out.y, 0)
+		sim.world_update(world, FRAME, 0)
+		testing.expect(t, !out.surfaced)
+	}
+}
+
 // One test, because `painter` and what is gathered from it are shared.
 @(test)
 both_years_and_the_train_are_built :: proc(t: ^testing.T) {
@@ -95,6 +154,7 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 	}
 	expect_sound(t, scene.root, 60)
 	testing.expect(t, len(obstacles) > 0)
+	expect_stairs_lead_somewhere(t)
 	for step in ruins {
 		step(&scene)
 	}

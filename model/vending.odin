@@ -92,7 +92,7 @@ drinks :: proc(g: ^Node, art: Art, blue: bool) {
 }
 
 machine :: proc(parent: ^Node, art: Art, z: f64, sign: f64, blue: bool) {
-	block(.28 * sign, z, .928, 1.237, 1.95)
+	block(parent.position.x + .28 * sign, z, .928, 1.237, 1.95, parent.position.y)
 	g := group(parent, .28 * sign, 0, z, sign * math.PI * .5)
 	body := AQUA if blue else CHALK
 	slab(g, body, 0, .973, -.05, 1.224, 1.804, .643, .031)
@@ -179,12 +179,15 @@ recycle :: proc(g: ^Node, kinds, mark: ^Material, z, sign: f64) {
 }
 
 @(private="package")
-install_vending :: proc(g: ^Node) {
+install_vending :: proc(g, concourse: ^Node) {
 	art := machine_art()
 	machine(g, art, 4.55, 1, false)
 	sheet(g, label(.Coffee_Advert, .063), .24, 1.43, 5.166, .568, .681)
 	machine(g, art, 3.21, 1, true)
 	machine(g, art, -28.36, -1, false)
+	shop := group(concourse, -CONCOURSE_HALF_WIDTH + .17, 0, 0)
+	machine(shop, art, -23.4, 1, true)
+	machine(shop, art, -24.72, 1, false)
 	kinds, mark := label(.Recycling_Kinds), label(.Recycling_Mark, .058)
 	recycle(g, kinds, mark, 5.57, 1)
 	recycle(g, kinds, mark, -29.38, -1)

@@ -81,6 +81,8 @@ Artwork :: enum {
 	Foliage,
 	Bark,
 	Leaf_Sprays,
+	Ticket_Gates,
+	To_Platforms,
 }
 
 // Who draws the pictures. Tests do without a page to draw on.

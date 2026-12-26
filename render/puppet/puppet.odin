@@ -13,6 +13,8 @@ import "../vrm"
 Motion :: struct {
 	time, dt:    f64,
 	position:    vrm.Vector, // On the ground.
+	// Where a foot stands along X and Z, if the avatar is at `height`. Nil if that is flat.
+	ground:      proc "contextless" (at: [2]f64, height: f64) -> f64,
 	yaw:         f64,
 	crouch:      f64,
 	using steps: Steps,

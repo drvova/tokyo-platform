@@ -103,7 +103,7 @@ prepare :: proc() {
 @(private="file")
 build :: proc() {
 	share := render.build(f32(s.world.timeline.nose), proc(o: model.Obstacle) {
-		added := append(&s.world.obstacles, sim.Obstacle{o.x, o.z, o.half_width, o.half_depth, o.height})
+		added := append(&s.world.obstacles, sim.Obstacle{o.x, o.z, o.half_width, o.half_depth, o.height, o.base})
 		assert(added == 1, "Too many obstacles")
 	})
 	show_progress(38 + 48 * f64(share))

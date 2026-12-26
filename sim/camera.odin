@@ -2,6 +2,8 @@ package sim
 
 import "core:math"
 
+import "../stairs"
+
 INITIAL_ZOOM :: 2.75
 EYE_HEIGHT   :: 1.563
 
@@ -142,26 +144,65 @@ ray_box :: proc "contextless" (ray: Ray, box: Box) -> f64 {
 	return near if near >= 0 else far
 }
 
+// Distance at which a ray from somebody on the stairs or below comes down to `clearance`
+// above the ground, or infinity.
+@(private, require_results)
+ray_stairs :: proc "contextless" (ray: Ray, clearance: f64) -> f64 {
+	above :: proc "contextless" (ray: Ray, t, clearance: f64) -> f64 {
+		at := ray.origin + ray.direction * t
+		return at.y - stairs.slope(at.z) - clearance
+	}
+	FARTHEST :: 100
+	// The ground is straight between its two bends, so the first of these behind it tells
+	// how far it is.
+	bends := [3]f64{FARTHEST, FARTHEST, FARTHEST}
+	if ray.direction.z != 0 {
+		a := (stairs.place_of(0) - ray.origin.z) / ray.direction.z
+		b := (stairs.place_of(stairs.FLOOR) - ray.origin.z) / ray.direction.z
+		bends[0], bends[1] = min(a, b), max(a, b)
+	}
+	from, height := 0.0, above(ray, 0, clearance)
+	if height <= 0 {
+		return 0
+	}
+	for bend in bends {
+		to := min(bend, FARTHEST)
+		if to <= from {
+			continue
+		}
+		next := above(ray, to, clearance)
+		if next < 0 {
+			return from + (to - from) * height / (height - next)
+		}
+		from, height = to, next
+	}
+	return math.INF_F64
+}
+
 // Both views cast from the subject towards the lens. The boxes include
 // a margin for the near plane, including when orbiting past a corner.
+// `is_below` is for a subject on the stairs or in the concourse.
 @(private, require_results)
-available_distance :: proc "contextless" (obstacles: []Obstacle, ray: Ray, radius: f64) -> f64 {
+available_distance :: proc "contextless" (obstacles: []Obstacle, ray: Ray, radius: f64, is_below := false) -> f64 {
 	MARGIN :: 0.09
 	pivot, dir := ray.origin, ray.direction
 	limit := math.INF_F64
 	if dir.y > 0 {
 		limit = min(limit, (2.96 - pivot.y) / dir.y)
 	}
-	if dir.y < 0 {
-		limit = min(limit, (0.18 - pivot.y) / dir.y)
+	CLEARANCE :: 0.18
+	if is_below {
+		limit = min(limit, ray_stairs(ray, CLEARANCE))
+	} else if dir.y < 0 {
+		limit = min(limit, (CLEARANCE - pivot.y) / dir.y)
 	}
 	if dir.x != 0 {
 		limit = min(limit, (math.sign(dir.x) * 4.22 - pivot.x) / dir.x)
 	}
 	for o in obstacles {
 		wall := Box {
-			{o.x - o.w - MARGIN, 0, o.z - o.d - MARGIN},
-			{o.x + o.w + MARGIN, o.height + MARGIN, o.z + o.d + MARGIN},
+			{o.x - o.w - MARGIN, o.base - (MARGIN if o.base != 0 else 0), o.z - o.d - MARGIN},
+			{o.x + o.w + MARGIN, o.base + o.height + MARGIN, o.z + o.d + MARGIN},
 		}
 		limit = min(limit, ray_box(ray, wall))
 	}
@@ -179,7 +220,7 @@ available_distance :: proc "contextless" (obstacles: []Obstacle, ray: Ray, radiu
 // away from the wall or zooming into its face.
 @(private, require_results)
 side_shot :: proc "contextless" (
-	c: ^Chase, obstacles: []Obstacle, pivot: [3]f64, yaw, pitch, radius, from: f64,
+	c: ^Chase, obstacles: []Obstacle, pivot: [3]f64, yaw, pitch, radius, from: f64, is_below: bool,
 ) -> f64 {
 	side := math.sign(c.avoidance if c.avoidance != 0 else math.sin(from - yaw))
 	if side == 0 {
@@ -190,7 +231,7 @@ side_shot :: proc "contextless" (
 		angle := f64((i + 1) / 2) * math.PI / 18 * (side if i % 2 == 1 else -side)
 		sin_yaw, cos_yaw := math.sincos(yaw + angle)
 		ray := Ray{pivot, {cos_pitch * sin_yaw, -sin_pitch, cos_pitch * cos_yaw}}
-		if available_distance(obstacles, ray, radius) >= min(radius, 0.6) {
+		if available_distance(obstacles, ray, radius, is_below) >= min(radius, 0.6) {
 			return angle
 		}
 	}
@@ -200,6 +241,7 @@ side_shot :: proc "contextless" (
 @(require_results)
 chase_update :: proc "contextless" (c: ^Chase, obstacles: []Obstacle, input: Chase_Input) -> (lens: Lens) {
 	streaming := c.mode == .Stream
+	is_below := input.subject.y < 0
 	// Keep the eye and orbit on one continuous camera path, including
 	// when the next switch interrupts an unfinished transition.
 	c.eye = clamp(c.eye + (input.dt if c.mode == .First_Person else -input.dt) / 0.76, 0, 1)
@@ -219,9 +261,9 @@ chase_update :: proc "contextless" (c: ^Chase, obstacles: []Obstacle, input: Cha
 	portrait_yaw := input.subject_yaw + c.orbit.yaw
 	portrait_radius := math.hypot(depth, rise)
 	pivot := input.subject
-	pivot.y = portrait_height - c.view * 0.37
+	pivot.y = input.subject.y + portrait_height - c.view * 0.37
 	if streaming {
-		bias := side_shot(c, obstacles, pivot, portrait_yaw, portrait_pitch, portrait_radius, input.yaw)
+		bias := side_shot(c, obstacles, pivot, portrait_yaw, portrait_pitch, portrait_radius, input.yaw, is_below)
 		c.avoidance = damp(c.avoidance, bias, 18, input.dt) if c.progress != 0 else bias
 	} else if c.progress == 0 {
 		c.avoidance = 0
@@ -241,7 +283,7 @@ chase_update :: proc "contextless" (c: ^Chase, obstacles: []Obstacle, input: Cha
 	c.blend = math.smoothstep(0.0, 1.0, c.progress)
 	fps := math.smoothstep(0.0, 1.0, c.eye) * (1 - c.blend)
 	pivot_height := math.lerp(1.045 + focus_lift, portrait_height - c.view * 0.37, c.blend) - 0.32 * input.crouch
-	pivot.y = math.lerp(pivot_height, c.height, fps)
+	pivot.y = input.subject.y + math.lerp(pivot_height, c.height, fps)
 	eye_pitch := input.pitch + 0.134 + input.motion * (bob * 0.005 + 0.0037 * beat) + breath * 0.41
 	lens.pitch = math.lerp(math.lerp(input.pitch, portrait_pitch, c.blend), eye_pitch, fps)
 	lens.yaw = c.view_yaw + fps * (0.007 * shift * input.motion + 0.0014 * math.sin(input.time * 1.22))
@@ -260,10 +302,10 @@ chase_update :: proc "contextless" (c: ^Chase, obstacles: []Obstacle, input: Cha
 	sin_yaw, cos_yaw := math.sincos(lens.yaw)
 	ray := Ray{pivot, {sin_yaw * cos_pitch, -sin_pitch, cos_yaw * cos_pitch}}
 	// Only damp the recovery from occlusion, not the requested zoom.
-	c.clearance = min(damp(c.clearance, 1, 9, input.dt), available_distance(obstacles, ray, radius) / radius)
+	c.clearance = min(damp(c.clearance, 1, 9, input.dt), available_distance(obstacles, ray, radius, is_below) / radius)
 	if c.blend != 0 && c.clearance < 1 {
 		ray.origin.y += c.blend * (1 - fps) * 0.37 * c.view * (1 - c.clearance)
-		c.clearance = min(c.clearance, available_distance(obstacles, ray, radius) / radius)
+		c.clearance = min(c.clearance, available_distance(obstacles, ray, radius, is_below) / radius)
 	}
 	lens.position = ray.origin + ray.direction * (radius * c.clearance)
 	// A shortened arm at the platform edge must still clear the gate.

@@ -101,12 +101,22 @@ fn perturb_normal(normal: vec3f, position: vec3f, uv: vec2f, sampled: vec2f, str
   return tilt(normal, position, uv, vec3f(xy * strength, sqrt(saturate(1 - dot(xy, xy)))));
 }
 
+// How far a point is into the concourse and the foot of its stairs, out of the daylight.
+// Matches stairs/ and model/concourse.odin. In 2126 it is under water, without lamps.
+fn concourse(position: vec3f) -> f32 {
+  let is_there = frame.is_future == 0 && abs(position.x) < 3.8 && position.z < -12 && position.z > -38.5;
+  return select(0., smoothstep(1.2, 3., -position.y), is_there);
+}
+
 // Light arriving from each side of the cell, weighted by how far the normal
 // faces it, fading to a sky gradient outside the station.
 fn probe_light(position: vec3f, normal: vec3f) -> vec3f {
   let outdoors = smoothstep(6.4, 8., abs(position.x)) + smoothstep(51., 56., abs(position.z))
     + smoothstep(3.9, 5., position.y) + smoothstep(.3, 1.8, -position.y);
-  let sky = mix(vec3f(.125, .098, .082), vec3f(.48, .57, .73), normal.y * .5 + .5);
+  var sky = mix(vec3f(.125, .098, .082), vec3f(.48, .57, .73), normal.y * .5 + .5);
+  // The lamps light the floor first, then the walls, and the ceiling from there.
+  let lamps = mix(vec3f(.2, .195, .175), vec3f(.62, .635, .6), normal.y * .5 + .5);
+  sky = mix(sky, lamps, concourse(position));
   if (outdoors >= 1) {
     return sky;
   }
@@ -279,6 +289,6 @@ fn reflected_with(s: Surface, arriving: vec3f, shine: f32) -> Lit {
   let gain = select(1., 1.28, frame.is_future != 0);
   let indirect = gain * probe_light(s.position, s.normal) * (diffuse * (1 - dielectric.single - dielectric.multiple)
     + mix(dielectric.multiple, metal.multiple, s.metalness))
-    + shine * reflected_light(to_eye, s.normal, roughness) * mix(dielectric.single, metal.single, s.metalness);
+    + shine * (1 - .8 * concourse(s.position)) * reflected_light(to_eye, s.normal, roughness) * mix(dielectric.single, metal.single, s.metalness);
   return Lit(direct, indirect);
 }

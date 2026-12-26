@@ -1,6 +1,7 @@
 #+private file
 package model
 
+import "../stairs"
 import "core:math"
 import "core:math/linalg"
 
@@ -89,23 +90,22 @@ markings :: proc(root: ^Node) {
 
 stairwell :: proc(root: ^Node) {
 	LEDGE :: Paint{0x9fa4a3, .45, .38, 0}
-	for i in 0 ..< 24 {
-		y := -.157 * (f64(i) + 1)
-		z := -12 - .304 * (f64(i) + .5)
-		box(root, Paint{0x79766c, .65, .1, 0}, 0, y - .097, z, 2, .194, .304)
+	for i in 0 ..< stairs.COUNT {
+		y := -stairs.RISE * (f64(i) + 1)
+		z := stairs.TOP - stairs.RUN * (f64(i) + .5)
+		box(root, Paint{0x79766c, .65, .1, 0}, 0, y - .097, z, 2, .194, stairs.RUN)
 		box(root, STEEL, 0, y, z - .125, 1.994, .009, .048)
 		box(root, CAUTION, 0, y + .004, z - .08, 1.994, .008, .033)
 		box(root, BLACK, 0, y + .003, z - .044, 1.994, .006, .031)
 	}
-	wall := label(.Stairwell_Tiles, .25)
-	box(root, wall, 0, -1.94, -19.5, 2, 3.8, .25)
+	// The end of the platform's slab over the stairs.
+	box(root, Paint{0xd3cfc1, .5, .05, 0}, 0, -.905, -19.5, 2, 1.73, .25)
 	box(root, OXIDE, 0, -.676, -19.274, 1.99, .148, .245)
 	box(root, Paint{0xf3edc6, .5, 0, 3}, 0, -.761, -19.224, 1.8, .075, .125)
-	for i in 0 ..< 5 {
-		box(root, STEEL, 0, -3.448 + f64(i) * .068, -19.299, 1.91, .027, .16)
-	}
 	for s in ([?]f64{-1, 1}) {
 		box(root, LEDGE, s * 1, -1.31, -15.82, .1, 4.38, 7.72)
+		box(root, LEDGE, s * 1, -4.2, -15.84, .1, 1.4, 7.68)
+		box(root, LEDGE, s * 1, -3.335, -20.4, .1, 3.13, 1.44)
 		for i in 0 ..< 13 {
 			z := -12.25 - .596 * f64(i)
 			box(root, OFFWHITE, s * 1.052, .501, z, .026, .815, .586)
@@ -114,19 +114,31 @@ stairwell :: proc(root: ^Node) {
 		for y in ([?]f64{.87, 1.04}) {
 			rod(root, STEEL, s * 1.02, y, -11.97, s * 1.02, y, -19.69, .044, 12)
 		}
-		rod(root, STEEL, s * .852, .91, -11.8, s * .852, -2.95, -19.3, .035, 14)
+		rod(root, STEEL, s * .852, .91, -11.8, s * .852, -3.838, -21.025, .035, 14)
 		rod(root, STEEL, s * .852, .91, -11.8, s * 1.022, .91, -11.996, .035, 14)
 		for i in 0 ..< 6 {
 			z := -12.03 - f64(i) * 1.52
 			rod(root, STEEL, s * 1.02, .04, z, s * 1.02, 1.04, z, .031)
+		}
+		for i in 0 ..< 7 {
+			z := -12.03 - f64(i) * 1.48
 			y := .91 + (z + 11.8) * .5147
 			rod(root, STEEL, s * .852, y, z, s * .852, y - .104, z, .018)
 			rod(root, STEEL, s * .852, y - .104, z, s * .977, y - .104, z, .018)
 		}
+		// The parapet and the handrail, then what is left and right of them below.
+		block(s * .945, -15.85, .23, 7.95, 1.1 - stairs.FLOOR, stairs.FLOOR)
+		width := CONCOURSE_HALF_WIDTH - stairs.CLEAR_HALF_WIDTH
+		length: f64 = stairs.TOP - stairs.BOTTOM
+		block(
+			s * (stairs.CLEAR_HALF_WIDTH + width / 2), stairs.TOP - length / 2,
+			width, length, stairs.CEILING - stairs.FLOOR, stairs.FLOOR,
+		)
 	}
 	box(root, LEDGE, 0, .49, -19.72, 2.12, 1, .12)
 	box(root, STEEL, 0, 1, -19.72, 2.19, .068, .157)
-	block(0, -15.85, 2.12, 7.95, 1.1)
+	block(0, -19.7125, 2.12, .225, 1.1)
+	block(0, stairs.OPENING_END - 17.2, 8.4, 34.4, -.01 - stairs.CEILING, stairs.CEILING)
 	exit := label(.Exit, .38)
 	box(root, BLACK, 0, 2.68, -11.79, 2.1, .55, .16)
 	box(root, exit, 0, 2.68, -11.701, 2.05, .515, .012)
