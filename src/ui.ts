@@ -10,9 +10,7 @@ const messages={
     nowTitle:'高円寺　17時24分 ｜ Kōenji, Tokyo',futureTitle:'高円寺　2126年の夏 ｜ Kōenji, Tokyo',
     now:'現代',future:'100年後',station:'高円寺',forward:'100年後へ',back:'現代に戻る',
     webgpu:'WebGPU を起動できません。WebGPU 対応ブラウザとハードウェア アクセラレーションを有効にしてください。',
-    hdr:'HDR 描画に対応した GPU が必要です。',
     lost:'描画の準備中に GPU との接続が切れました。ページを再読み込みしてください。',
-    compression:'圧縮テクスチャの表示には次の機能が必要です。',
     load:'駅のデータを読み込めませんでした。ページを再読み込みしてください。'
   },
   en:{
@@ -23,16 +21,14 @@ const messages={
     nowTitle:'Kōenji Station at 17:24 | Tokyo',futureTitle:'Kōenji Station in Summer 2126 | Tokyo',
     now:'Present day',future:'100 years later',station:'Kōenji',forward:'Travel to 2126',back:'Back to 2026',
     webgpu:'WebGPU could not start. Use a WebGPU-capable browser with hardware acceleration enabled.',
-    hdr:'This scene requires a GPU that supports HDR rendering.',
     lost:'The graphics context was lost during startup. Reload the page to try again.',
-    compression:'Your GPU needs this feature to display compressed textures.',
     load:'Could not load the station. Reload the page to try again.'
   }
 }
 
 export class StartupError extends Error {
-  constructor(readonly reason:'webgpu'|'hdr'|'compression'|'lost',readonly detail='',cause?:unknown){
-    super(reason+' '+detail,{cause})
+  constructor(readonly reason:'webgpu'|'lost',cause?:unknown){
+    super(reason,{cause})
   }
 }
 
@@ -96,8 +92,8 @@ export function stationUI(startInFuture:boolean){
     document.querySelector('canvas')!.setAttribute('aria-label',isMobile?text.touchCanvas:text.canvas)
     updateTime()
     if(failure){
-      document.getElementById('status')!.textContent=failure==='load'?text.load:
-        [text[failure.reason],failure.detail].filter(Boolean).join(' ')
+      document.getElementById('status')!.textContent=
+        failure==='load'?text.load:text[failure.reason]
     }
   }
   localize()

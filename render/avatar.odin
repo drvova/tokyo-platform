@@ -663,6 +663,6 @@ part_draw :: proc(a: ^Avatar, part: Avatar_Part, pass: wgpu.RenderPassEncoder, l
 	wgpu.RenderPassEncoderSetIndexBuffer(pass, part.buffer, .Uint32, 0, wgpu.BufferGetSize(part.buffer))
 	for layer in layers {
 		wgpu.RenderPassEncoderSetPipeline(pass, layer)
-		wgpu.RenderPassEncoderDrawIndexed(pass, u32(len(part.indices)), 1, 0, 0, 0)
+		draw_indexed(pass, u32(len(part.indices)), 1)
 	}
 }

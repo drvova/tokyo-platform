@@ -24,8 +24,25 @@ foreign page {
 	// Fill the first level of `texture` from the image that the page is calling
 	// `render_picture` for.
 	copy_image :: proc(queue: wgpu.Queue, texture: wgpu.Texture) ---
-	fail :: proc(message: string) ---
+	fail :: proc(failure: Failure, message: string) ---
+	// Answers `render_settle`.
+	settled :: proc() ---
+	limits :: proc() -> Limits ---
 }
+
+@(private)
+Failure :: enum i32 {
+	Unavailable, // There is no GPU to use.
+	Lost,
+	Mistake, // In a file, or in this package.
+}
+
+// What the page asks to do without.
+@(private)
+Limits :: bit_set[enum {
+	Memory, // As on phones.
+	Blocks, // As if the GPU could not sample BC textures.
+}; u32]
 
 @(private)
 SCENE_FORMAT   :: wgpu.TextureFormat.RGBA16Float
@@ -113,6 +130,7 @@ Renderer :: struct {
 	instance:       wgpu.Instance,
 	surface:        wgpu.Surface,
 	device:         wgpu.Device,
+	limits:         Limits,
 	queue:          wgpu.Queue,
 	loading:        bit_set[Asset],
 	textures:       [Asset]wgpu.TextureView,
@@ -140,6 +158,8 @@ Renderer :: struct {
 	mirror:         [Era]f32, // Strength of the reflections. Zero until `render_reflections`.
 	clamped:        wgpu.Sampler,
 	post:           Post,
+	stats:          Stats,
+	timer:          Timer,
 	target:         Target, // Remade whenever the canvas changes size.
 }
 
@@ -147,11 +167,12 @@ Renderer :: struct {
 r: Renderer
 
 main :: proc() {
+	r.limits = limits()
 	r.instance = wgpu.CreateInstance()
 	r.surface = wgpu.InstanceCreateSurface(r.instance, &{
 		nextInChain = &wgpu.SurfaceSourceCanvasHTMLSelector{
 			sType    = .SurfaceSourceCanvasHTMLSelector,
-			selector = "#odin",
+			selector = "canvas",
 		},
 	})
 	wgpu.InstanceRequestAdapter(
@@ -164,32 +185,41 @@ main :: proc() {
 @(private)
 on_adapter :: proc "c" (status: wgpu.RequestAdapterStatus, adapter: wgpu.Adapter, message: string, _, _: rawptr) {
 	if status != .Success {
-		fail(message)
+		fail(.Unavailable, message)
 		return
 	}
-	if !wgpu.AdapterHasFeature(adapter, .TextureCompressionBC) {
-		fail("This GPU cannot sample BC textures")
-		return
+	// All of them can be done without.
+	features := [?]wgpu.FeatureName{.TextureCompressionBC, .RG11B10UfloatRenderable, .TimestampQuery}
+	count := 0
+	for feature in features {
+		if wgpu.AdapterHasFeature(adapter, feature) {
+			features[count] = feature
+			count += 1
+		}
 	}
-	features := [?]wgpu.FeatureName{.TextureCompressionBC, .RG11B10UfloatRenderable}
-	feature_count := 2 if wgpu.AdapterHasFeature(adapter, .RG11B10UfloatRenderable) else 1
 	wgpu.AdapterRequestDevice(adapter, &{
-		requiredFeatureCount = uint(feature_count),
+		requiredFeatureCount = uint(count),
 		requiredFeatures     = raw_data(&features),
+		deviceLostCallbackInfo      = {callback = on_lost},
 		uncapturedErrorCallbackInfo = {callback = on_error},
 	}, {callback = on_device})
 }
 
 @(private)
 on_error :: proc "c" (_: ^wgpu.Device, _: wgpu.ErrorType, message: string, _, _: rawptr) {
-	fail(message)
+	fail(.Mistake, message)
+}
+
+@(private)
+on_lost :: proc "c" (_: ^wgpu.Device, _: wgpu.DeviceLostReason, message: string, _, _: rawptr) {
+	fail(.Lost, message)
 }
 
 @(private)
 on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, message: string, _, _: rawptr) {
 	context = runtime.default_context()
 	if status != .Success {
-		fail(message)
+		fail(.Unavailable, message)
 		return
 	}
 	r.device = device
@@ -243,6 +273,7 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	avatar_init(&r.avatar)
 	r.eclipse.seconds = -1
 	post_init(&r.post)
+	timer_init(&r.timer)
 
 	r.loading = ~{}
 	for name, asset in asset_names {
@@ -318,7 +349,7 @@ render_loaded :: proc "c" (asset: Asset, data: [^]byte, size: i32) {
 	defer delete(file)
 	texture, ok := upload_asset(asset, file)
 	if !ok {
-		fail(fmt.tprintf("Cannot read %s", asset_names[asset]))
+		fail(.Mistake, fmt.tprintf("Cannot read %s", asset_names[asset]))
 		return
 	}
 	r.textures[asset] = wgpu.TextureCreateView(texture)
@@ -345,13 +376,17 @@ render_resize :: proc "c" (width, height: u32) {
 	r.target = target_create(&r.post, width, height)
 }
 
-// Draw the next frame, `time` seconds after the start. Angles and the vertical field
+// Draw the next frame, `time` seconds after the start. The camera turns by `yaw`, then
+// `pitch`, then `roll`. Angles and the vertical field
 // of view are in radians, and speeds in meters per second. `age` runs from 0 in 2026
 // to 1 in 2126. Between the two, both are drawn and one turns into the other.
 // `dust_time` is `time` as the dust of 2026 lives it, which slows down with the train.
 @(export)
-render_frame :: proc "c" (x, y, z, yaw, pitch, fov, time, walking, train_nose, train_speed, age, dust_time: f32) {
+render_frame :: proc "c" (x, y, z, yaw, pitch, roll, fov, time, walking, train_nose, train_speed, age, dust_time: f32) {
 	context = runtime.default_context()
+	r.stats.draws, r.stats.triangles = 0, 0
+	timer_begin(&r.timer)
+	defer timer_end(&r.timer)
 	display := wgpu.SurfaceGetCurrentTexture(r.surface)
 	defer wgpu.TextureRelease(display.texture)
 	display_view := wgpu.TextureCreateView(display.texture)
@@ -360,7 +395,7 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, time, walking, train_nose, t
 	t := &r.target
 	eye := [3]f32{x, y, z}
 	shot := Shot{
-		view        = view_matrix(eye, yaw, pitch),
+		view        = view_matrix(eye, yaw, pitch, roll),
 		projection  = projection_matrix(fov, t.size.x / t.size.y, NEAR, FAR),
 		time        = time,
 		walking     = walking,
@@ -407,7 +442,7 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, time, walking, train_nose, t
 		if era == .Future && r.uses_mirrors {
 			below := scene
 			below.projection = shot.projection
-			mirrors_draw(t.mirrors, below, yaw, pitch, &needs_cast)
+			mirrors_draw(t.mirrors, below, &needs_cast)
 		}
 		if needs_cast {
 			avatar_cast(&r.avatar, encoder)
@@ -578,7 +613,7 @@ draw_chunks :: proc(pass: wgpu.RenderPassEncoder, view: cull.View, chunks: []cul
 	at := 0
 	for {
 		first, count := cull.next_run(view, chunks, &at) or_break
-		wgpu.RenderPassEncoderDrawIndexed(pass, count, 1, first, 0, 0)
+		draw_indexed(pass, count, 1, first)
 	}
 }
 
@@ -589,8 +624,8 @@ frame_bindings :: proc(era: Era) -> wgpu.BindGroup {
 }
 
 @(private, require_results)
-view_matrix :: proc "contextless" (eye: [3]f32, yaw, pitch: f32) -> matrix[4, 4]f32 {
-	turn := linalg.matrix4_rotate_f32(yaw, {0, 1, 0}) * linalg.matrix4_rotate_f32(pitch, {1, 0, 0})
+view_matrix :: proc "contextless" (eye: [3]f32, yaw, pitch, roll: f32) -> matrix[4, 4]f32 {
+	turn := linalg.matrix4_rotate_f32(yaw, {0, 1, 0}) * linalg.matrix4_rotate_f32(pitch, {1, 0, 0}) * linalg.matrix4_rotate_f32(roll, {0, 0, 1})
 	return linalg.transpose(turn) * linalg.matrix4_translate_f32(-eye)
 }
 

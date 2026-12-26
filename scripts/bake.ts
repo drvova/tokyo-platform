@@ -6,7 +6,7 @@ import { trackLevel, waterExtinction } from '../src/waterline'
 import { batchScene } from '../src/batch'
 import { sunDir, solarPower, summerSun, summerPower, cells, origin, pitch, skyGLSL } from '../src/daylight'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
-import { loadSurfaces } from '../src/surface'
+import { surface } from '../src/surface'
 
 // Offline diffuse transport for the fixed time of day. Retain the actual
 // architecture, omitting sub-centimetre fittings, foliage cutouts and glass.
@@ -169,10 +169,10 @@ async function bake() {
   const loader=new T.TextureLoader()
   const [sky]=await Promise.all([
     new HDRLoader().loadAsync(base+(future?'kloofendal_48d_partly_cloudy_puresky_4k.hdr':'qwantani_sunrise_puresky.hdr')),
-    loadSurfaces(async key=>{
-      if(key.endsWith('-normal'))return new T.Texture()
+    ...['asphalt_02','concrete_floor','concrete_floor_worn_001','corrugated_iron','ballast'].map(async key=>{
       const res=key==='asphalt_02'||key==='corrugated_iron'?'1k':'2k'
-      return loader.loadAsync(base+(key==='ballast'?'rails/Diffuse.jpg':'surfaces/'+key+'_diff_'+res+'.jpg'))
+      const {image}=await loader.loadAsync(base+(key==='ballast'?'rails/Diffuse.jpg':'surfaces/'+key+'_diff_'+res+'.jpg'))
+      surface(key).image=image
     })
   ])
   sky.wrapS=T.RepeatWrapping

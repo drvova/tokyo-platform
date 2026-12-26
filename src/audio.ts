@@ -1,5 +1,5 @@
 import { random } from './parts'
-import { nose, trainLength } from './daylight'
+import { trainLength } from './daylight'
 import { score } from './score'
 import { transit } from './transit'
 
@@ -22,7 +22,7 @@ export class Soundscape {
   private hum?:GainNode
   private train?:GainNode
   private direction?:StereoPannerNode
-  private previousFront=nose.value
+  private previousFront=transit.nose
   private muted=false
 
   start(){
@@ -35,10 +35,10 @@ export class Soundscape {
     this.master.gain.value=this.muted?0:.24
     this.master.connect(ctx.destination)
     this.street=ctx.createGain()
-    this.street.gain.value=1-transit.age.value
+    this.street.gain.value=1-transit.age
     this.street.connect(this.master)
     this.canopy=ctx.createGain()
-    this.canopy.gain.value=transit.age.value
+    this.canopy.gain.value=transit.age
     this.canopy.connect(this.master)
     this.passage=ctx.createGain()
     this.passage.gain.value=0
@@ -148,7 +148,7 @@ export class Soundscape {
     if(!dry)return
     this.impact(this.master,980,.016,.195*dry,.126,1)
     this.impact(this.master,tile?3640:2450,.082,.086*dry,.19,0)
-    if(transit.age.value>.05){
+    if(transit.age>.05){
       // Small, staggered transients as the heel breaks dry leaf litter.
       for(let j=0;j<6;j++)
         this.impact(this.canopy!,1860+Math.random()*4160,.018*j+Math.random()*.02,
@@ -179,7 +179,7 @@ export class Soundscape {
   }
   private joints(z:number){
     // Each 20 m car has two bogies. Only the closest few track joints carry.
-    const from=this.previousFront,to=nose.value
+    const from=this.previousFront,to=transit.nose
     this.previousFront=to
     if(this.muted || to<=from || to-from>2)return
     for(let seam=-75;seam<=75;seam+=25) {
@@ -210,10 +210,10 @@ export class Soundscape {
       this.startedAt=ctx.currentTime-t
       this.playback.start(0,t)
     }
-    const a=transit.age.value
+    const a=transit.age
     const fade=a*a*(3-2*a)
     this.music!.gain.setTargetAtTime(1-fade,ctx.currentTime,.04)
-    this.street!.gain.setTargetAtTime((1-fade)*(1-.991*transit.field.value.y),ctx.currentTime,.033)
+    this.street!.gain.setTargetAtTime((1-fade)*(1-.991*transit.night),ctx.currentTime,.033)
     this.canopy!.gain.setTargetAtTime(fade,ctx.currentTime,.08)
     this.passage!.gain.setTargetAtTime(Math.sin(a*Math.PI)**2,ctx.currentTime,.04)
     if(fade>.82 && ctx.currentTime>=this.nextCall && !this.muted)this.birdsong(ctx)
@@ -223,7 +223,7 @@ export class Soundscape {
     this.sequence(this.ctx)
     const d=Math.min((z-4)**2+(x-.48)**2,(z+28.3)**2+(x+.48)**2)
     this.hum.gain.setTargetAtTime(.0014+.023/(1+d),this.ctx!.currentTime,.16)
-    const along=nose.value-z
+    const along=transit.nose-z
     const away=Math.max(-along,along-trainLength,0)
     const dx=-5.99-x,dz=Math.min(0,along)+Math.max(0,along-trainLength)
     const pan=(dx*Math.cos(yaw)-dz*Math.sin(yaw))/Math.hypot(dx,dz)

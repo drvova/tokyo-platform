@@ -59,5 +59,5 @@ create_eddies :: proc() -> wgpu.Texture {
 sky_draw :: proc(sky: ^Sky, pass: wgpu.RenderPassEncoder, era: Era) {
 	wgpu.RenderPassEncoderSetPipeline(pass, sky.pipeline)
 	wgpu.RenderPassEncoderSetBindGroup(pass, 1, sky.bindings[era])
-	wgpu.RenderPassEncoderDraw(pass, 3, 1, 0, 0)
+	draw(pass, 3, 1)
 }

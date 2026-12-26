@@ -1,16 +1,17 @@
 import * as T from 'three'
 import { random } from './parts'
 
+// A stand-in for one of the files in public/textures, which Odin loads itself.
 const sources = new Map<string,T.Texture>()
-export async function loadSurfaces(load:(name:string)=>Promise<T.Texture>) {
-  const pbr=['asphalt_02','concrete_floor','concrete_floor_worn_001','corrugated_iron','ballast']
-  const names=[...pbr,...pbr.map(key=>key+'-normal'),'concrete_moss','forest_floor','rusty_metal_04']
-  await Promise.all(names.map(async name=>sources.set(name,await load(name))))
-}
-
 export function surface(name:string) {
-  const texture=sources.get(name)
-  if(!texture)throw Error('未読込のテクスチャ '+name)
+  let texture=sources.get(name)
+  if(!texture){
+    texture=new T.Texture()
+    texture.name=name
+    texture.wrapS=texture.wrapT=T.RepeatWrapping
+    texture.anisotropy=8
+    sources.set(name,texture)
+  }
   return texture
 }
 
@@ -39,12 +40,7 @@ export function paving(parent:T.Object3D, mat:T.Material, x:number, z:number,
 }
 
 // Long skid arcs, dragged luggage, old tape marks, oily footprints and dark aggregate.
-let scuffs:T.Texture
-export function setScuffMap(texture:T.Texture) {
-  scuffs=texture
-}
 export function scuffMap() {
-  if(scuffs)return scuffs
   const c=document.createElement('canvas')
   const n=c.width=c.height=2048
   const draw=c.getContext('2d')!
@@ -72,9 +68,5 @@ export function scuffMap() {
     draw.fillStyle='rgba(20,15,0,'+rand()*.6+')'
     draw.fillRect(n*rand(),n*rand(),.5+rand()**4*4,.8+rand()**3*4)
   }
-  const tex=new T.CanvasTexture(c)
-  tex.wrapS=tex.wrapT=T.RepeatWrapping
-  tex.anisotropy=8
-  scuffs=tex
-  return scuffs
+  return c
 }

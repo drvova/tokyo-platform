@@ -148,7 +148,7 @@ pavings_draw :: proc(p: ^Pavings, pass: wgpu.RenderPassEncoder) {
 	for bindings, paving in p.bindings {
 		start, end := p.starts[int(paving)], p.starts[int(paving) + 1]
 		wgpu.RenderPassEncoderSetBindGroup(pass, 1, bindings)
-		wgpu.RenderPassEncoderDrawIndexed(pass, end - start, 1, start, 0, 0)
+		draw_indexed(pass, end - start, 1, start)
 	}
 }
 

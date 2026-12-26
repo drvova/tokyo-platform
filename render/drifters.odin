@@ -235,7 +235,7 @@ flock_draw :: proc(f: Flock, pass: wgpu.RenderPassEncoder, instances: []Drifter)
 	wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, f.vertices, 0, wgpu.BufferGetSize(f.vertices))
 	wgpu.RenderPassEncoderSetVertexBuffer(pass, 1, f.instances, 0, wgpu.BufferGetSize(f.instances))
 	wgpu.RenderPassEncoderSetIndexBuffer(pass, f.indices, .Uint16, 0, wgpu.BufferGetSize(f.indices))
-	wgpu.RenderPassEncoderDrawIndexed(pass, f.count, u32(len(instances)), 0, 0, 0)
+	draw_indexed(pass, f.count, u32(len(instances)))
 }
 
 @(private, require_results)

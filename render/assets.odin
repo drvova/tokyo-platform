@@ -95,6 +95,9 @@ upload_asset :: proc(asset: Asset, file: []byte) -> (texture: wgpu.Texture, ok: 
 
 @(private, require_results)
 upload_blocks :: proc(source: ktx2.Texture) -> wgpu.Texture {
+	if .Blocks in r.limits || !wgpu.DeviceHasFeature(r.device, .TextureCompressionBC) {
+		return upload_decoded(source)
+	}
 	format: wgpu.TextureFormat
 	switch source.format {
 	case .BC5_Unorm:  format = .BC5RGUnorm

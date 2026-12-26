@@ -50,5 +50,5 @@ occluders_draw :: proc(o: ^Occluders, pass: wgpu.RenderPassEncoder, era: Era) {
 	}
 	wgpu.RenderPassEncoderSetPipeline(pass, o.pipeline)
 	wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, o.vertices[era], 0, wgpu.BufferGetSize(o.vertices[era]))
-	wgpu.RenderPassEncoderDraw(pass, o.count[era], 1, 0, 0)
+	draw(pass, o.count[era], 1)
 }

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { box, paint, random, rod } from './parts'
 
-export const roofGaps = [
+const roofGaps = [
   [1,-44,-32], [1,-25,-15], [1,-12,10.8], [1,14,24], [1,29,45],
   [-1,-39,-33], [-1,-30,-21], [-1,-8,6], [-1,9,16], [-1,23,36], [-1,42,50],
 ]

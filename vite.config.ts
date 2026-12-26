@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
 
-// Keep the renderer cacheable independently from the station model.
+// Keep three.js, which builds the meshes, cacheable apart from the station.
 export default defineConfig({
   base: './',
   worker:{format:'es'},
@@ -8,12 +8,7 @@ export default defineConfig({
     rolldownOptions:{
       output:{
         codeSplitting:{
-          groups:[
-            {name:'vrm',test:/@pixiv\/three-vrm/},
-            {name:'three-core',test:/three\.core\.js$/,priority:3},
-            {name:'three-tsl',test:/three\.tsl\.js$/,priority:2},
-            {name:'three-renderer',test:/three\.(?:webgpu|module)\.js$/,priority:1}
-          ]
+          groups:[{name:'three',test:/node_modules\/three\//}]
         }
       }
     }

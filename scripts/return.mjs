@@ -68,7 +68,7 @@ try{
   }))
   await page.evaluate(async({fps,seconds})=>{
     const {transit}=await import('/src/transit.ts')
-    const {trainSpeed,nose}=await import('/src/daylight.ts')
+    const {trainSpeed}=await import('/src/daylight.ts')
     await window.steps
     const canvas=document.querySelector('canvas')
     const config={codec:'avc1.640033',width:canvas.width,height:canvas.height,
@@ -106,7 +106,7 @@ try{
     const raf=window.requestAnimationFrame.bind(window)
     window.requestAnimationFrame=fn=>pending.push(fn)
     const origin=await new Promise(raf)
-    if(!pending.length||transit.age.value!==1)throw Error('2126 scene did not start')
+    if(!pending.length||transit.age!==1)throw Error('2126 scene did not start')
     // Start partway through the train's 58 s cycle. Its nose reaches the
     // position of the overgrown cab just as the track becomes visible.
     transit.railSeconds=58-7+(180-2.1)/trainSpeed-14.89
@@ -137,11 +137,11 @@ try{
       encoder.encode(image,{keyFrame:frame%(fps*2)===0})
       image.close()
       while(encoder.encodeQueueSize>6&&!failed)await new Promise(r=>setTimeout(r,2))
-      if(frame%(fps*5)===0)console.log(t+' s',document.querySelector('#year').textContent,'train',nose.value.toFixed(2))
+      if(frame%(fps*5)===0)console.log(t+' s',document.querySelector('#year').textContent,'train',transit.nose.toFixed(2))
     }
     await encoder.flush()
     encoder.close()
-    if(chunks.length!==count||transit.age.value!==0||canvas.getContext('webgl2').getError())
+    if(chunks.length!==count||transit.age!==0)
       throw Error('Incomplete take')
     save('return.h264',chunks)
     const mix=await window.mix.startRendering()

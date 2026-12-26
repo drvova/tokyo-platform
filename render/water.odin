@@ -138,7 +138,7 @@ Puddle :: struct {
 }
 
 // How far each point of the paving is inside a puddle, from 8.5 m by 108 m. Matches
-// `bankTexture` in src/waterline.ts, whose shapes the page's plants grow around. Also
+// `waterMargin` in src/waterline.ts, whose shapes the page's plants grow around. Also
 // returns where they are.
 @(private, require_results)
 create_banks :: proc() -> (texture: wgpu.Texture, pools: []cull.Pool) {

@@ -1,20 +1,16 @@
-import * as T from 'three'
-import { abs as tslAbs, float, renderGroup, select, texture, uniform, vec2 } from 'three/tsl'
-import { yieldPage } from './startup'
+import { Vector3 } from 'three'
 
 // The platform datum is the top of the paving. Surface runoff is separated
 // from the flooded right of way by the concrete curb.
 export const trackLevel=-.5
-export const puddleLevel=.008
-export const waterExtinction=new T.Vector3(.66,.28,.19)
-export const reflectionFloor=uniform(-1000).setGroup(renderGroup)
-export const waterSSR=uniform(true)
-const width=384,length=4096
+export const waterExtinction=new Vector3(.66,.28,.19)
+// Whether the water of 2126 reflects what is on the screen, or a mirrored view.
+export const waterSSR={value:true}
 const {sin,cos,abs,max,min}=Math
 
 // Irregular depressions, with smaller satellite pools along the same cracks.
-// Keep a spatial index so the CPU can query exactly the same shapes at heels
-// and plant roots as the texture used by the fragment shader.
+// Keep a spatial index to query them at heels and plant roots. render/water.odin has
+// the same shapes.
 const pockets=new Map<number,number[][]>()
 function pocket(x:number,z:number,r:number,long:number,lean:number){
   const k=r/long
@@ -54,34 +50,4 @@ export function waterMargin(x:number,z:number){
   if(abs(shore)<.56)shore+=.123*sin(z*4.34+x*3.2)+.081*cos(x*11.53-z*6.48)+
     .046*sin(z*13.7+sin(x*17.9)*2.6)+.033*cos(x*29.4+z*24.6)
   return min(shore,3.98-abs(x),53.57-abs(z),max(abs(x)-1.19,z+11.81,-19.93-z))
-}
-
-export async function bankTexture(){
-  const data=new Uint8Array(width*length)
-  for(let j=0;j<length;j++){
-    if(j%512===0)await yieldPage()
-    const z=((j+.5)/length-.5)*108
-    for(let i=0;i<width;i++){
-      const x=((i+.5)/width-.5)*8.5
-      data[i+width*j]=T.MathUtils.clamp(127.5+waterMargin(x,z)*205,0,255)
-    }
-  }
-  const map=new T.DataTexture(data,width,length,T.RedFormat)
-  map.magFilter=map.minFilter=T.LinearFilter
-  map.needsUpdate=true
-  return map
-}
-
-export function waterMarginTSL(bank:T.Texture, p:any) {
-  const outside=tslAbs(p.x).greaterThan(4.25).or(tslAbs(p.y).greaterThan(54))
-  const uv=p.div(vec2(8.5,108)).add(.5)
-  return select(outside,float(-.62),texture(bank,uv).r.sub(.5).mul(1.244))
-}
-
-// World-space impulses persist when the camera turns away from a footprint.
-export const ripples=Array.from({length:6},()=>new T.Vector3(0,0,-10))
-let index=0
-export function splash(x:number,z:number,t:number){
-  ripples[index].set(x,z,t)
-  index=(index+1)%ripples.length
 }

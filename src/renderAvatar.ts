@@ -1,6 +1,6 @@
-import type { StreamPose } from './puppet'
-import type { StepCycle } from './steps'
+import type { sim } from './sim'
 import type { Face, Hand, Pose } from './tracking.worker'
+import type { Capture } from './webcam'
 
 // Page side of render/avatar.odin, which reads VRM files, moves the avatar and draws
 // it. The page decodes the pictures and tracks the webcam.
@@ -13,13 +13,15 @@ export type AvatarExports={
     blend:number,lens:number,face:number,body:number,hands:number,handCount:number
   ):void
 }
+// What the webcam sees, and where the avatar looks. `blend` is how far it is followed.
+export type StreamPose={capture:Capture,lens:[number,number,number],blend:number}
 export type AvatarMotion={
   time:number
   dt:number
   position:{x:number,y:number,z:number} // On the ground.
   yaw:number
   crouch:number
-  steps:StepCycle
+  steps:Readonly<typeof sim.steps>
   opacity:number
   isCut:boolean // Whether the avatar has jumped here, rather than walked.
   stream?:StreamPose

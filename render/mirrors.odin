@@ -2,6 +2,7 @@ package render
 
 import "base:runtime"
 import "core:math"
+import "core:math/linalg"
 import "cull"
 import "vendor:wgpu"
 
@@ -20,6 +21,14 @@ Mirrors :: struct {
 TRACK_MIRROR  :: .75
 @(private)
 PUDDLE_MIRROR :: .54
+
+@(private)
+FLIP :: matrix[4, 4]f32{
+	1, 0, 0, 0,
+	0, -1, 0, 0,
+	0, 0, 1, 0,
+	0, 0, 0, 1,
+}
 
 @(private, require_results)
 mirrors_create :: proc(width, height: u32) -> (m: Mirrors) {
@@ -58,10 +67,9 @@ mirrors_destroy :: proc(m: Mirrors) {
 }
 
 // Draw `scene` for each level of water in view, only as far as the water can reflect it.
-// The first also draws the avatar's shadow if it `needs_cast`. `yaw` and `pitch` are the
-// camera's.
+// The first also draws the avatar's shadow if it `needs_cast`.
 @(private)
-mirrors_draw :: proc(m: Mirrors, scene: Scene, yaw, pitch: f32, needs_cast: ^bool) {
+mirrors_draw :: proc(m: Mirrors, scene: Scene, needs_cast: ^bool) {
 	levels := [?]f32{TRACK_LEVEL, PUDDLE_LEVEL}
 	sizes := [?][2]f32{m.size, m.puddles}
 	steepest := [?]f32{cull.STEEPEST_FLOOD, cull.STEEPEST_PUDDLE}
@@ -70,7 +78,8 @@ mirrors_draw :: proc(m: Mirrors, scene: Scene, yaw, pitch: f32, needs_cast: ^boo
 		below := scene
 		below.size = sizes[i]
 		below.eye.y = 2 * level - scene.eye.y
-		below.view = view_matrix(below.eye, yaw, -pitch)
+		// Upside down twice, so that front faces stay in front.
+		below.view = FLIP * scene.view * linalg.matrix4_translate_f32({0, 2 * level, 0}) * FLIP
 		below.mirror_level = level
 		below.area = cull.footprint(
 			w.pools[i],

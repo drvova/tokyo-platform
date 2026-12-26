@@ -5,7 +5,7 @@ import "core:math/linalg"
 import "vendor:wgpu"
 
 @(private)
-SHADOW_SIZE :: wgpu.Extent3D{8192, 4096, 1}
+SHADOW_SIZE :: [2]u32{8192, 4096}
 
 // Metres from the platform's centre to the sun camera, and its orthographic
 // volume, which holds the whole platform and what shades it in either year.
@@ -47,8 +47,9 @@ Outline :: struct {
 @(private)
 shadows_init :: proc(s: ^Shadows) {
 	sun_layout := bind_group_layout({uniform_entry(0)})
+	size := SHADOW_SIZE / 2 if .Memory in r.limits else SHADOW_SIZE
 	for &view, era in s.views {
-		view = wgpu.TextureCreateView(create_texture(DEPTH_FORMAT, SHADOW_SIZE, usage = {.RenderAttachment, .TextureBinding}))
+		view = wgpu.TextureCreateView(create_texture(DEPTH_FORMAT, {size.x, size.y, 1}, usage = {.RenderAttachment, .TextureBinding}))
 		s.bindings[era] = bind_group(sun_layout, {{buffer = r.suns[era], size = size_of(matrix[4, 4]f32)}})
 	}
 	s.cut_out_layout = bind_group_layout({uniform_entry(0), texture_entry(1, ._2D), sampler_entry(2)})
@@ -165,7 +166,7 @@ render_shadows :: proc "c" (era: Era) {
 			wgpu.RenderPassEncoderSetBindGroup(pass, 1, c.cut_out)
 		}
 		wgpu.RenderPassEncoderSetIndexBuffer(pass, c.indices, .Uint32, 0, wgpu.BufferGetSize(c.indices))
-		wgpu.RenderPassEncoderDrawIndexed(pass, c.count, c.copies, 0, 0, 0)
+		draw_indexed(pass, c.count, c.copies)
 	}
 	wgpu.RenderPassEncoderEnd(pass)
 	commands := wgpu.CommandEncoderFinish(encoder)

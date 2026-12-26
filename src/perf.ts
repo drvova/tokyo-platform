@@ -1,4 +1,4 @@
-import type { WebGPURenderer } from 'three/webgpu'
+import type { Renderer } from './render'
 import { waterSSR } from './waterline'
 
 type PerfMemory = { usedJSHeapSize: number }
@@ -8,7 +8,7 @@ const GRAPH_W = 172
 const GRAPH_H = 26
 const REFRESH_MS = 200
 
-export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, resize: () => void) {
+export function perfMonitor(canvas: HTMLCanvasElement, odin: Renderer, initialVisible: boolean, resize: () => void) {
   const root = document.getElementById('perf')!
   const toggle = document.getElementById('toggleStats')!
   const ratio = document.querySelector<HTMLSelectElement>('#pixelRatio')!
@@ -32,8 +32,6 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
   const fillEl = document.getElementById('perfFill')!
   const lineEl = document.getElementById('perfLine')!
 
-  const backend = renderer.backend as unknown as { trackTimestamp?: boolean }
-  const hasTimestamp = !!backend.trackTimestamp
   const perfMem = (performance as unknown as { memory?: PerfMemory }).memory
   if (!perfMem) {
     heapRow.hidden = true
@@ -42,7 +40,6 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
 
   let visible = initialVisible
   let inFuture = false
-  let prevAutoReset = true
   let frameStart = 0
   let lastFrameNow = 0
   let lastPaint = 0
@@ -51,10 +48,6 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
   let frames = 0
   let sumFrameMs = 0
   let sumCpuMs = 0
-  let gpuMs: number | null = null
-  let gpuResolving = false
-  let lastCalls = 0
-  let lastTris = 0
 
   const history = new Float32Array(HISTORY)
   let head = 0
@@ -64,7 +57,7 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
     document.body.classList.toggle('perf', visible)
     root.setAttribute('aria-hidden', String(!visible))
     toggle.setAttribute('aria-expanded', String(visible))
-    if (hasTimestamp) backend.trackTimestamp = visible
+    odin.render_time(visible)
     if (!visible) {
       frames = 0
       sumFrameMs = 0
@@ -109,20 +102,21 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
   function paint(now: number) {
     const avgFrame = frames > 0 ? sumFrameMs / frames : 0
     const avgCpu = frames > 0 ? sumCpuMs / frames : 0
+    const { draws, triangles, gpuMs } = odin.stats()
     const fps = avgFrame > 0 ? 1000 / avgFrame : 0
 
     fpsEl.textContent = fps > 0 ? `${Math.round(fps)} FPS` : '-- FPS'
     const refTag = inFuture ? (waterSSR.value ? ' · SSR' : ' · Planar') : ''
     modeEl.textContent = `WebGPU · TRAA${refTag}`
     frameEl.textContent = avgFrame > 0 ? `${avgFrame.toFixed(1)} ms` : '—'
-    gpuEl.textContent = gpuMs !== null ? `${gpuMs.toFixed(2)} ms` : '—'
+    gpuEl.textContent = gpuMs ? `${gpuMs.toFixed(2)} ms` : '—'
     cpuEl.textContent = `${avgCpu.toFixed(2)} ms`
-    drawsEl.textContent = `${lastCalls} / ${formatTris(lastTris)}`
+    drawsEl.textContent = `${draws} / ${formatTris(triangles)}`
     if (perfMem) {
       heapEl.textContent = `${(perfMem.usedJSHeapSize / 1048576).toFixed(0)} MiB`
     }
-    const cw = renderer.domElement.width
-    const ch = renderer.domElement.height
+    const cw = canvas.width
+    const ch = canvas.height
     const scale = cw / (window.visualViewport?.width ?? innerWidth)
     resEl.textContent = `${cw}×${ch} · ${scale.toFixed(2)}×`
 
@@ -167,28 +161,10 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
       }
       lastFrameNow = now
       frameStart = performance.now()
-      prevAutoReset = renderer.info.autoReset
-      renderer.info.autoReset = false
-      renderer.info.reset()
     },
     end(now: number) {
       if (!visible) return
       sumCpuMs += performance.now() - frameStart
-      lastCalls = renderer.info.render.drawCalls
-      lastTris = renderer.info.render.triangles
-      renderer.info.autoReset = prevAutoReset
-
-      if (hasTimestamp && !gpuResolving) {
-        gpuResolving = true
-        renderer.resolveTimestampsAsync('render').then(dur => {
-          if (typeof dur === 'number' && Number.isFinite(dur) && dur >= 0) {
-            gpuMs = gpuMs === null ? dur : gpuMs * 0.8 + dur * 0.2
-          }
-        }).catch(() => { /* ignore */ }).finally(() => {
-          gpuResolving = false
-        })
-      }
-
       if (now - lastPaint >= REFRESH_MS) {
         paint(now)
       }

@@ -1,23 +1,22 @@
-import * as T from 'three'
+import { MathUtils } from 'three'
 import { obstacles } from './parts'
 import { Soundscape } from './audio'
-import { waterMargin, splash } from './waterline'
+import { waterMargin } from './waterline'
 import { transit } from './transit'
 import { sim } from './sim'
 import type { stationUI } from './ui'
 import type { createAvatar } from './avatar'
+import type { Renderer } from './render'
 
-const {clamp}=T.MathUtils
 const isMovementKey=(code:string)=>/^Key[WASD]$/.test(code)
 const isRunKey=(code:string)=>code==='ShiftLeft'||code==='ShiftRight'
 
-export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:ReturnType<typeof stationUI>,avatar?:ReturnType<typeof createAvatar>) {
-  const {call,input,output,steps}=sim
+export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<typeof stationUI>,avatar?:ReturnType<typeof createAvatar>) {
+  const {call,input,output}=sim
   for(const {x,z,w,d,height} of obstacles){
     if(!call.sim_add_obstacle(x,z,w,d,height))throw Error('Too many obstacles')
   }
   const cam=avatar?.cam
-  const player=avatar?.root??new T.Object3D()
   const keys=new Set<string>()
   const audio=new Soundscape()
   const help=(show:boolean)=>document.body.classList.toggle('help',show)
@@ -72,7 +71,6 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   }
   function restart(){
     call.sim_restart()
-    transit.age.value=sim.timeline.age
     avatar?.restart()
     crouchToggle=false
     btnCrouch?.setAttribute('aria-pressed','false')
@@ -225,39 +223,35 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     if(keys.delete(e.code) && isMovementKey(e.code))call.sim_release_heading()
   })
   const down=(code:string)=>Number(keys.has(code))
-  function update(dt:number,t:number){
+  // Returns where the camera is, and how fast the player moves.
+  function update(dt:number,t:number,fov:number){
     input.look_x=down('ArrowRight')-down('ArrowLeft')
     input.look_y=down('ArrowDown')-down('ArrowUp')
     input.strafe=down('KeyD')-down('KeyA')+stickX
     input.forward=down('KeyW')-down('KeyS')+stickY
     input.run=[...keys].some(isRunKey) || Math.hypot(stickX,stickY)>.85
     input.crouch=crouchToggle || keys.has('KeyC')
-    input.fov=camera.fov
+    input.fov=fov
     call.sim_update(dt,t)
-    const {x,z,blend}=output
+    const {x,z,blend,camera_x,camera_y,camera_z}=output
     if(output.footfall){
       const {foot_x,foot_z,foot_side,foot_speed}=output
-      const wet=transit.age.value>.5?T.MathUtils.smoothstep(waterMargin(foot_x,foot_z),0,.21):0
-      if(wet>0)splash(foot_x,foot_z,t)
+      const wet=transit.age>.5?MathUtils.smoothstep(waterMargin(foot_x,foot_z),0,.21):0
+      if(wet>0)odin.render_footstep(foot_x,foot_z,t)
       audio.step(foot_speed,Math.abs(x)>2.95,wet,foot_side)
     }
-    player.position.set(x,0,z)
-    player.rotation.y=output.facing
-    camera.position.set(output.camera_x,output.camera_y,output.camera_z)
-    camera.rotation.set(output.camera_pitch,output.camera_yaw,output.camera_roll,'YXZ')
     audio.position(x,z,output.view_yaw)
-    if(avatar){
-      avatar.opacity=output.opacity
-      avatar.update(dt,t,steps,output.crouch,blend>0?{
-        capture:avatar.cam.capture,lens:camera.position,blend
-      }:undefined)
-    }
     // The avatar looks at the lens, not at its shaking.
-    camera.rotation.x+=output.shake_pitch
-    camera.rotation.y+=output.shake_yaw
-    camera.rotation.z+=output.shake_roll
-    camera.position.y+=output.shake_y
-    return output.motion
+    avatar?.update(dt,t,blend>0?{
+      capture:avatar.cam.capture,lens:[camera_x,camera_y,camera_z],blend
+    }:undefined)
+    return {
+      x:camera_x,y:camera_y+output.shake_y,z:camera_z,
+      yaw:output.camera_yaw+output.shake_yaw,
+      pitch:output.camera_pitch+output.shake_pitch,
+      roll:output.camera_roll+output.shake_roll,
+      speed:output.motion
+    }
   }
   return {
     update,

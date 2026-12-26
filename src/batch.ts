@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { isMobile } from './device'
 import { yieldPage } from './startup'
 
 type StaticMesh=T.Mesh<T.BufferGeometry,T.Material>
@@ -12,12 +13,8 @@ type Batch={
 }
 
 const ATLAS_PAD=4
-// 4160 allows two 2048px+pad (2056px) signs side-by-side on 8K-capable GPUs;
-// automatically clamped to device maxTextureDimension2D (e.g. 4096 on mobile).
-let atlasMax=4160
-export function setMaxAtlasSize(limit:number) {
-  atlasMax=Math.max(1024,Math.min(4160,limit))
-}
+// 4160 allows two 2048px+pad (2056px) signs side-by-side.
+const atlasMax=isMobile?4096:4160
 const slotCache=new WeakMap<T.CanvasTexture,AtlasSlot>()
 let nextAtlasId=1
 

@@ -143,7 +143,7 @@ filter_level :: proc(
 		defer wgpu.RenderPassEncoderRelease(pass)
 		wgpu.RenderPassEncoderSetPipeline(pass, pipeline)
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, bindings)
-		wgpu.RenderPassEncoderDraw(pass, 3, 1, 0, level * 6 + face)
+		draw(pass, 3, 1, level * 6 + face)
 		wgpu.RenderPassEncoderEnd(pass)
 	}
 }

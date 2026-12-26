@@ -123,6 +123,6 @@ studs_draw :: proc(paint: ^Paint, pass: wgpu.RenderPassEncoder, views: Views, sc
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.frame_bindings[row.body])
 		wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, row.vertices, 0, wgpu.BufferGetSize(row.vertices))
 		wgpu.RenderPassEncoderSetVertexBuffer(pass, 1, row.instances, 0, wgpu.BufferGetSize(row.instances))
-		wgpu.RenderPassEncoderDrawIndexed(pass, count, row.copies, first, 0, 0)
+		draw_indexed(pass, count, row.copies, first)
 	}
 }

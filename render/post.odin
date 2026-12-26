@@ -414,6 +414,6 @@ fullscreen :: proc(
 	for group, i in groups {
 		wgpu.RenderPassEncoderSetBindGroup(pass, u32(i), group)
 	}
-	wgpu.RenderPassEncoderDraw(pass, 3, 1, 0, 0)
+	draw(pass, 3, 1)
 	wgpu.RenderPassEncoderEnd(pass)
 }

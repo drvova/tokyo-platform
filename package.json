@@ -9,24 +9,21 @@
     "sim:test": "odin test sim -vet -strict-style -out:sim/sim-test",
     "render": "cp $(odin root)/core/sys/wasm/js/odin.js $(odin root)/vendor/wgpu/wgpu.js render/ && odin build render -target:js_wasm32 -extra-linker-flags:--export-table -o:speed -vet -strict-style -out:render/render.wasm",
     "render:test": "odin test render/cull -vet -strict-style -o:speed -out:render/render-test && odin test render/zstd -vet -strict-style -out:render/render-test && odin test render/ktx2 -vet -strict-style -out:render/render-test && odin test render/vrm -vet -strict-style -out:render/render-test && odin test render/puppet -vet -strict-style -out:render/render-test",
-    "predev": "npm run sim",
+    "wasm": "npm run sim && npm run render",
+    "predev": "npm run wasm",
     "dev": "vite --port 5326 --strictPort",
-    "prebuild": "npm run sim",
+    "prebuild": "npm run wasm",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "textures": "python scripts/textures.py",
-    "preprofile": "npm run sim",
+    "preprofile": "npm run wasm",
     "profile": "node scripts/profile.mjs",
     "preview": "vite preview --port 4326 --strictPort",
-    "prebake": "npm run sim",
     "bake": "node scripts/bake.mjs",
     "capture": "node scripts/capture.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.4.0",
-    "@pixiv/three-vrm": "^3.6.1",
-    "gputex": "^0.16.0",
-    "ktx-parse": "1.1.0",
     "three": "0.187.0"
   },
   "devDependencies": {

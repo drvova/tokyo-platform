@@ -42,5 +42,5 @@ dust_init :: proc(d: ^Dust) {
 dust_draw :: proc(d: Dust, pass: wgpu.RenderPassEncoder) {
 	wgpu.RenderPassEncoderSetPipeline(pass, d.pipeline)
 	wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, d.specks, 0, wgpu.BufferGetSize(d.specks))
-	wgpu.RenderPassEncoderDraw(pass, 6, SPECKS, 0, 0)
+	draw(pass, 6, SPECKS)
 }

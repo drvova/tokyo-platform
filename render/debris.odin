@@ -87,14 +87,14 @@ tickets_draw :: proc(d: ^Debris, pass: wgpu.RenderPassEncoder) {
 	wgpu.RenderPassEncoderSetPipeline(pass, d.ticket_pipeline)
 	wgpu.RenderPassEncoderSetBindGroup(pass, 1, d.ticket_bindings)
 	wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, d.tickets, 0, wgpu.BufferGetSize(d.tickets))
-	wgpu.RenderPassEncoderDraw(pass, TICKET_CORNERS, TICKETS, 0, 0)
+	draw(pass, TICKET_CORNERS, TICKETS)
 }
 
 @(private)
 embers_draw :: proc(d: ^Debris, pass: wgpu.RenderPassEncoder) {
 	wgpu.RenderPassEncoderSetPipeline(pass, d.ember_pipeline)
 	wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, d.embers, 0, wgpu.BufferGetSize(d.embers))
-	wgpu.RenderPassEncoderDraw(pass, 6, EMBERS, 0, 0)
+	draw(pass, 6, EMBERS)
 }
 
 // Let tickets printed with `print`, and embers, float during the eclipse.
