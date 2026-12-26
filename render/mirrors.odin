@@ -2,6 +2,7 @@ package render
 
 import "base:runtime"
 import "core:math"
+import "cull"
 import "vendor:wgpu"
 
 // The scene of 2126 as the water sees it from below, for water.wgsl to reflect.
@@ -56,23 +57,36 @@ mirrors_destroy :: proc(m: Mirrors) {
 	destroy_image(m.depth)
 }
 
-// Draw `scene` for both levels of water, along with the avatar's shadow. `yaw` and
-// `pitch` are the camera's.
+// Draw `scene` for each level of water in view, only as far as the water can reflect it.
+// The first also draws the avatar's shadow if it `needs_cast`. `yaw` and `pitch` are the
+// camera's.
 @(private)
-mirrors_draw :: proc(m: Mirrors, scene: Scene, yaw, pitch: f32) {
+mirrors_draw :: proc(m: Mirrors, scene: Scene, yaw, pitch: f32, needs_cast: ^bool) {
 	levels := [?]f32{TRACK_LEVEL, PUDDLE_LEVEL}
 	sizes := [?][2]f32{m.size, m.puddles}
+	steepest := [?]f32{cull.STEEPEST_FLOOD, cull.STEEPEST_PUDDLE}
+	w := &r.water
 	for level, i in levels {
 		below := scene
 		below.size = sizes[i]
 		below.eye.y = 2 * level - scene.eye.y
 		below.view = view_matrix(below.eye, yaw, -pitch)
 		below.mirror_level = level
+		below.area = cull.footprint(
+			w.pools[i],
+			level, steepest[i],
+			w.steps[:] if level == PUDDLE_LEVEL else nil,
+			scene.time,
+			below.projection * below.view, below.projection,
+			below.eye,
+			below.size,
+		) or_continue
 		// They share the uniforms, so each is submitted before the next writes them.
 		encoder := wgpu.DeviceCreateCommandEncoder(r.device)
 		defer wgpu.CommandEncoderRelease(encoder)
-		if i == 0 && scene.avatar != .Absent {
+		if needs_cast^ {
 			avatar_cast(&r.avatar, encoder)
+			needs_cast^ = false
 		}
 		draw_scene(encoder, m.levels[i], m.depth.view, below)
 		commands := wgpu.CommandEncoderFinish(encoder)

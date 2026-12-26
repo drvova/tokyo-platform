@@ -55,7 +55,10 @@ type Exports=Omit<Renderer,'castShadows'|'drawMeshes'|'floatDebris'|'loadAvatar'
   render_cast(positions:number,vertices:number,indices:number,count:number,instances:number,copies:number,twoSided:boolean):void
   render_cut_out(uvs:number,rgba:number,width:number,height:number,cutoff:number,sways:boolean):void
   render_shadows(era:number):void
-  render_paint(vertices:number,vertexCount:number,indices:number,count:number,instances:number,copies:number,body:number,twoSided:boolean):void
+  render_paint(vertices:number,vertexCount:number,indices:number,count:number,body:number,twoSided:boolean):void
+  render_studs(
+    instances:number,copies:number,red:number,green:number,blue:number,roughness:number,metalness:number,body:number
+  ):void
   render_textured(vertices:number,vertexCount:number,indices:number,count:number,material:number,body:number):void
   render_plant(
     vertices:number,vertexCount:number,indices:number,count:number,
@@ -280,6 +283,12 @@ export function loadRenderer():Promise<Renderer> {
       const material=mesh.material as MeshStandardMaterial
       const {finish}=material.userData
       if(finish==='floor'||finish==='edge')continue
+      if(mesh instanceof InstancedMesh){
+        // Only the studs of the tactile paving, whose shape Odin has.
+        const {color:{r,g,b},roughness,metalness}=material
+        exports.render_studs(give(exports,transforms(mesh)),mesh.count,r,g,b,roughness,metalness,body)
+        continue
+      }
       const vertices=mesh.geometry.attributes.position.count
       const index=mesh.geometry.index!
       const indices=give(exports,Uint32Array.from(index.array))
@@ -289,11 +298,10 @@ export function loadRenderer():Promise<Renderer> {
           give(exports,plantVertices(mesh)),vertices,indices,index.count,
           kind,material.roughness,material.alphaTest||-1,textureId(material.map),material.map?.anisotropy??1
         )
-      }else if(finish==='paint'||material.vertexColors||mesh instanceof InstancedMesh){
-        const instances=transforms(mesh)
+      }else if(finish==='paint'||material.vertexColors){
         exports.render_paint(
           give(exports,paintVertices(mesh)),vertices,indices,index.count,
-          give(exports,instances),instances.length/16,body,material.side===DoubleSide
+          body,material.side===DoubleSide
         )
       }else{
         exports.render_textured(

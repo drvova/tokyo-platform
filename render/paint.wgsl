@@ -13,11 +13,18 @@ struct Varyings {
 }
 
 @vertex
-fn vertex(@location(0) position: vec3f, instance: Instance, @location(5) normal_metalness: vec4f,
+fn vertex(@location(0) position: vec3f, @location(5) normal_metalness: vec4f,
           @location(6) color_roughness: vec4f, @location(7) glow: f32) -> Varyings {
-  let world = place(position, instance) + placement.origin;
-  return Varyings(project(world), world, turn(normal_metalness.xyz, instance), color_roughness.rgb,
+  let world = position + placement.origin;
+  return Varyings(project(world), world, normal_metalness.xyz, color_roughness.rgb,
     vec2f(color_roughness.a, normal_metalness.w), glow);
+}
+
+@vertex
+fn stud(@location(0) position: vec3f, instance: Instance, @location(5) normal_metalness: vec4f,
+        @location(6) color_roughness: vec4f, @location(7) glow: f32) -> Varyings {
+  return vertex(place(position, instance), vec4f(turn(normal_metalness.xyz, instance), normal_metalness.w),
+    color_roughness, glow);
 }
 
 @fragment

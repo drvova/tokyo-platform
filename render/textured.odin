@@ -2,6 +2,7 @@ package render
 
 import "base:runtime"
 import "core:slice"
+import "cull"
 import "vendor:wgpu"
 
 @(private)
@@ -77,10 +78,9 @@ Textured_Material :: struct {
 @(private)
 Textured_Mesh :: struct {
 	vertices, indices: wgpu.Buffer,
-	count:             u32,
+	chunks:            []cull.Chunk,
 	bindings:          wgpu.BindGroup,
 	variant:           Variant,
-	center:            [3]f32,
 	body:              Body,
 	depth:             f32, // Towards the viewer from the origin, set by `sort_transparent`.
 }
@@ -130,9 +130,10 @@ textured_init :: proc(t: ^Textured) {
 }
 
 @(private)
-textured_draw :: proc(t: ^Textured, meshes: []Textured_Mesh, pass: wgpu.RenderPassEncoder, bodies: bit_set[Body]) {
+textured_draw :: proc(t: ^Textured, meshes: []Textured_Mesh, pass: wgpu.RenderPassEncoder, views: Views) {
 	for mesh in meshes {
-		if mesh.body not_in bodies {
+		view := views[mesh.body].? or_continue
+		if !cull.sees_any(view, mesh.chunks) {
 			continue
 		}
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.frame_bindings[mesh.body])
@@ -140,7 +141,7 @@ textured_draw :: proc(t: ^Textured, meshes: []Textured_Mesh, pass: wgpu.RenderPa
 		wgpu.RenderPassEncoderSetBindGroup(pass, 1, mesh.bindings)
 		wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, mesh.vertices, 0, wgpu.BufferGetSize(mesh.vertices))
 		wgpu.RenderPassEncoderSetIndexBuffer(pass, mesh.indices, .Uint32, 0, wgpu.BufferGetSize(mesh.indices))
-		wgpu.RenderPassEncoderDrawIndexed(pass, mesh.count, 1, 0, 0, 0)
+		draw_chunks(pass, view, mesh.chunks)
 	}
 }
 
@@ -149,7 +150,7 @@ textured_draw :: proc(t: ^Textured, meshes: []Textured_Mesh, pass: wgpu.RenderPa
 @(private, require_results)
 sort_transparent :: proc(t: ^Textured, view: matrix[4, 4]f32, train: [3]f32) -> (farther: int) {
 	for &mesh in t.transparent {
-		center := mesh.center + (train if mesh.body == .Train else 0)
+		center := (mesh.chunks[0].low + mesh.chunks[0].high) / 2 + (train if mesh.body == .Train else 0)
 		mesh.depth = view[2, 0] * center.x + view[2, 1] * center.y + view[2, 2] * center.z
 		farther += int(mesh.depth < 0)
 	}
@@ -171,16 +172,24 @@ render_textured :: proc "c" (
 	context = runtime.default_context()
 	defer free(material)
 	t := &r.textured
-	low, high := vertices[0].position, vertices[0].position
-	for v in vertices[1:vertex_count] {
-		low = {min(low.x, v.position.x), min(low.y, v.position.y), min(low.z, v.position.z)}
-		high = {max(high.x, v.position.x), max(high.y, v.position.y), max(high.z, v.position.z)}
+	chunks: []cull.Chunk
+	switch material.variant {
+	case .Glass, .Two_Sided_Glass:
+		chunks = cull.whole(vertices[:vertex_count], indices[:count], 0)
+	case .Solid, .Decal, .Cut_Out, .Leaves:
+		chunks = cull.chop(
+			vertices[:vertex_count], indices[:count], 0,
+			can_turn_away = material.variant != .Leaves && body != .Train,
+		)
+	}
+	if material.variant == .Solid && body != .Train {
+		occluders_add(&r.occluders, body, vertices[:vertex_count], indices[:count])
 	}
 	finish := wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform}}, material.finish)
 	mesh := Textured_Mesh{
 		vertices = upload_buffer({.Vertex}, vertices[:vertex_count]),
 		indices  = upload_buffer({.Index}, indices[:count]),
-		count    = u32(count),
+		chunks   = chunks,
 		bindings = bind_group(t.layout, {
 			{buffer = finish, size = size_of(Textured_Finish)},
 			{textureView = texture_view(material.color)},
@@ -190,7 +199,6 @@ render_textured :: proc "c" (
 			{sampler = surface_sampler(.Repeat if material.repeats else .ClampToEdge, u16(material.anisotropy))},
 		}),
 		variant  = material.variant,
-		center   = (low + high) / 2,
 		body     = body,
 	}
 	switch material.variant {

@@ -11,6 +11,7 @@ import "base:runtime"
 import "core:fmt"
 import "core:math"
 import "core:math/linalg"
+import "cull"
 import "vendor:wgpu"
 
 foreign import page "page"
@@ -122,6 +123,7 @@ Renderer :: struct {
 	suns:           [Era]wgpu.Buffer, // From the world into the shadow map.
 	shadows:        Shadows,
 	paving:         Pavings,
+	occluders:      Occluders,
 	paint:          Paint,
 	textured:       Textured,
 	pictures:       [dynamic]Image, // From `render_picture`.
@@ -229,6 +231,7 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	}
 	shadows_init(&r.shadows)
 	pavings_init(&r.paving)
+	occluders_init(&r.occluders)
 	paint_init(&r.paint)
 	textured_init(&r.textured)
 	sky_init(&r.sky)
@@ -250,7 +253,9 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 @(private)
 create_bindings :: proc() {
 	dfg := upload_dfg()
-	banks := wgpu.TextureCreateView(create_banks())
+	mask, pools := create_banks()
+	banks := wgpu.TextureCreateView(mask)
+	r.water.pools[1] = pools
 	repeating := surface_sampler(.Repeat)
 	tiled := surface_sampler(.Repeat, 1)
 	reflections: [Era]wgpu.TextureView
@@ -398,11 +403,13 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, time, walking, train_nose, t
 			age        = age,
 			dust_time  = dust_time if era == .Present else time,
 		}
+		needs_cast := presence != .Absent
 		if era == .Future && r.uses_mirrors {
 			below := scene
 			below.projection = shot.projection
-			mirrors_draw(t.mirrors, below, yaw, pitch)
-		} else if presence != .Absent {
+			mirrors_draw(t.mirrors, below, yaw, pitch, &needs_cast)
+		}
+		if needs_cast {
 			avatar_cast(&r.avatar, encoder)
 		}
 		draw_scene(encoder, t.color.view, t.depth.view, scene)
@@ -451,7 +458,12 @@ Scene :: struct {
 	age:              f32,
 	dust_time:        Maybe(f32), // Nil without dust.
 	mirror_level:     Maybe(f32), // The water that reflects it, if that is what it is for.
+	area:             Maybe(cull.Area), // All that is drawn, unless nil.
 }
+
+// What is seen of each body, from where it has its origin. Nil when it is not there.
+@(private)
+Views :: [Body]Maybe(cull.View)
 
 // Record `scene` in linear light. The uniforms are written at once, so submit `encoder`
 // before drawing another.
@@ -503,15 +515,35 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 	})
 	defer wgpu.RenderPassEncoderRelease(pass)
 	wgpu.RenderPassEncoderSetViewport(pass, 0, 0, scene.size.x, scene.size.y, 0, 1)
+	clip := scene.projection * scene.view
+	if area, is_partial := scene.area.?; is_partial {
+		low, extent := linalg.array_cast(area.low, u32), linalg.array_cast(area.high - area.low, u32)
+		wgpu.RenderPassEncoderSetScissorRect(pass, low.x, low.y, extent.x, extent.y)
+		clip = cull.crop(area, scene.size) * clip
+	}
+	level, is_reflected := scene.mirror_level.?
+	view := cull.view_of(clip, scene.eye, level if is_reflected else min(f32))
+	views: Views
+	for body in scene.bodies {
+		views[body] = cull.moved(view, train.origin) if body == .Train else view
+	}
+
 	wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
+	if !is_reflected {
+		// Would hide the scene from below the water, where only its fragments are cut off.
+		occluders_draw(&r.occluders, pass, scene.era)
+	}
 	pavings_draw(&r.paving, pass)
-	paint_draw(&r.paint, pass, scene.bodies)
-	textured_draw(&r.textured, r.textured.opaque[:], pass, scene.bodies)
+	paint_draw(&r.paint, pass, views)
+	if !is_reflected {
+		studs_draw(&r.paint, pass, views, scene)
+	}
+	textured_draw(&r.textured, r.textured.opaque[:], pass, views)
 	// The meshes before may have been the train's.
 	wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
 	if scene.era == .Future {
-		plants_draw(&r.plants, pass)
-		if scene.mirror_level == nil {
+		plants_draw(&r.plants, pass, view)
+		if !is_reflected {
 			fish_draw(&r.drifters, pass, scene.time)
 		}
 		leaves_draw(&r.drifters, pass, scene.time)
@@ -526,18 +558,28 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 	}
 	sky_draw(&r.sky, pass, scene.era)
 	farther := sort_transparent(&r.textured, scene.view, train.origin)
-	textured_draw(&r.textured, r.textured.transparent[:farther], pass, scene.bodies)
+	textured_draw(&r.textured, r.textured.transparent[:farther], pass, views)
 	if is_dusty {
 		dust_draw(r.dust, pass)
 	}
 	if floats {
 		embers_draw(&r.debris, pass)
 	}
-	textured_draw(&r.textured, r.textured.transparent[farther:], pass, scene.bodies)
+	textured_draw(&r.textured, r.textured.transparent[farther:], pass, views)
 	if scene.avatar == .Seen {
 		avatar_draw(&r.avatar, pass, scene.era, true)
 	}
 	wgpu.RenderPassEncoderEnd(pass)
+}
+
+// Draw what `view` holds of the mesh that is bound.
+@(private)
+draw_chunks :: proc(pass: wgpu.RenderPassEncoder, view: cull.View, chunks: []cull.Chunk) {
+	at := 0
+	for {
+		first, count := cull.next_run(view, chunks, &at) or_break
+		wgpu.RenderPassEncoderDrawIndexed(pass, count, 1, first, 0, 0)
+	}
 }
 
 // For everything that no body owns.

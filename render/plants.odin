@@ -1,6 +1,7 @@
 package render
 
 import "base:runtime"
+import "cull"
 import "vendor:wgpu"
 
 @(private)
@@ -41,7 +42,7 @@ Plant_Finish :: struct {
 @(private)
 Plant_Mesh :: struct {
 	vertices, indices: wgpu.Buffer,
-	count:             u32,
+	chunks:            []cull.Chunk,
 	bindings:          wgpu.BindGroup,
 }
 
@@ -70,13 +71,16 @@ plants_init :: proc(p: ^Plants) {
 }
 
 @(private)
-plants_draw :: proc(p: ^Plants, pass: wgpu.RenderPassEncoder) {
+plants_draw :: proc(p: ^Plants, pass: wgpu.RenderPassEncoder, view: cull.View) {
 	wgpu.RenderPassEncoderSetPipeline(pass, p.pipeline)
 	for mesh in p.meshes {
+		if !cull.sees_any(view, mesh.chunks) {
+			continue
+		}
 		wgpu.RenderPassEncoderSetBindGroup(pass, 1, mesh.bindings)
 		wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, mesh.vertices, 0, wgpu.BufferGetSize(mesh.vertices))
 		wgpu.RenderPassEncoderSetIndexBuffer(pass, mesh.indices, .Uint32, 0, wgpu.BufferGetSize(mesh.indices))
-		wgpu.RenderPassEncoderDrawIndexed(pass, mesh.count, 1, 0, 0, 0)
+		draw_chunks(pass, view, mesh.chunks)
 	}
 }
 
@@ -92,6 +96,8 @@ render_plant :: proc "c" (
 	anisotropy: i32,
 ) {
 	context = runtime.default_context()
+	SWAY :: .07 // Meters, farther than sway.wgsl bends anything.
+	chunks := cull.chop(vertices[:vertex_count], indices[:count], SWAY, can_turn_away = false)
 	finish := wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform}}, Plant_Finish{
 		kind      = kind,
 		roughness = roughness,
@@ -100,7 +106,7 @@ render_plant :: proc "c" (
 	append(&r.plants.meshes, Plant_Mesh{
 		vertices = upload_buffer({.Vertex}, vertices[:vertex_count]),
 		indices  = upload_buffer({.Index}, indices[:count]),
-		count    = u32(count),
+		chunks   = chunks,
 		bindings = bind_group(r.plants.layout, {
 			{buffer = finish, size = size_of(Plant_Finish)},
 			{textureView = texture_view(picture)},

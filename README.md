@@ -35,6 +35,6 @@ npm run dev
 
 The timetable, movement, collision and camera are an Odin package in `sim/`, compiled to WebAssembly by `npm run dev` and `npm run build`. After editing it, run `npm run sim` to rebuild and `npm run sim:test` to test it natively. Rendering is TypeScript with three.js.
 
-An Odin WebGPU renderer is being built in `render/`. So far it draws the station in both years, the passing train, the eclipse, the crossing into 2126, the drifting dust and the avatar, with both kinds of water reflections, and is not part of the site. It reads and animates VRM files itself, and takes decoded pictures and webcam tracking from the page. Run `npm run render`, then open `/render.html` on the development server to compare it with three.js. `npm run render:test` tests its texture decoding and the avatar's movement.
+An Odin WebGPU renderer is being built in `render/`. So far it draws the station in both years, the passing train, the eclipse, the crossing into 2126, the drifting dust and the avatar, with both kinds of water reflections, and is not part of the site. It reads and animates VRM files itself, and takes decoded pictures and webcam tracking from the page. Only what the camera or the water can see is drawn, and what is nearest hides the rest before it is shaded. Run `npm run render`, then open `/render.html` on the development server to compare it with three.js. `npm run render:test` tests its texture decoding, its culling and the avatar's movement.
 
 [MIT License](LICENSE) · [Asset credits](CREDITS.md)

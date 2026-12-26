@@ -153,6 +153,7 @@ Blend :: enum {
 // Compile `source`, starting at `vertex` and `fragment`. Without `layouts`
 // the bindings come from the shader. A positive `depth_bias` pulls the mesh
 // nearer. Blended meshes leave the depth buffer alone unless they are `dense`.
+// Without `colors`, a mesh only fills the depth buffer.
 @(private, require_results)
 create_pipeline :: proc(
 	source: string,
@@ -166,6 +167,7 @@ create_pipeline :: proc(
 	blend := Blend.None,
 	vertex := "vertex",
 	dense := false,
+	colors := true,
 ) -> wgpu.RenderPipeline {
 	module := shader_module(source)
 	defer wgpu.ShaderModuleRelease(module)
@@ -205,7 +207,7 @@ create_pipeline :: proc(
 			module      = module,
 			entryPoint  = fragment,
 			targetCount = 1,
-			targets     = &wgpu.ColorTargetState{format = format, blend = &blending if blend != .None else nil, writeMask = wgpu.ColorWriteMaskFlags_All},
+			targets     = &wgpu.ColorTargetState{format = format, blend = &blending if blend != .None else nil, writeMask = wgpu.ColorWriteMaskFlags_All if colors else {}},
 		},
 	})
 }

@@ -2,6 +2,7 @@ package render
 
 import "core:math"
 import "core:slice"
+import "cull"
 import "vendor:wgpu"
 
 // Match src/waterline.ts and water.wgsl.
@@ -19,7 +20,9 @@ Water :: struct {
 	pipeline:  wgpu.RenderPipeline,
 	waves:     wgpu.TextureView,
 	footsteps: wgpu.Buffer,
-	next:      u64, // The footstep to overwrite.
+	steps:     [FOOTSTEPS][4]f32, // What `footsteps` holds.
+	next:      int, // The footstep to overwrite.
+	pools:     [2][]cull.Pool, // The tracks' and the paving's.
 }
 
 @(private)
@@ -42,20 +45,34 @@ water_init :: proc(w: ^Water) {
 	)
 	w.waves = wgpu.TextureCreateView(create_waves())
 	// Long gone by the first frame.
-	steps: [FOOTSTEPS][4]f32
-	for &step in steps {
+	for &step in w.steps {
 		step.z = -10
 	}
-	w.footsteps = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform, .CopyDst}}, steps[:])
+	w.footsteps = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform, .CopyDst}}, w.steps[:])
+	w.pools[0] = flooded_pools()
 }
 
 // Ripple the puddle at `x` and `z` from `time` on.
 @(export)
 render_footstep :: proc "c" (x, z, time: f32) {
 	w := &r.water
-	step := [4]f32{x, z, time, 0}
-	wgpu.QueueWriteBuffer(r.queue, w.footsteps, w.next * size_of(step), &step, size_of(step))
+	w.steps[w.next] = {x, z, time, 0}
+	wgpu.QueueWriteBuffer(r.queue, w.footsteps, 0, &w.steps, size_of(w.steps))
 	w.next = (w.next + 1) % FOOTSTEPS
+}
+
+// The tracks on both sides, and the stairwell between the platforms. Matches `wetness` in
+// water.wgsl.
+@(private, require_results)
+flooded_pools :: proc() -> []cull.Pool {
+	STEP :: 3 // Meters. Short ones fit what is in view better.
+	pools := make([dynamic]cull.Pool)
+	append(&pools, cull.Pool{{-.96, -19.5}, {.96, -12}})
+	for z: f32 = -177; z < 177; z += STEP {
+		edge: f32 = 4.25 if z >= -54 && z < 54 else 0 // Of the platform.
+		append(&pools, cull.Pool{{-8.35, z}, {-edge, z + STEP}}, cull.Pool{{edge, z}, {8.35, z + STEP}})
+	}
+	return pools[:]
 }
 
 // Repeating waves: their slopes in red and green, and in blue the light that they
@@ -121,9 +138,10 @@ Puddle :: struct {
 }
 
 // How far each point of the paving is inside a puddle, from 8.5 m by 108 m. Matches
-// `bankTexture` in src/waterline.ts, whose shapes the page's plants grow around.
+// `bankTexture` in src/waterline.ts, whose shapes the page's plants grow around. Also
+// returns where they are.
 @(private, require_results)
-create_banks :: proc() -> wgpu.Texture {
+create_banks :: proc() -> (texture: wgpu.Texture, pools: []cull.Pool) {
 	WIDTH, LENGTH :: 384, 4096
 	puddles: [dynamic; 128]Puddle
 	hollow :: proc(puddles: ^[dynamic; $N]Puddle, x, z, radius, length, lean: f64) {
@@ -168,9 +186,10 @@ create_banks :: proc() -> wgpu.Texture {
 			texel = u8(clamp(127.5 + puddle_margin(near[:], x, z) * 205, 0, 255))
 		}
 	}
-	texture := create_texture(.R8Unorm, {WIDTH, LENGTH, 1})
+	texture = create_texture(.R8Unorm, {WIDTH, LENGTH, 1})
 	write_texture(texture, 0, texels, WIDTH, LENGTH, {WIDTH, LENGTH, 1})
-	return texture
+	DRY :: 123 // Where `wetness` in water.wgsl starts.
+	return texture, cull.pools_of(texels, WIDTH, DRY, {-4.25, -54}, {4.25, 54})
 }
 
 @(private, require_results)
