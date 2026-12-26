@@ -13,6 +13,7 @@ Asset :: enum i32 {
 	Asphalt,
 	Scuffs,
 	Probes,
+	Sky,
 }
 
 @(private, rodata)
@@ -22,6 +23,7 @@ asset_names := [Asset]string {
 	.Asphalt      = "textures/asphalt_02.ktx2",
 	.Scuffs       = "scuffs",
 	.Probes       = "daylight.bin",
+	.Sky          = "textures/sunrise.ktx2",
 }
 
 @(private)
@@ -34,7 +36,7 @@ PROBES :: wgpu.Extent3D{32 * 6, 12, 224}
 @(private, require_results)
 upload_asset :: proc(asset: Asset, file: []byte) -> (texture: wgpu.Texture, ok: bool) {
 	switch asset {
-	case .Floor_Color, .Floor_Normal, .Asphalt:
+	case .Floor_Color, .Floor_Normal, .Asphalt, .Sky:
 		source, err := ktx2.read(file)
 		if err != .None {
 			return nil, false

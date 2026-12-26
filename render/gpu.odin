@@ -47,6 +47,12 @@ create_texture :: proc(
 }
 
 @(private)
+destroy_texture :: proc(texture: wgpu.Texture) {
+	wgpu.TextureDestroy(texture)
+	wgpu.TextureRelease(texture)
+}
+
+@(private)
 write_texture :: proc(texture: wgpu.Texture, level: u32, data: []byte, bytes_per_row, rows: u32, size: wgpu.Extent3D) {
 	size := size
 	wgpu.QueueWriteTexture(
@@ -134,8 +140,8 @@ bind_group :: proc(layout: wgpu.BindGroupLayout, entries: []wgpu.BindGroupEntry)
 	})
 }
 
-// Compile `source`, with entry points `vertex` and `fragment`. Without
-// `layouts` the bindings come from the shader.
+// Compile `source`, starting at `vertex` and `fragment`. Without `layouts`
+// the bindings come from the shader.
 @(private, require_results)
 create_pipeline :: proc(
 	source: string,
@@ -143,6 +149,7 @@ create_pipeline :: proc(
 	buffers: []wgpu.VertexBufferLayout,
 	format: wgpu.TextureFormat,
 	depth: bool,
+	fragment := "fragment",
 ) -> wgpu.RenderPipeline {
 	module := shader_module(source)
 	defer wgpu.ShaderModuleRelease(module)
@@ -171,7 +178,7 @@ create_pipeline :: proc(
 		multisample = {count = 1, mask = max(u32)},
 		fragment = &{
 			module      = module,
-			entryPoint  = "fragment",
+			entryPoint  = fragment,
 			targetCount = 1,
 			targets     = &wgpu.ColorTargetState{format = format, writeMask = wgpu.ColorWriteMaskFlags_All},
 		},

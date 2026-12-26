@@ -174,8 +174,7 @@ render_shadows :: proc "c" () {
 		}
 		if c.uvs != nil {
 			wgpu.BindGroupRelease(c.cut_out)
-			wgpu.TextureDestroy(c.alpha)
-			wgpu.TextureRelease(c.alpha)
+			destroy_texture(c.alpha)
 		}
 	}
 	delete(s.casters)

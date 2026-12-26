@@ -8,6 +8,8 @@ import { scuffMap } from './surface'
 export type Renderer={
   render_resize(width:number,height:number):void
   render_frame(x:number,y:number,z:number,yaw:number,pitch:number,fov:number,trainNose:number):void
+  // Captures what has been added so far, for reflections in every later frame.
+  render_reflections(trainNose:number):void
   // Draws the static shadow map once. Later changes to the meshes have no effect.
   castShadows(meshes:Mesh[]):void
   // Adds untextured meshes to every later frame.

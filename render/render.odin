@@ -38,6 +38,8 @@ SUN_POWER     :: [3]f32{15.8, 9.18, 4.77}
 FOG_COLOR     :: [3]f32{.65, .556, .46}
 @(private)
 FOG_DENSITY   :: .0076
+@(private)
+MIRROR        :: .88
 
 @(private)
 NEAR :: .045
@@ -53,7 +55,7 @@ Frame :: struct {
 	sun:              [3]f32,
 	fog_density:      f32,
 	sun_power:        [3]f32,
-	_:                f32,
+	mirror:           f32,
 	fog_color:        [3]f32,
 	_:                f32,
 }
@@ -75,6 +77,10 @@ Renderer :: struct {
 	floor:          Floor,
 	paint:          Paint,
 	output:         wgpu.RenderPipeline,
+	sky:            Sky,
+	reflections:    wgpu.Texture,
+	mirror:         f32, // Strength of the reflections. Zero until `render_reflections`.
+	clamped:        wgpu.Sampler,
 	target:         Target,
 }
 
@@ -146,12 +152,14 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 		uniform_entry(4),
 		shadow_texture_entry(5),
 		shadow_sampler_entry(6),
+		texture_entry(7, .Cube),
 	})
 	sun_projection := sun_projection_matrix()
 	r.sun = wgpu.DeviceCreateBufferWithData(device, &{usage = {.Uniform}}, sun_projection)
 	shadows_init(&r.shadows)
 	floor_init(&r.floor)
 	paint_init(&r.paint)
+	sky_init(&r.sky)
 	r.output = create_pipeline(#load("output.wgsl", string), {}, {}, DISPLAY_FORMAT, false)
 
 	r.loading = ~{}
@@ -163,16 +171,24 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 @(private)
 create_bindings :: proc() {
 	dfg := upload_dfg()
+	r.reflections = create_texture(
+		SCENE_FORMAT,
+		{REFLECTION_SIZE, REFLECTION_SIZE, 6},
+		REFLECTION_LEVELS,
+		usage = {.RenderAttachment, .TextureBinding},
+	)
+	r.clamped = wgpu.DeviceCreateSampler(r.device, &{
+		magFilter     = .Linear,
+		minFilter     = .Linear,
+		mipmapFilter  = .Linear,
+		lodMaxClamp   = 32,
+		maxAnisotropy = 1,
+	})
 	r.frame_bindings = bind_group(r.frame_layout, {
 		{buffer = r.frame, size = size_of(Frame)},
 		{textureView = r.textures[.Probes]},
 		{textureView = dfg},
-		{sampler = wgpu.DeviceCreateSampler(r.device, &{
-			magFilter     = .Linear,
-			minFilter     = .Linear,
-			lodMaxClamp   = 32,
-			maxAnisotropy = 1,
-		})},
+		{sampler = r.clamped},
 		{buffer = r.sun, size = size_of(matrix[4, 4]f32)},
 		{textureView = r.shadows.view},
 		{sampler = wgpu.DeviceCreateSampler(r.device, &{
@@ -182,9 +198,11 @@ create_bindings :: proc() {
 			lodMaxClamp   = 32,
 			maxAnisotropy = 1,
 		})},
+		{textureView = cube_view(r.reflections, 0, REFLECTION_LEVELS)},
 	})
 	floor_bind(&r.floor)
 	paint_bind(&r.paint)
+	sky_bind(&r.sky)
 }
 
 // Memory for the page to copy a file into, released by `render_loaded`.
@@ -228,10 +246,8 @@ render_resize :: proc "c" (width, height: u32) {
 		wgpu.BindGroupRelease(r.target.bindings)
 		wgpu.TextureViewRelease(r.target.color_view)
 		wgpu.TextureViewRelease(r.target.depth_view)
-		wgpu.TextureDestroy(r.target.color)
-		wgpu.TextureDestroy(r.target.depth)
-		wgpu.TextureRelease(r.target.color)
-		wgpu.TextureRelease(r.target.depth)
+		destroy_texture(r.target.color)
+		destroy_texture(r.target.depth)
 	}
 	t := Target{aspect = f32(width) / f32(height)}
 	size := wgpu.Extent3D{width, height, 1}
@@ -255,42 +271,10 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, train_nose: f32) {
 	defer wgpu.TextureViewRelease(display_view)
 
 	eye := [3]f32{x, y, z}
-	wgpu.QueueWriteBuffer(r.queue, r.frame, 0, &Frame{
-		view        = view_matrix(eye, yaw, pitch),
-		projection  = projection_matrix(fov, r.target.aspect),
-		eye         = eye,
-		train_nose  = train_nose,
-		sun         = linalg.normalize(SUN_DIRECTION),
-		sun_power   = SUN_POWER,
-		fog_color   = FOG_COLOR,
-		fog_density = FOG_DENSITY,
-	}, size_of(Frame))
-
 	encoder := wgpu.DeviceCreateCommandEncoder(r.device)
 	defer wgpu.CommandEncoderRelease(encoder)
-	{
-		pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
-			colorAttachmentCount = 1,
-			colorAttachments = &wgpu.RenderPassColorAttachment{
-				view       = r.target.color_view,
-				depthSlice = wgpu.DEPTH_SLICE_UNDEFINED,
-				loadOp     = .Clear,
-				storeOp    = .Store,
-				clearValue = {f64(FOG_COLOR.r), f64(FOG_COLOR.g), f64(FOG_COLOR.b), 1},
-			},
-			depthStencilAttachment = &{
-				view            = r.target.depth_view,
-				depthLoadOp     = .Clear,
-				depthStoreOp    = .Discard,
-				depthClearValue = 0,
-			},
-		})
-		defer wgpu.RenderPassEncoderRelease(pass)
-		wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.frame_bindings)
-		floor_draw(&r.floor, pass)
-		paint_draw(&r.paint, pass)
-		wgpu.RenderPassEncoderEnd(pass)
-	}
+	projection := projection_matrix(fov, r.target.aspect, NEAR, FAR)
+	draw_scene(encoder, r.target.color_view, r.target.depth_view, eye, view_matrix(eye, yaw, pitch), projection, train_nose)
 	{
 		pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
 			colorAttachmentCount = 1,
@@ -312,6 +296,51 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, fov, train_nose: f32) {
 	wgpu.QueueSubmit(r.queue, {commands})
 }
 
+// Record everything in the station, in linear light. The uniforms are written at
+// once, so submit `encoder` before drawing another view.
+@(private)
+draw_scene :: proc(
+	encoder: wgpu.CommandEncoder,
+	color, depth: wgpu.TextureView,
+	eye: [3]f32,
+	view, projection: matrix[4, 4]f32,
+	train_nose: f32,
+) {
+	wgpu.QueueWriteBuffer(r.queue, r.frame, 0, &Frame{
+		view        = view,
+		projection  = projection,
+		eye         = eye,
+		train_nose  = train_nose,
+		sun         = linalg.normalize(SUN_DIRECTION),
+		sun_power   = SUN_POWER,
+		mirror      = r.mirror,
+		fog_color   = FOG_COLOR,
+		fog_density = FOG_DENSITY,
+	}, size_of(Frame))
+
+	pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
+		colorAttachmentCount = 1,
+		colorAttachments = &wgpu.RenderPassColorAttachment{
+			view       = color,
+			depthSlice = wgpu.DEPTH_SLICE_UNDEFINED,
+			loadOp     = .Clear,
+			storeOp    = .Store,
+		},
+		depthStencilAttachment = &{
+			view            = depth,
+			depthLoadOp     = .Clear,
+			depthStoreOp    = .Discard,
+			depthClearValue = 0,
+		},
+	})
+	defer wgpu.RenderPassEncoderRelease(pass)
+	wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.frame_bindings)
+	floor_draw(&r.floor, pass)
+	paint_draw(&r.paint, pass)
+	sky_draw(&r.sky, pass)
+	wgpu.RenderPassEncoderEnd(pass)
+}
+
 @(private, require_results)
 view_matrix :: proc "contextless" (eye: [3]f32, yaw, pitch: f32) -> matrix[4, 4]f32 {
 	turn := linalg.matrix4_rotate_f32(yaw, {0, 1, 0}) * linalg.matrix4_rotate_f32(pitch, {1, 0, 0})
@@ -320,12 +349,12 @@ view_matrix :: proc "contextless" (eye: [3]f32, yaw, pitch: f32) -> matrix[4, 4]
 
 // Depth runs from 1 at the near plane to 0 at the far one.
 @(private, require_results)
-projection_matrix :: proc "contextless" (fov, aspect: f32) -> (m: matrix[4, 4]f32) {
+projection_matrix :: proc "contextless" (fov, aspect, near, far: f32) -> (m: matrix[4, 4]f32) {
 	scale := 1 / math.tan(fov / 2)
 	m[0, 0] = scale / aspect
 	m[1, 1] = scale
-	m[2, 2] = NEAR / f32(FAR - NEAR)
-	m[2, 3] = FAR * NEAR / f32(FAR - NEAR)
+	m[2, 2] = near / (far - near)
+	m[2, 3] = far * near / (far - near)
 	m[3, 2] = -1
 	return
 }

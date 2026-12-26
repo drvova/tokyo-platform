@@ -29,7 +29,7 @@ function depthOnlyShadowNode(light:T.DirectionalLight, lightShadow:T.Directional
 }
 
 // The key light and its one static shadow map.
-export function sunlight(renderer:WebGPURenderer,future=false) {
+function sunlight(renderer:WebGPURenderer,future:boolean) {
   const sun=new T.DirectionalLight(future?summerPower:solarPower,1)
   sun.position.copy(future?summerSun:sunDir).multiplyScalar(128)
   sun.castShadow=true

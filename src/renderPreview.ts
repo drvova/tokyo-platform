@@ -1,17 +1,17 @@
 import * as T from 'three'
-import { WebGPURenderer } from 'three/webgpu'
+import { PMREMGenerator, WebGPURenderer } from 'three/webgpu'
 import { batchScene } from './batch'
 import { checkTextureSupport, readTexture } from './ktx'
 import { loadSurfaces } from './surface'
 import { lightMaterials, loadProbes } from './materials'
 import { nose } from './daylight'
-import { sunlight } from './illumination'
+import { illuminate } from './illumination'
 import { buildModel } from './model'
 import { loadRenderer } from './render'
 import { transit } from './transit'
 
 // Compares the surfaces the Odin renderer can draw with three.js, both under the
-// shadows of the whole station.
+// shadows of the whole station and reflecting only what both can draw.
 const canvas=(id:string)=>document.querySelector<HTMLCanvasElement>('#'+id)!
 const status=document.querySelector('#status')!
 const {width,height}=canvas('odin')
@@ -40,17 +40,15 @@ async function loadReference() {
     return mesh
   }))
 
-  const haze=new T.Color(.65,.556,.46)
-  const sun=sunlight(renderer)
   const scene=new T.Scene()
-  scene.background=haze
-  scene.fog=new T.FogExp2(haze,.0076)
-  scene.add(lit,unseen,sun,sun.target)
+  scene.add(lit,unseen)
+  await illuminate(scene,renderer,await readTexture('sunrise'),()=>{},new PMREMGenerator(renderer),()=>{})
+  unseen.visible=false
   const camera=new T.PerspectiveCamera(61,width/height,.045,420)
   camera.rotation.order='YXZ'
+  // The capture's target is still bound.
+  renderer.setRenderTarget(null)
   await renderer.compileAsync(scene,camera)
-  renderer.render(scene,camera)
-  unseen.visible=false
   return {camera,casters,paint,render:()=>renderer.render(scene,camera)}
 }
 
@@ -75,6 +73,7 @@ try {
   odin.render_resize(width,height)
   odin.castShadows(casters)
   odin.drawPaint(paint)
+  odin.render_reflections(nose.value)
 
   const draw=()=>{
     const {position:{x,y,z},rotation}=camera

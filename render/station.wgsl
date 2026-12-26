@@ -9,6 +9,7 @@ struct Frame {
   sun: vec3f,
   fog_density: f32,
   sun_power: vec3f,
+  mirror: f32, // Strength of the reflections.
   fog_color: vec3f,
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -18,6 +19,7 @@ struct Frame {
 @group(0) @binding(4) var<uniform> sun_projection: mat4x4f;
 @group(0) @binding(5) var shadow_map: texture_depth_2d;
 @group(0) @binding(6) var shadow_sampler: sampler_comparison;
+@group(0) @binding(7) var reflections: texture_cube<f32>;
 
 fn project(position: vec3f) -> vec4f {
   return frame.projection * (frame.view * vec4f(position, 1));
@@ -105,6 +107,15 @@ fn specular_lobe(roughness: f32, nl: f32, nv: f32, nh: f32) -> f32 {
   return visibility * a2 / (d * d * PI);
 }
 
+// The station seen in a surface, blurred by its roughness. Rough surfaces lean
+// towards the light in front of them. The cube map is mirrored along x.
+fn reflected_light(to_eye: vec3f, normal: vec3f, roughness: f32) -> vec3f {
+  let r2 = roughness * roughness;
+  let toward = normalize(mix(reflect(-to_eye, normal), normal, r2 * r2));
+  let level = f32(textureNumLevels(reflections) - 1) * roughness * (2 - roughness);
+  return textureSampleLevel(reflections, clamped, vec3f(-toward.x, toward.yz), level).rgb * frame.mirror;
+}
+
 struct Surface {
   position: vec3f,
   geometry_normal: vec3f, // Before normal mapping.
@@ -155,7 +166,8 @@ fn shade(s: Surface, clip: vec4f) -> vec3f {
   let dielectric = scatter(vec3f(DIELECTRIC), dfg);
   let metal = scatter(s.color, dfg);
   let indirect = probe_light(s.position, s.normal) * (diffuse * (1 - dielectric.single - dielectric.multiple)
-    + mix(dielectric.multiple, metal.multiple, s.metalness));
+    + mix(dielectric.multiple, metal.multiple, s.metalness))
+    + reflected_light(to_eye, s.normal, roughness) * mix(dielectric.single, metal.single, s.metalness);
 
   // `clip.w` holds the reciprocal of the distance in front of the eye.
   let depth = 1 / clip.w;
