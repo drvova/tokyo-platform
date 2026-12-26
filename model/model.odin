@@ -1,5 +1,7 @@
 package model
 
+import "../vending"
+
 // The height of the water that floods the tracks in 2126.
 TRACK_WATER :: -.5
 
@@ -92,10 +94,15 @@ ruins := [?]Step{
 	},
 }
 
+// One of each drink that the vending machines sell, standing on Y = 0: its label, then the
+// rest of it.
+goods: [vending.Drink][2]Batch
+
 // Forget everything built so far, before its memory goes away. Pictures stay.
 forget :: proc() {
 	slots = nil
 	shapes = {}
 	obstacles = nil
 	lamps = nil
+	goods = {}
 }

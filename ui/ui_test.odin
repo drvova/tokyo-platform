@@ -1,11 +1,13 @@
 #+build !js
 package ui
 
+import "../vending"
+import "core:strings"
 import "core:testing"
 
 @(test)
 texts_follow_the_crossing :: proc(t: ^testing.T) {
-	buffer: [8]byte
+	buffer: [BUFFER_SIZE]byte
 	u: Ui
 	ui_init(&u, .English, has_touch = false, in_future = false, knows_way = false)
 	s := texts(u, buffer[:])
@@ -39,7 +41,7 @@ starting_in_the_future_does_not_prompt :: proc(t: ^testing.T) {
 
 @(test)
 nothing_is_left_untranslated :: proc(t: ^testing.T) {
-	buffer: [8]byte
+	buffer: [BUFFER_SIZE]byte
 	for has_touch in ([?]bool{false, true}) {
 		for age in ([?]f64{0, .4, 1}) {
 			for status in Camera {
@@ -49,6 +51,7 @@ nothing_is_left_untranslated :: proc(t: ^testing.T) {
 					ui_init(&u, language, has_touch, false, false)
 					travel(&u, 0, age, age > 0)
 					u.camera = status
+					u.offer = Offer{.Cola, 130}
 					said[language] = texts(u, buffer[:])
 				}
 				for place in Place {
@@ -63,5 +66,27 @@ nothing_is_left_untranslated :: proc(t: ^testing.T) {
 	}
 	for words, status in avatar {
 		testing.expectf(t, words[.Japanese] != "" && words[.English] != "", "%v", status)
+	}
+}
+
+@(test)
+offers_name_the_drink_and_its_price :: proc(t: ^testing.T) {
+	buffer: [BUFFER_SIZE]byte
+	u: Ui
+	ui_init(&u, .English, has_touch = false, in_future = false, knows_way = false)
+	testing.expect_value(t, texts(u, buffer[:])[.Offer], "")
+	u.offer = Offer{.Green_Tea, 160}
+	testing.expect_value(t, texts(u, buffer[:])[.Offer], "Buy green tea · ¥160")
+	testing.expect_value(t, shows(u, 5), Shows{.Offer, .Aim})
+	u.offer = Offer{.Green_Tea, nil}
+	testing.expect_value(t, texts(u, buffer[:])[.Offer], "Drink the green tea")
+	testing.expect_value(t, shows(u, 5), Shows{.Offer})
+	// Every one of them fits.
+	for drink in vending.Drink {
+		for language in Language {
+			u.language = language
+			u.offer = Offer{drink, 160}
+			testing.expect(t, strings.has_suffix(texts(u, buffer[:])[.Offer], "¥160"))
+		}
 	}
 }

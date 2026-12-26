@@ -17,6 +17,7 @@ Motion :: struct {
 	ground:      proc "contextless" (at: [2]f64, height: f64) -> f64,
 	yaw:         f64,
 	crouch:      f64,
+	hold:        Hold,
 	using steps: Steps,
 }
 
@@ -52,6 +53,7 @@ Landmark :: struct {
 View :: struct {
 	eyes, neck, head: vrm.Vector,
 	head_motion:      vrm.Matrix, // From where the head is to where it was.
+	grip:             Grip,
 }
 
 Puppet :: struct {
@@ -120,6 +122,7 @@ advance :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, stream: ^Stream) -> (
 	player := vrm.transform_matrix({motion.position, vrm.turn(0, motion.yaw, 0), 1})
 	base := player * m.scene
 	gait(p, m, motion, 0 if stream == nil else stream.blend)
+	hold(p, m, motion.hold)
 	if stream != nil {
 		perform(p, m, stream^, base, motion.dt, motion.steps.weight)
 	} else if p.is_active {
@@ -139,6 +142,7 @@ advance :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, stream: ^Stream) -> (
 	}
 	view.head = math.lerp(vrm.position_of(head), view.eyes, .4)
 	view.head_motion = 1 if p.is_cut else p.previous_head * linalg.matrix4_inverse(head)
+	view.grip = grip_of(p, m, base)
 	p.previous_head = head
 	p.is_cut = false
 	return

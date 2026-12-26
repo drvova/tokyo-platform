@@ -116,3 +116,43 @@ hands_are_matched_across_the_body :: proc(t: ^testing.T) {
 	testing.expect_value(t, matched[.Left].?.x, .78)
 	testing.expect_value(t, matched[.Right].?.x, .22)
 }
+
+// Whatever the stride does, a raised drink stands almost upright before the chest, and its top
+// meets the lips while its bottom is lifted.
+@(test)
+a_drink_reaches_the_mouth :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	TOP :: .2
+	for turned in ([?]bool{false, true}) {
+		m: vrm.Model
+		stick_figure(&m)
+		m.faces_back = turned
+		if turned {
+			for &rest in m.rests {
+				rest.xz *= -1
+			}
+			for &local in m.locals {
+				local.position.xz *= -1
+			}
+		}
+		p: Puppet
+		puppet_init(&p, &m)
+		ahead := vrm.Vector{0, 0, p.front}
+		for frame in 0 ..< 120 {
+			motion := Motion{time = f64(frame) / 60, dt = 1. / 60, steps = {cycle = f64(frame) * .1, stride = .7, weight = 1, forward = 1}}
+			motion.hold = {raised = 1, above = TOP - GRIP}
+			held := advance(&p, &m, motion, nil)
+			up := linalg.mul(held.grip.rotation, vrm.Vector{0, 1, 0})
+			testing.expectf(t, up.y > .97, "held along %v", up)
+			testing.expectf(t, linalg.dot(held.grip.position - held.eyes, ahead) > .1, "held at %v", held.grip.position)
+			testing.expect(t, held.grip.position.y < held.eyes.y - .2)
+
+			motion.hold.sipping = 1
+			drunk := advance(&p, &m, motion, nil)
+			up = linalg.mul(drunk.grip.rotation, vrm.Vector{0, 1, 0})
+			top := drunk.grip.position + up * TOP
+			testing.expectf(t, linalg.length(top - drunk.eyes - {0, -.062, 0}) < .08, "%v away from the eyes", top - drunk.eyes)
+			testing.expectf(t, up.y < 0 && linalg.dot(up, ahead) < -.8, "drunk along %v", up)
+		}
+	}
+}

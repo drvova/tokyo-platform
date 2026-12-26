@@ -1,6 +1,9 @@
 package art
 
+import "core:fmt"
 import "core:math"
+
+import "../vending"
 
 // A drink's label.
 @(private="file")
@@ -9,26 +12,26 @@ Brand :: struct {
 	background, text: Color,
 }
 
-// Matches the drinks in model/vending.odin.
 @(private="file", rodata)
-brands := [12]Brand{
-	{"天然水", "ALPS", 0xdaebfbff, 0x077597ff},
-	{"緑茶", "若 葉", 0x6cb122ff, 0xf8ffdcff},
-	{"濃い茶", "深 む し", 0x165e32ff, 0xf3de79ff},
-	{"SODA", "POP", 0x0849c4ff, 0xf2f7ffff},
-	{"BLACK", "珈 琲", 0x14171cff, 0xdca865ff},
-	{"LATTE", "MILK", 0xded9bbff, 0x3b2117ff},
-	{"林檎", "青 森", 0xda2b16ff, 0xffffffff},
-	{"LEMON", "SQUASH", 0xf4d929ff, 0x186346ff},
-	{"珈琲", "微 糖", 0xa8511dff, 0xffdb7cff},
-	{"Cola", "CLASSIC", 0xbe071eff, 0xffeee7ff},
-	{"SWEAT", "SPORT", 0x79d5deff, 0x0949a7ff},
-	{"紅茶", "午後の旅", 0xf5cda9ff, 0x932718ff},
+brands := [vending.Drink]Brand{
+	.Water        = {"天然水", "ALPS", 0xdaebfbff, 0x077597ff},
+	.Green_Tea    = {"緑茶", "若 葉", 0x6cb122ff, 0xf8ffdcff},
+	.Strong_Tea   = {"濃い茶", "深 む し", 0x165e32ff, 0xf3de79ff},
+	.Soda         = {"SODA", "POP", 0x0849c4ff, 0xf2f7ffff},
+	.Black_Coffee = {"BLACK", "珈 琲", 0x14171cff, 0xdca865ff},
+	.Latte        = {"LATTE", "MILK", 0xded9bbff, 0x3b2117ff},
+	.Apple        = {"林檎", "青 森", 0xda2b16ff, 0xffffffff},
+	.Lemon        = {"LEMON", "SQUASH", 0xf4d929ff, 0x186346ff},
+	.Coffee       = {"珈琲", "微 糖", 0xa8511dff, 0xffdb7cff},
+	.Cola         = {"Cola", "CLASSIC", 0xbe071eff, 0xffeee7ff},
+	.Sport        = {"SWEAT", "SPORT", 0x79d5deff, 0x0949a7ff},
+	.Black_Tea    = {"紅茶", "午後の旅", 0xf5cda9ff, 0x932718ff},
 }
 
 @(private)
 drink_labels :: proc(c: Canvas, _: ^Random) {
-	for brand, i in brands {
+	for brand, drink in brands {
+		i := int(drink)
 		save(c)
 		translate(c, f64(i % 4 * 512), f64(i / 4 * 512))
 		rect(c, brand.background, 0, 0, 512, 512)
@@ -50,7 +53,7 @@ drink_labels :: proc(c: Canvas, _: ^Random) {
 		}
 		restore(c)
 		rect(c, brand.text, 175, 401, 162, 47, 6)
-		centered(c, "185 g" if i == 4 || i == 8 else "500 ml", 256, 426, 35, brand.background)
+		centered(c, "185 g" if drink in vending.CANS else "500 ml", 256, 426, 35, brand.background)
 		for j in 0 ..< 21 {
 			rect(c, brand.text, f64(12 + j * 4), 97, f64(1 + j % 4), 233)
 		}
@@ -73,12 +76,11 @@ drink_labels :: proc(c: Canvas, _: ^Random) {
 @(private)
 prices :: proc(c: Canvas, hot: bool) {
 	rect(c, 0xbd1e16ff if hot else 0x1177ceff, 0, 0, 1550, 51)
-	PRICES := [?]string{"¥ 140", "¥ 160", "¥ 150", "¥ 130"}
-	for i in 0 ..< 12 {
-		x := (f64(i) + .5) * 1550 / 12
+	for i in 0 ..< vending.COLUMNS {
+		x := (f64(i) + .5) * 1550 / vending.COLUMNS
 		rect(c, WHITE, x - 53, 15, 106, 34, 5)
 		centered(c, "あったか～い" if hot else "つめた～い", x, 8, 13, WHITE)
-		centered(c, PRICES[i % 4], x, 33, 30, weight = 900)
+		centered(c, fmt.tprintf("¥ %d", vending.price({column = i})), x, 33, 30, weight = 900)
 	}
 }
 

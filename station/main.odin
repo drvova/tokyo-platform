@@ -179,7 +179,11 @@ frame :: proc(now: f64) {
 	if !web.get_bool(web.get(web.global, "document"), "hidden") {
 		dt := sim.world_advance(&s.world, now)
 		t := &s.world.timeline
-		show(ui.display(t.time, t.age, t.future))
+		offer: Maybe(ui.Offer)
+		if o, ok := s.world.output.offer.?; ok {
+			offer = ui.Offer{o.drink, o.price}
+		}
+		show(ui.display(t.time, t.age, t.future, offer))
 		render.perf_begin(now)
 		draw(dt)
 		render.perf_end(now, used_memory(), t.age >= .5)

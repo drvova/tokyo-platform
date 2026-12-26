@@ -174,6 +174,7 @@ Renderer :: struct {
 	debris:         Debris,
 	dust:           Dust,
 	exhibit:        Exhibit,
+	purchase:       Purchase,
 	plants:         Plants,
 	drifters:       Drifters,
 	water:          Water,
@@ -306,6 +307,7 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	debris_init(&r.debris)
 	dust_init(&r.dust)
 	exhibit_init(&r.exhibit)
+	purchase_init(&r.purchase)
 	plants_init(&r.plants)
 	drifters_init(&r.drifters)
 	water_init(&r.water)
@@ -456,6 +458,7 @@ draw_frame :: proc(x, y, z, yaw, pitch, roll, time, walking, train_nose, train_s
 		train_speed = train_speed,
 		age         = age,
 	}
+	purchase_move(&r.purchase, shot.view, t.size.x / t.size.y)
 	presence := avatar_presence(r.avatar)
 	is_fading := presence == .Seen && r.avatar.pose.opacity < 1
 	is_crossing := age > 0 && age < 1
@@ -647,6 +650,7 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
 	}
 	exhibit_draw_mesh(&r.exhibit, pass)
+	purchase_draw(&r.purchase, pass)
 	sky_draw(&r.sky, pass, scene.era)
 	farther := sort_transparent(&r.textured, scene.view, train.origin)
 	textured_draw(&r.textured, r.textured.transparent[:farther], pass, views)

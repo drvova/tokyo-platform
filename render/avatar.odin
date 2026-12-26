@@ -62,6 +62,7 @@ Avatar_Pose :: struct {
 	head:        [3]f32, // Its middle.
 	_:           f32,
 	head_motion: matrix[4, 4]f32, // From where the head is to where it was.
+	grip:        puppet.Grip, // Of the right hand.
 }
 
 // The end of `Frame`.
@@ -410,6 +411,7 @@ move_avatar :: proc(motion: puppet.Motion, opacity: f32, is_cut: bool, blend: f6
 		neck        = linalg.array_cast(view.neck, f32),
 		head        = linalg.array_cast(view.head, f32),
 		head_motion = vrm.Joint(view.head_motion),
+		grip        = view.grip,
 	}
 
 	joints := make([]vrm.Joint, a.model.joint_count, context.temp_allocator)
