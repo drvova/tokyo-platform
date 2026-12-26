@@ -4,6 +4,7 @@ import url from '../render/render.wasm?url'
 import { canvasHandler, loadPhotos } from './canvas'
 import { forceNoBC, isMobile } from './device'
 import { avatarHandler, type AvatarExports, type AvatarMotion } from './renderAvatar'
+import type { WebcamExports } from './webcam'
 import { yieldPage } from './startup'
 import { StartupError } from './ui'
 
@@ -45,8 +46,10 @@ export type Renderer={
   loadAvatar(file:ArrayBuffer):Promise<void>
   // Moves the avatar for the next frame, if there is one.
   moveAvatar(motion:AvatarMotion):void
-}
-type Exports=Omit<Renderer,'build'|'obstacles'|'loadAvatar'|'moveAvatar'|'stats'|'settle'> & AvatarExports & {
+  // Takes a tracker's answer, which is empty if it found nothing.
+  see(tracker:number,answer:Float64Array,now:number):void
+} & Omit<WebcamExports,'render_webcam_see'>
+type Exports=Omit<Renderer,'build'|'obstacles'|'loadAvatar'|'moveAvatar'|'see'|'stats'|'settle'> & AvatarExports & WebcamExports & {
   memory:WebAssembly.Memory
   render_alloc(size:number):number
   render_stats():number
@@ -142,6 +145,9 @@ export function loadRenderer(onProgress:(loaded:number)=>void,onLost:(error:Star
       ready:()=>resolve({
         ...memory.exports,
         build,obstacles,stats,settle,
+        see:(tracker,answer,now)=>memory.exports.render_webcam_see(
+          tracker,answer.length?give(memory.exports,answer):0,answer.length,now
+        ),
         ...avatarHandler(
           memory.exports,data=>give(memory.exports,data),at=>memory.loadCstring(at),
           (image,srgb,mipmapped)=>{

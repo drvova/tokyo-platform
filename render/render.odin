@@ -15,6 +15,7 @@ import "core:math"
 import "core:math/linalg"
 import "cull"
 import "vendor:wgpu"
+import "webcam"
 
 foreign import page "page"
 
@@ -155,6 +156,7 @@ Renderer :: struct {
 	water:          Water,
 	uses_mirrors:   bool, // Set by `render_mirrors`.
 	avatar:         Avatar,
+	webcam:         webcam.Webcam,
 	eclipse:        Eclipse,
 	reflections:    [Era]wgpu.Texture,
 	mirror:         [Era]f32, // Strength of the reflections. Zero until `reflect_station`.

@@ -35,6 +35,7 @@ export function createAvatar(odin:Renderer){
   }
 
   const ready=load()
+  const cam=webcam(odin)
   window.addEventListener('dragover',e=>{
     if(!e.dataTransfer?.types.includes('Files'))return
     e.preventDefault()
@@ -56,10 +57,11 @@ export function createAvatar(odin:Renderer){
   })
 
   return {
-    ready,cam:webcam(),
+    ready,cam,
     restart(){isCut=true},
     // Follows the player in `sim`.
     update(dt:number,time:number,stream?:StreamPose){
+      cam.update()
       const {output:{x,z,facing,crouch,opacity},steps}=sim
       odin.moveAvatar({time,dt,position:{x,y:0,z},yaw:facing,crouch,steps,opacity,isCut,stream})
       isCut=false

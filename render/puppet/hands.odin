@@ -7,7 +7,7 @@ import "../vrm"
 
 // A hand as MediaPipe finds it.
 Hand :: struct {
-	is_left: b64,
+	is_left: bool,
 	score:   f64, // How sure it is of the side.
 	x, y:    f64, // On the picture.
 	points:  [21]vrm.Vector,
@@ -45,7 +45,7 @@ match_hands :: proc(hands: []Hand, body: ^Body) -> (matched: [vrm.Side]Maybe(Han
 		if body != nil && body[wrist].visibility > .55 {
 			distance = math.hypot(hand.x - body[wrist].screen.x, hand.y - body[wrist].screen.y)
 		}
-		return distance if bool(hand.is_left) == (wrist == 4) else distance + .1 * hand.score
+		return distance if hand.is_left == (wrist == 4) else distance + .1 * hand.score
 	}
 	LEFT, RIGHT :: 4, 5
 	as_is, crossed := cost(hands[0], body, RIGHT), cost(hands[0], body, LEFT)

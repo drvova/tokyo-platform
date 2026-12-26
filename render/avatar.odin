@@ -9,6 +9,7 @@ import "vendor:wgpu"
 import "puppet"
 import "vrm"
 import "vrm/reader"
+import "webcam"
 
 // The player's avatar. `puppet` moves it, `vrm` works out the rest of the model, and
 // the face is morphed here. Skinning and shading happen in avatar.wgsl.
@@ -362,8 +363,7 @@ render_avatar_show :: proc "c" (pictures: [^]Texture_Id) {
 
 // Move the avatar for the next frame. `is_cut` tells that it has jumped here. `blend`
 // is how far it is into streaming, and zero without a webcam. `lens` is where the
-// camera is, and `face`, `body` and `hands` what the webcam sees, or nil.
-// Everything comes from `render_alloc`.
+// camera is. Both pointers come from `render_alloc`.
 @(export)
 render_avatar_move :: proc "c" (
 	motion: ^puppet.Motion,
@@ -371,23 +371,24 @@ render_avatar_move :: proc "c" (
 	is_cut: b32,
 	blend: f64,
 	lens: ^vrm.Vector,
-	face: ^puppet.Face,
-	body: ^puppet.Body,
-	hands: [^]puppet.Hand, hand_count: i32,
 ) {
 	context = runtime.default_context()
 	defer free_all(context.temp_allocator)
 	defer free(motion)
 	defer free(lens)
-	defer free(face)
-	defer free(body)
-	defer free(hands)
 	a := &r.avatar
 	if a.model == nil {
 		return
 	}
 	a.puppet.is_cut ||= bool(is_cut)
-	stream := puppet.Stream{blend = blend, lens = lens^, face = face, body = body, hands = hands[:hand_count]}
+	face, has_face := webcam.face(&r.webcam)
+	stream := puppet.Stream{
+		blend = blend,
+		lens  = lens^,
+		face  = &face if has_face else nil,
+		body  = webcam.body(&r.webcam),
+		hands = webcam.hands(&r.webcam),
+	}
 	view := puppet.advance(&a.puppet, a.model, motion^, &stream if blend > 0 else nil)
 	a.pose = {
 		player      = linalg.array_cast(motion.position, f32),

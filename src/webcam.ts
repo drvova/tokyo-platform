@@ -1,6 +1,20 @@
-import type { Face, Hand, Pose, Tracker } from './tracking.worker'
+import type { Renderer } from './render'
+import type { Tracker } from './tracking.worker'
 
-export type Capture={face?:Face,pose?:Pose,hands?:Hand[],neutral?:Pick<Face,'pitch'|'yaw'|'roll'>}
+// Page side of render/webcam.odin, which makes sense of what the trackers find. Times are
+// in seconds.
+export type WebcamExports={
+  render_webcam_reset():void
+  render_webcam_ready(tracker:number):void
+  render_webcam_lose(tracker:number):void
+  render_webcam_wants(tracker:number,now:number):number
+  render_webcam_see(tracker:number,answer:number,count:number,now:number):void
+  render_webcam_center(now:number):void
+  render_webcam_look(now:number):number
+}
+// Match `Tracker` and `Sight` in render/webcam/webcam.odin.
+const trackers:Tracker[]=['face','body','hands']
+const sights=[undefined,'search','tracking','centered'] as const
 
 const messages={
   permission:['カメラの許可を待っています','Waiting for camera permission'],
@@ -15,40 +29,33 @@ const messages={
 }
 type Status=keyof typeof messages
 
-export function webcam(){
+const seconds=()=>performance.now()*.001
+
+export function webcam(odin:Renderer){
   const label=document.getElementById('cameraStatus')!
   const retry=document.getElementById('retryCamera')!
   const center=document.querySelector<HTMLButtonElement>('#centerFace')!
-  let feedback=0
   let session:AbortController|undefined
-  let capture:Capture={}
   let status:Status='permission'
   function display(){
     label.textContent=messages[status][document.documentElement.lang==='ja'?0:1]
-    center.disabled=!capture.face
+    center.disabled=!session || status!=='tracking' && status!=='centered'
     label.classList.toggle('tracking',!center.disabled)
   }
   window.addEventListener('languagechange',display)
   function stop(){
-    clearTimeout(feedback)
     session?.abort()
     session=undefined
-    capture={}
+    odin.render_webcam_reset()
     display()
   }
-  function recenter(){
-    if(!capture.face)return
-    const {pitch,yaw,roll}=capture.face
-    capture.neutral={pitch,yaw,roll}
-    status='centered'
+  const recenter=()=>odin.render_webcam_center(seconds())
+  // For each frame.
+  function update(){
+    const sight=session && sights[odin.render_webcam_look(seconds())]
+    if(!sight||sight===status)return
+    status=sight
     display()
-    clearTimeout(feedback)
-    feedback=window.setTimeout(()=>{
-      if(status==='centered'){
-        status='tracking'
-        display()
-      }
-    },1200)
   }
 
   async function start(){
@@ -92,55 +99,37 @@ export function webcam(){
       return fail(error instanceof DOMException && error.name==='NotAllowedError'?'denied':'camera')
     }
     if(signal.aborted)return
-    function tracker(kind:Tracker,interval:number){
+    // Returns what hands it a picture.
+    function run(kind:Tracker,number:number){
       const worker=new Worker(new URL('./tracking.worker.ts',import.meta.url),{type:'module'})
-      let busy=true,last=-Infinity,expiry=0
-      signal.addEventListener('abort',()=>{
-        worker.terminate()
-        clearTimeout(expiry)
-      })
+      signal.addEventListener('abort',()=>worker.terminate())
       function failed(error:unknown){
         if(signal.aborted)return
         if(kind!=='hands')return fail('failed',error)
-        busy=true
         worker.terminate()
-        capture.hands=undefined
+        odin.render_webcam_lose(number)
         console.warn('Hand tracking disabled',error)
       }
       worker.onerror=e=>failed(e.message)
       worker.onmessage=({data})=>{
         if(signal.aborted)return
-        if(data.error)return failed(data.error)
-        busy=false
-        if(data.ready)return
-        // Tolerate a missed detection, but never hold a frozen smile or arm.
-        if(data.result){
-          capture[kind]=data.result
-          if(kind==='face' && status!=='tracking' && status!=='centered')show('tracking')
-          clearTimeout(expiry)
-          expiry=window.setTimeout(()=>{
-            capture[kind]=undefined
-            if(kind==='face')show('search')
-          },kind==='hands'?130:220)
-        }else if(kind==='face' && status==='loading')show('search')
+        if(data.error)failed(data.error)
+        else if(data.ready)odin.render_webcam_ready(number)
+        else odin.see(number,data.answer,seconds())
       }
       worker.postMessage({kind,base:new URL(import.meta.env.BASE_URL,document.baseURI).href})
       return (time:number)=>{
-        if(busy||time-last<interval)return
+        if(!odin.render_webcam_wants(number,time*.001))return
         const frame=new VideoFrame(video)
         worker.postMessage({time,frame},[frame])
-        busy=true
-        last=time
       }
     }
     try{
-      const face=tracker('face',0),pose=tracker('pose',60),hands=tracker('hands',50)
+      const running=trackers.map(run)
       function sample(time:number){
         if(signal.aborted)return
         try{
-          face(time)
-          pose(time)
-          hands(time)
+          for(const give of running)give(time)
           video.requestVideoFrameCallback(sample)
         }catch(error){fail('failed',error)}
       }
@@ -150,5 +139,5 @@ export function webcam(){
 
   retry.onclick=start
   center.onclick=recenter
-  return {start,stop,recenter,get capture(){return capture}}
+  return {start,stop,recenter,update}
 }

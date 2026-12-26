@@ -239,9 +239,7 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
     }
     audio.audio_update(x,z,output.view_yaw,transit.nose,transit.seconds,transit.age,transit.night)
     // The avatar looks at the lens, not at its shaking.
-    avatar?.update(dt,t,blend>0?{
-      capture:avatar.cam.capture,lens:[camera_x,camera_y,camera_z],blend
-    }:undefined)
+    avatar?.update(dt,t,blend>0?{lens:[camera_x,camera_y,camera_z],blend}:undefined)
     return {
       x:camera_x,y:camera_y+output.shake_y,z:camera_z,
       yaw:output.camera_yaw+output.shake_yaw,

@@ -1,12 +1,16 @@
-import { FaceLandmarker, HandLandmarker, PoseLandmarker, type Landmark } from '@mediapipe/tasks-vision'
+import { FaceLandmarker, HandLandmarker, PoseLandmarker, type NormalizedLandmark } from '@mediapipe/tasks-vision'
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_module_internal.js?url'
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url'
 
-const models={face:'face_landmarker',pose:'pose_landmarker_lite',hands:'hand_landmarker'}
+const models={face:'face_landmarker',body:'pose_landmarker_lite',hands:'hand_landmarker'}
 export type Tracker=keyof typeof models
 
-// Separate workers keep lip sync independent of pose and hand inference.
-async function start(kind:Tracker,base:string){
+const points=(landmarks:{x:number,y:number,z:number}[])=>landmarks.flatMap(({x,y,z})=>[x,y,z])
+const joints=(landmarks:NormalizedLandmark[])=>landmarks.flatMap(({x,y,z,visibility})=>[x,y,z,visibility])
+
+// Separate workers keep lip sync independent of pose and hand inference. What they find
+// matches render/webcam/results.odin.
+async function start(kind:Tracker,base:string):Promise<(frame:VideoFrame,time:number)=>number[]> {
   const files={wasmLoaderPath,wasmBinaryPath}
   const options={runningMode:'VIDEO' as const,baseOptions:{
     modelAssetPath:base+models[kind]+'.task'
@@ -15,55 +19,40 @@ async function start(kind:Tracker,base:string){
     const task=await FaceLandmarker.createFromOptions(files,{
       ...options,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true
     })
-    return (frame:VideoFrame,time:number)=>{
-      const result=task.detectForVideo(frame,time)
-      const matrix=result.facialTransformationMatrixes[0]?.data
-      if(!matrix)return null
-      const scores=Object.fromEntries(result.faceBlendshapes[0].categories.map(c=>[c.categoryName,c.score]))
-      const p=result.faceLandmarks[0]
-      const gap=Math.hypot(p[13].x-p[14].x,p[13].y-p[14].y)
-      const width=Math.hypot(p[61].x-p[291].x,p[61].y-p[291].y)
-      // Extract YXZ rotation, reflecting yaw and roll for a mirrored preview.
-      const pitch=-Math.asin(Math.min(1,Math.max(-1,matrix[9])))
-      const yaw=-Math.atan2(matrix[8],matrix[10])
-      const roll=-Math.atan2(matrix[1],matrix[5])
-      return {pitch,yaw,roll,scores,opening:gap*frame.displayHeight/Math.max(1,width*frame.displayWidth)}
+    return (frame,time)=>{
+      const {faceLandmarks,faceBlendshapes,facialTransformationMatrixes}=task.detectForVideo(frame,time)
+      if(!facialTransformationMatrixes.length)return []
+      const scores:number[]=[]
+      for(const {index,score} of faceBlendshapes[0].categories)scores[index]=score
+      return [
+        frame.displayWidth,frame.displayHeight,
+        ...facialTransformationMatrixes[0].data,...points(faceLandmarks[0]),...scores
+      ]
     }
   }
   if(kind==='hands'){
     const task=await HandLandmarker.createFromOptions(files,{...options,numHands:2})
-    return (frame:VideoFrame,time:number)=>{
+    return (frame,time)=>{
       const {landmarks,worldLandmarks,handedness}=task.detectForVideo(frame,time)
-      if(!worldLandmarks.length)return null
-      return worldLandmarks.map((points,i)=>({
-        points,x:landmarks[i][0].x,y:landmarks[i][0].y,
-        left:handedness[i][0].categoryName==='Left',score:handedness[i][0].score
-      }))
+      return worldLandmarks.flatMap((world,i)=>[
+        Number(handedness[i][0].categoryName==='Left'),handedness[i][0].score,
+        ...points(landmarks[i]),...points(world)
+      ])
     }
   }
   const task=await PoseLandmarker.createFromOptions(files,options)
-  return (frame:VideoFrame,time:number)=>{
-    const result=task.detectForVideo(frame,time)
-    // Pose may predict wrists even when they're outside a webcam crop.
-    return result.worldLandmarks[0]?.slice(11,17).map((joint,i)=>{
-      const {x,y}=result.landmarks[0][11+i]
-      const visibility=x<0||x>1||y<0||y>1?0:joint.visibility
-      return {...joint,visibility,screen:{x,y}}
-    })??null
+  return (frame,time)=>{
+    const {landmarks,worldLandmarks}=task.detectForVideo(frame,time)
+    return worldLandmarks.length?[...joints(landmarks[0]),...joints(worldLandmarks[0])]:[]
   }
 }
 
-type Detect=Awaited<ReturnType<typeof start>>
-export type Face={pitch:number,yaw:number,roll:number,scores:Record<string,number>,opening:number}
-export type Pose=(Landmark & {screen:{x:number,y:number}})[]
-export type Hand={points:Landmark[],x:number,y:number,left:boolean,score:number}
-
-let detect:Detect
+let detect:Awaited<ReturnType<typeof start>>
 self.onmessage=async({data})=>{
   const frame:VideoFrame|undefined=data.frame
   try{
     if(frame){
-      self.postMessage({result:detect(frame,data.time)})
+      self.postMessage({answer:Float64Array.from(detect(frame,data.time))})
     }else{
       detect=await start(data.kind,data.base)
       self.postMessage({ready:true})
