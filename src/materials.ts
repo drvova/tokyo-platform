@@ -232,6 +232,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
     this.normalMap=source.normalMap
     this.normalScale.copy(source.normalScale)
     this.roughnessMap=opts.packedRoughness?null:source.roughnessMap
+    this.metalnessMap=source.metalnessMap
     this.aoMap=opts.packedAO?null:source.aoMap
     this.aoMapIntensity=source.aoMapIntensity
     this.emissive.copy(source.emissive)

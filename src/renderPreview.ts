@@ -90,7 +90,6 @@ async function loadStation(odin:Renderer) {
     breeze.value=time
     swim(time)
     fall(time)
-    camera.updateMatrixWorld()
     film.draw(time,walking)
   }}
 }

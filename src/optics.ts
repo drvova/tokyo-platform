@@ -315,7 +315,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
     const f2=f.mul(f), f3=f2.mul(f)
     const w0=f2.sub(f3.mul(.5)).sub(f.mul(.5))
     const w1=f3.mul(1.5).sub(f2.mul(2.5)).add(1)
-    const w3=f3.mul(.5).sub(f.mul(.5))
+    const w3=f3.mul(.5).sub(f2.mul(.5))
     const w2=float(1).sub(w0).sub(w1).sub(w3)
     const w12=w1.add(w2)
     const tc0=tc1.sub(1).mul(px)
@@ -684,6 +684,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
       await gpuReady(renderer)
     },
     draw(t:number,motion:number){
+      // The renderer does this only after the sun and motion have been projected.
+      camera.updateMatrixWorld()
       deltaU.value=t-timeU.value
       timeU.value=t
       motionU.value=motion

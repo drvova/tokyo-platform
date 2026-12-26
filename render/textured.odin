@@ -46,7 +46,8 @@ Textured_Finish :: struct {
 	cutoff:           f32,
 	packed_roughness: f32,
 	wear:             Wear,
-	_:                [2]f32,
+	packed_metalness: f32,
+	_:                f32,
 }
 
 // What 2126 has done to a surface. Matches `finish.wear` in textured.wgsl.

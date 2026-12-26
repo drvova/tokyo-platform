@@ -11,6 +11,12 @@ import { webcam } from './webcam'
 
 const sample='AvatarSample_L.vrm'
 
+// Expressions change only the materials that three-vrm knows, and it doesn't
+// know its own node material.
+class ToonMaterial extends MToonNodeMaterial{
+  get isMToonMaterial(){return true}
+}
+
 async function parse(data:ArrayBuffer){
   // A dropped VRM is self-contained. Don't resolve external glTF resources.
   const manager=new T.LoadingManager()
@@ -20,7 +26,7 @@ async function parse(data:ArrayBuffer){
   })
   const loader=new GLTFLoader(manager)
   loader.register(parser=>new VRMLoaderPlugin(parser,{
-    mtoonMaterialPlugin:new MToonMaterialLoaderPlugin(parser,{materialType:MToonNodeMaterial})
+    mtoonMaterialPlugin:new MToonMaterialLoaderPlugin(parser,{materialType:ToonMaterial})
   }))
   const gltf=await loader.parseAsync(data,'')
   const vrm:VRM|undefined=gltf.userData.vrm
@@ -162,9 +168,14 @@ export function createAvatar(){
       pose(t,steps,crouch,root,stream?.blend)
       current.perform(stream,dt,steps.weight)
       if(reset){
+        // The springs come to rest on the constrained pose, and `reset` leaves
+        // the bones below them behind.
         vrm.humanoid.update()
         root.updateMatrixWorld(true)
+        vrm.nodeConstraintManager?.update()
+        root.updateMatrixWorld(true)
         vrm.springBoneManager?.reset()
+        root.updateMatrixWorld(true)
       }
       vrm.update(dt)
       current.head.localToWorld(eyeCenter.value.copy(current.eyes))

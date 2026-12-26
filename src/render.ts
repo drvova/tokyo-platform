@@ -198,10 +198,10 @@ function variant(material:MeshStandardMaterial) {
   return material.polygonOffset?1:0
 }
 
-// Matches `Textured_Material` in render/textured.odin. Leaves out metalness maps,
-// which `lightMaterials` does not use either.
+// Matches `Textured_Material` in render/textured.odin. A metalness map is always the
+// roughness map too.
 function texturedMaterial(material:MeshStandardMaterial,body:number,id:(texture:Texture|null)=>number) {
-  const {color,map,normalMap,emissiveMap,userData}=material
+  const {color,map,normalMap,metalnessMap,emissiveMap,userData}=material
   const packed=!!map && material.roughnessMap===map
   const reals=new Float32Array(20)
   color.toArray(reals)
@@ -211,6 +211,7 @@ function texturedMaterial(material:MeshStandardMaterial,body:number,id:(texture:
   ],3)
   const integers=new Int32Array(reals.buffer)
   integers[9]=wear(material,body)
+  reals[10]=metalnessMap?1:0
   integers.set([
     id(map),id(normalMap),id(packed?null:material.roughnessMap),id(userData.atlasEmissive?map:emissiveMap),
     variant(material),map?.wrapS===RepeatWrapping?1:0,map?.anisotropy??1

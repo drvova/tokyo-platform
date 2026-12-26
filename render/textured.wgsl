@@ -10,6 +10,7 @@ struct Finish {
   cutoff: f32,
   packed_roughness: f32, // One when the color map keeps roughness in its alpha.
   wear: u32, // Matches `Wear` in textured.odin.
+  packed_metalness: f32, // One when the roughness map keeps metalness in its blue.
 }
 @group(1) @binding(0) var<uniform> finish: Finish;
 @group(1) @binding(1) var color_map: texture_2d<f32>;
@@ -39,10 +40,11 @@ fn surface(in: Varyings, base: vec4f, front: bool) -> Surface {
   let bumped = perturb_normal(geometry_normal, in.position, in.uv, mapped, finish.normal_strength);
   // White does not decode to a unit normal.
   let normal = select(bumped, geometry_normal, finish.normal_strength == 0);
-  let measured = textureSample(roughness_map, texels, in.uv).g;
+  let measured = textureSample(roughness_map, texels, in.uv).gb;
   let glow = textureSample(glow_map, texels, in.uv).rgb * in.glow;
-  let roughness = finish.roughness * measured * mix(1, base.a, finish.packed_roughness);
-  let s = Surface(in.position, geometry_normal, normal, base.rgb * finish.tint, roughness, finish.metalness, glow);
+  let roughness = finish.roughness * measured.x * mix(1, base.a, finish.packed_roughness);
+  let metalness = finish.metalness * mix(1, measured.y, finish.packed_metalness);
+  let s = Surface(in.position, geometry_normal, normal, base.rgb * finish.tint, roughness, metalness, glow);
   if (finish.wear == 0) {
     return s;
   }
