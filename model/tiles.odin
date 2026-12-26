@@ -31,27 +31,27 @@ panel :: proc(parent: ^Node, tiles: Tiles, tile: int, x, y, z, width, height: f6
 @(require_results)
 facade_tiles :: proc() -> Tiles {
 	// The other two are drawn along with the first.
-	facades := picture("facades")
-	surfaces := picture("facade-surfaces", srgb = false)
+	facades := picture(.Facades)
+	surfaces := picture(.Facade_Surfaces, srgb = false)
 	return cut_tiles(new_material({
 		color_map     = facades,
 		roughness_map = surfaces,
 		metalness_map = surfaces,
 		roughness     = 1,
 		metalness     = 1,
-		glow_map      = picture("facade-lights"),
+		glow_map      = picture(.Facade_Lights),
 		glow          = .86,
 	}), 8, 8)
 }
 
 @(require_results)
 billboard_tiles :: proc() -> Tiles {
-	boards := picture("billboards")
+	boards := picture(.Billboards)
 	return cut_tiles(new_material({color_map = boards, glow_map = boards, glow = .19, roughness = .62, decal = true}), 2, 6)
 }
 
 @(require_results)
 projecting_sign_tiles :: proc() -> Tiles {
-	signs := picture("projecting-signs")
+	signs := picture(.Projecting_Signs)
 	return cut_tiles(new_material({color_map = signs, glow_map = signs, glow = .42, roughness = 1, decal = true}), 12, 1)
 }

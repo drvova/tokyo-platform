@@ -1,11 +1,9 @@
 import '../render/odin.js'
 import '../render/wgpu.js'
 import url from '../render/render.wasm?url'
+import { canvasHandler, loadPhotos } from './canvas'
 import { forceNoBC, isMobile } from './device'
-import { decayMap, scuffMap } from './patina'
 import { avatarHandler, type AvatarExports, type AvatarMotion } from './renderAvatar'
-import { canvasPixels, pictureHandler } from './renderPictures'
-import { loadPhotos } from './posterArt'
 import { yieldPage } from './startup'
 import { StartupError } from './ui'
 
@@ -69,15 +67,13 @@ type OdinRuntime={
 }
 
 async function read(name:string) {
-  if(name==='scuffs')return canvasPixels(scuffMap())
-  if(name==='erosion')return await decayMap()
   const response=await fetch(import.meta.env.BASE_URL+name)
   if(!response.ok)throw Error(`${name}: ${response.status}`)
   return new Uint8Array(await response.arrayBuffer())
 }
 
 // Odin frees what it is handed.
-function give(exports:Exports,data:Uint8Array|Uint8ClampedArray|Int32Array|Uint32Array|Float32Array|Float64Array) {
+function give(exports:Exports,data:Uint8Array|Int32Array|Uint32Array|Float32Array|Float64Array) {
   const at=exports.render_alloc(data.byteLength)
   new Uint8Array(exports.memory.buffer).set(new Uint8Array(data.buffer,data.byteOffset,data.byteLength),at)
   return at
@@ -91,7 +87,7 @@ export function loadRenderer(onProgress:(loaded:number)=>void,onLost:(error:Star
   const memory=new odin.WasmMemoryInterface()
   const gpu=new odin.WebGPUInterface(memory)
   const assets=new Map<string,number>()
-  const {canvases,imports:pictures}=pictureHandler(memory)
+  const {canvases,imports:canvas}=canvasHandler(memory)
   const obstacles:{x:number,z:number,w:number,d:number,height:number}[]=[]
   // What `render_picture` copies.
   let copied:ImageBitmap
@@ -103,8 +99,6 @@ export function loadRenderer(onProgress:(loaded:number)=>void,onLost:(error:Star
       onProgress(built)
       await yieldPage()
     }
-    // The GPU has its copies.
-    canvases.length=0
   }
 
   let settled=()=>{}
@@ -125,7 +119,7 @@ export function loadRenderer(onProgress:(loaded:number)=>void,onLost:(error:Star
       onProgress(++arrived/assets.size)
       memory.exports.render_loaded(asset,give(memory.exports,bytes),bytes.length)
     }
-    odin.runWasm(url,null,{wgpu:gpu.getInterface(),page:{
+    odin.runWasm(url,null,{wgpu:gpu.getInterface(),canvas,page:{
       // Matches `Limits` in render/render.odin.
       limits:()=>Number(isMobile) | Number(forceNoBC)<<1,
       load:(asset:number,at:number,length:number)=>{
@@ -133,7 +127,6 @@ export function loadRenderer(onProgress:(loaded:number)=>void,onLost:(error:Star
         assets.set(name,asset)
         load(asset,name).catch(reject)
       },
-      ...pictures,
       block:(x:number,z:number,w:number,d:number,height:number)=>{
         obstacles.push({x,z,w,d,height})
       },
@@ -141,7 +134,7 @@ export function loadRenderer(onProgress:(loaded:number)=>void,onLost:(error:Star
         // Texture coordinates start at the bottom of a canvas, but at the top of an avatar's
         // picture.
         const flipY=number>=0
-        const source=flipY?canvases[number]:copied
+        const source=flipY?canvases[number].canvas:copied
         gpu.queues.get(queue).copyExternalImageToTexture(
           {source,flipY},{texture:gpu.textures.get(texture)},[source.width,source.height]
         )

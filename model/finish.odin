@@ -54,10 +54,9 @@ Texture :: union {
 // The name of a texture in public/textures.
 File :: distinct string
 
-// The page's canvases, by number.
+// What `painter` has drawn, by number.
 Picture_Id :: distinct i32
 
-// A canvas on the page.
 Picture :: struct {
 	id:         Picture_Id,
 	size:       [2]i32,
@@ -79,19 +78,18 @@ new_material :: proc(material: Material) -> ^Material {
 }
 
 // `seed` is for a picture that shares its generator with the parts around it, and is
-// left as the page's drawing leaves it.
+// left as the drawing leaves it.
 @(private, require_results)
-picture :: proc(name: string, seed: ^Random = nil, srgb := true, repeats := false, anisotropy: i32 = 4) -> Picture {
+picture :: proc(artwork: Artwork, seed: ^Random = nil, srgb := true, repeats := false, anisotropy: i32 = 4) -> Picture {
 	unused: Random
-	size: [2]i32
-	id := page.paint(name, seed if seed != nil else &unused, &size)
+	id, size := painter.paint(artwork, seed if seed != nil else &unused)
 	return {id, size, srgb, repeats, anisotropy}
 }
 
 // A printed sign.
 @(private, require_results)
-label :: proc(name: string, glow := 0.0, seed: ^Random = nil) -> ^Material {
-	print := picture(name, seed, anisotropy = 8)
+label :: proc(artwork: Artwork, glow := 0.0, seed: ^Random = nil) -> ^Material {
+	print := picture(artwork, seed, anisotropy = 8)
 	return new_material({
 		color_map = print,
 		glow_map  = print if glow > 0 else nil,

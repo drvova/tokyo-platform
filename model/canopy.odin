@@ -159,10 +159,10 @@ cables :: proc(root: ^Node) {
 
 @(private="package")
 build_canopy :: proc(root: ^Node) {
-	band := label("column-band")
+	band := label(.Column_Band)
 	roofing := concrete("corrugated_iron", 0x929589, 1, .72)
 	roofing.metalness = .24
-	plate := label("column-number")
+	plate := label(.Column_Number)
 	for z: f64 = -48; z <= 48; z += 8 {
 		frame(root, z, true)
 		if z != -16 {
@@ -230,7 +230,7 @@ opposite :: proc(root: ^Node) -> ^Node {
 		rod(local, RUBBER, 3.812, y, -56, 3.812, y, 56, .033)
 	}
 	box(local, IRON, 0, 3.895, 0, 7.38, .169, 99)
-	name := label("koenji-local", .52)
+	name := label(.Koenji_Local, .52)
 	for side in ([?]f64{-1, 1}) {
 		box(local, CAUTION, side * 3.04, 0, 0, .354, .018, 112)
 		for x in ([?]f64{.634, 1.9, 3.2}) {
@@ -238,7 +238,7 @@ opposite :: proc(root: ^Node) -> ^Node {
 		}
 		box(local, TEAL, side * 3.65, 3.734, 0, .134, .418, 99)
 	}
-	local_line := label("local-line", .29)
+	local_line := label(.Local_Line, .29)
 	// The central columns are on an 8 m grid. Keep the signs between them.
 	for z in ([?]f64{-44, -28, -12, 4, 12, 28, 44}) {
 		suspend_name(local, z, 3.83, name, name)

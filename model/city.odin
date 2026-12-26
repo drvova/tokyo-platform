@@ -205,14 +205,14 @@ build_city :: proc(scene: ^Node) {
 		facades          = facade_tiles(),
 		boards           = billboard_tiles(),
 		projecting_signs = projecting_sign_tiles(),
-		fan              = label("air-conditioner"),
+		fan              = label(.Air_Conditioner),
 	}
 	rand := &city.rand
 	// A whole building per box beyond the first two blocks. This keeps the
 	// disappearing silhouettes dense without thousands of tiny panes.
 	towers: [4]^Material
-	for name, i in ([4]string{"high-rise-1", "high-rise-4", "high-rise-5", "high-rise-6"}) {
-		towers[i] = new_material({color_map = picture(name, rand), roughness = .48, metalness = .24})
+	for tower, i in ([4]Artwork{.High_Rise_1, .High_Rise_4, .High_Rise_5, .High_Rise_6}) {
+		towers[i] = new_material({color_map = picture(tower, rand), roughness = .48, metalness = .24})
 	}
 	for side in ([?]f64{1, -1}) {
 		// North plaza and the low-rise blocks west of it leave a view of the

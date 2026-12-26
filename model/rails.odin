@@ -190,7 +190,7 @@ build_rails :: proc(scene: ^Node) {
 			}
 		}
 	}
-	plates := label("signal-numbers")
+	plates := label(.Signal_Numbers)
 	for s, i in signals {
 		signal(scene, plates, s, i)
 	}

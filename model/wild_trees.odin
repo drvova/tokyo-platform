@@ -20,9 +20,9 @@ plant_grove :: proc(group: ^Node) -> (grove: Grove) {
 	grove = {
 		group  = group,
 		rand   = 62631,
-		bark   = new_material({color_map = picture("bark", repeats = true), roughness = .91, organic = true}),
+		bark   = new_material({color_map = picture(.Bark, repeats = true), roughness = .91, organic = true}),
 		leaves = new_material({
-			color_map        = picture("leaf-sprays"),
+			color_map        = picture(.Leaf_Sprays),
 			roughness        = .83,
 			cutoff           = .31,
 			look             = .Crown,

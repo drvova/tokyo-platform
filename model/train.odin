@@ -54,8 +54,7 @@ chassis :: proc(g: ^Node, power: bool) {
 // Geometry inside the cars continues behind the tinted sliding windows.
 carriage :: proc(g: ^Node, i: int, art: Art) {
 	chassis(g, i % 3 == 2)
-	PLATES := [CARS]string{"car-1", "car-2", "car-3", "car-4", "car-5", "car-6", "car-7", "car-8", "car-9", "car-10", "car-11", "car-12"}
-	plate := label(PLATES[i])
+	plate := label(Artwork.Car_1 + Artwork(i))
 	cab := i == 0 || i == CARS - 1
 	for s in ([?]f64{-1, 1}) {
 		side := group(g, s * 1.426, 0, 0, s * math.PI / 2)
@@ -154,9 +153,9 @@ nose_end :: proc(g: ^Node, lead: bool, art: Art) {
 @(private="package")
 build_train :: proc(root: ^Node) {
 	art := Art{
-		destination = label("train-destination", 1.65),
-		notice      = label("train-notice"),
-		number      = label("train-number", 1.65),
+		destination = label(.Train_Destination, 1.65),
+		notice      = label(.Train_Notice),
+		number      = label(.Train_Number, 1.65),
 		glass       = new_material({
 			tint        = linear(0x1a373b),
 			roughness   = .12,

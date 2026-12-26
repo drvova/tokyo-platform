@@ -60,7 +60,7 @@ paint_init :: proc(paint: ^Paint) {
 
 @(private)
 paint_bind :: proc(paint: ^Paint) {
-	paint.bindings = bind_group(paint.layout, {{textureView = r.textures[.Scuffs]}})
+	paint.bindings = bind_group(paint.layout, {{textureView = r.scuffs}})
 }
 
 @(private)

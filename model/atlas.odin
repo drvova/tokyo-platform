@@ -81,11 +81,11 @@ pack :: proc(pictures: []Picture) {
 			i32(min(atlas_size, mem.align_forward_int(sheet.extent.x, 16))),
 			i32(min(atlas_size, mem.align_forward_int(sheet.extent.y, 16))),
 		}
-		id := page.new_sheet(size.x, size.y)
+		id := painter.new_sheet(size)
 		for slot, i in sheet.placed {
 			slot := slot
 			slot.sheet = {id = id, size = size, srgb = true, anisotropy = 8}
-			page.place(id, sheet.names[i], i32(slot.x), i32(slot.y), ATLAS_MARGIN)
+			painter.place(id, sheet.names[i], {i32(slot.x), i32(slot.y)}, {i32(slot.width), i32(slot.height)}, ATLAS_MARGIN)
 			slots[sheet.names[i]] = slot
 		}
 	}

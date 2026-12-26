@@ -65,8 +65,8 @@ tactile :: proc(root: ^Node) {
 
 markings :: proc(root: ^Node) {
 	rand := Random(3978)
-	arrow := label("boarding-arrow", seed = &rand)
-	mark := label("boarding-mark", seed = &rand)
+	arrow := label(.Boarding_Arrow, seed = &rand)
+	mark := label(.Boarding_Mark, seed = &rand)
 	for m in ([?]^Material{mark, arrow}) {
 		m.transparent = true
 		m.opacity = .8
@@ -97,7 +97,7 @@ stairwell :: proc(root: ^Node) {
 		box(root, CAUTION, 0, y + .004, z - .08, 1.994, .008, .033)
 		box(root, BLACK, 0, y + .003, z - .044, 1.994, .006, .031)
 	}
-	wall := label("stairwell-tiles", .25)
+	wall := label(.Stairwell_Tiles, .25)
 	box(root, wall, 0, -1.94, -19.5, 2, 3.8, .25)
 	box(root, OXIDE, 0, -.676, -19.274, 1.99, .148, .245)
 	box(root, Paint{0xf3edc6, .5, 0, 3}, 0, -.761, -19.224, 1.8, .075, .125)
@@ -127,7 +127,7 @@ stairwell :: proc(root: ^Node) {
 	box(root, LEDGE, 0, .49, -19.72, 2.12, 1, .12)
 	box(root, STEEL, 0, 1, -19.72, 2.19, .068, .157)
 	block(0, -15.85, 2.12, 7.95, 1.1)
-	exit := label("exit", .38)
+	exit := label(.Exit, .38)
 	box(root, BLACK, 0, 2.68, -11.79, 2.1, .55, .16)
 	box(root, exit, 0, 2.68, -11.701, 2.05, .515, .012)
 	box(root, exit, 0, -1.456, -19.315, 1.821, .466, .067)
@@ -137,7 +137,7 @@ stairwell :: proc(root: ^Node) {
 }
 
 ends :: proc(root: ^Node) {
-	stop := label("platform-end")
+	stop := label(.Platform_End)
 	for s in ([?]f64{-1, 1}) {
 		z := s * 53.72
 		for i in -4 ..= 4 {
@@ -171,7 +171,7 @@ traces :: proc(root: ^Node) {
 		m.scale = .32 + random(&rnd) * .95
 		add(root, m)
 	}
-	ticket := label("dropped-ticket")
+	ticket := label(.Dropped_Ticket)
 	for entry in ([?][2]f64{{.51, 6.78}, {-1.196, -14.6}, {2.81, 25.6}}) {
 		x, z := expand_values(entry)
 		box(root, ticket, x, .002, z, .086, .046, .001, -math.PI / 2, 0, -.57)

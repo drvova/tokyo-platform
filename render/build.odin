@@ -1,5 +1,6 @@
 package render
 
+import "../art"
 import "../model"
 import "base:runtime"
 import "core:math"
@@ -41,7 +42,7 @@ render_build :: proc "c" (train_nose: f32) -> f32 {
 	switch b.stage {
 	case .Station:
 		if b.step == 0 {
-			model.page = {paint, new_sheet, place}
+			model.painter = art.PAINTER
 			if .Memory in r.limits {
 				model.atlas_size = 4096
 			}
@@ -70,9 +71,10 @@ render_build :: proc "c" (train_nose: f32) -> f32 {
 		steps = build_meshes(b, .Train)
 	case .Debris:
 		seed: model.Random
-		size: [2]i32
-		ticket := paint("return-ticket", &seed, &size)
+		ticket, size := art.paint(.Return_Ticket, &seed)
 		debris_print(&r.debris, create_picture(ticket, u32(size.x), u32(size.y), srgb = true, mipmapped = true))
+		// The GPU has its copies.
+		art.forget()
 		model.forget()
 		runtime.arena_destroy(&b.arena)
 		b^ = {}
@@ -145,7 +147,7 @@ cast_shadow :: proc(mesh: model.Mesh) {
 		picture := material.color_map.(model.Picture)
 		rgba := make([]byte, int(picture.size.x * picture.size.y) * 4)
 		defer delete(rgba)
-		read_picture(picture.id, raw_data(rgba))
+		art.read(picture.id, rgba)
 		shadows_cut_out(&r.shadows, caster, mesh.uvs, rgba, picture.size, {f32(material.cutoff), b32(material.sways)})
 	} else if material.sways {
 		// Opaque all over.

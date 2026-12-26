@@ -12,7 +12,7 @@ Growth :: struct {
 	leaves: Mold,
 }
 
-// Cells of the picture "foliage".
+// Cells of `Artwork.Foliage`.
 Species :: enum {
 	Ivy,
 	Shrub,
@@ -358,7 +358,7 @@ grow_over :: proc(root: ^Node) {
 		crown(g, x, 0, z, h, i % 2 == 0)
 	}
 	foliage := new_material({
-		color_map        = picture("foliage"),
+		color_map        = picture(.Foliage),
 		roughness        = .8,
 		cutoff           = .34,
 		look             = .Ground_Cover,

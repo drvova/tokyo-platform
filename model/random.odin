@@ -2,7 +2,7 @@ package model
 
 Random :: distinct u32
 
-// From 0 up to 1. The page draws with the same generator, `random` in src/canvas.ts.
+// From 0 up to 1.
 random :: proc "contextless" (state: ^Random) -> f64 {
 	state^ = state^ * 1664525 + 1013904223
 	return f64(state^) / (1 << 32)

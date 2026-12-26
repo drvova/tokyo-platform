@@ -31,12 +31,12 @@ machine_art :: proc() -> Art {
 		0xff9915, 0xffd839, 0x312113, 0x2a1511, 0xb2dcdf, 0xd87b23,
 	}
 	art := Art{
-		prices = {.Cold = label("prices-cold", .48), .Hot = label("prices-hot", .48)},
-		ic     = label("ic-reader", .64),
-		logo   = label("vending-logo", .78),
-		advert = label("water-advert"),
-		info   = label("vending-info"),
-		labels = label("drink-labels", .42),
+		prices = {.Cold = label(.Prices_Cold, .48), .Hot = label(.Prices_Hot, .48)},
+		ic     = label(.Ic_Reader, .64),
+		logo   = label(.Vending_Logo, .78),
+		advert = label(.Water_Advert),
+		info   = label(.Vending_Info),
+		labels = label(.Drink_Labels, .42),
 		glass  = new_material({
 			tint        = linear(0x9dc3c7),
 			opacity     = .079,
@@ -182,10 +182,10 @@ recycle :: proc(g: ^Node, kinds, mark: ^Material, z, sign: f64) {
 install_vending :: proc(g: ^Node) {
 	art := machine_art()
 	machine(g, art, 4.55, 1, false)
-	sheet(g, label("coffee-advert", .063), .24, 1.43, 5.166, .568, .681)
+	sheet(g, label(.Coffee_Advert, .063), .24, 1.43, 5.166, .568, .681)
 	machine(g, art, 3.21, 1, true)
 	machine(g, art, -28.36, -1, false)
-	kinds, mark := label("recycling-kinds"), label("recycling-mark", .058)
+	kinds, mark := label(.Recycling_Kinds), label(.Recycling_Mark, .058)
 	recycle(g, kinds, mark, 5.57, 1)
 	recycle(g, kinds, mark, -29.38, -1)
 	// A crushed can near the waste bin.

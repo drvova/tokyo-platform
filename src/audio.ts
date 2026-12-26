@@ -1,4 +1,4 @@
-import { random } from './canvas'
+import { random } from './random'
 import { score } from './score'
 import { trainLength, transit } from './transit'
 

@@ -135,7 +135,7 @@ pavings_bind :: proc(p: ^Pavings) {
 			},
 			{textureView = r.textures[paving_maps[paving][0]]},
 			{textureView = r.textures[paving_maps[paving][1]]},
-			{textureView = r.textures[.Scuffs]},
+			{textureView = r.scuffs},
 		})
 	}
 }

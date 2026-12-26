@@ -1,12 +1,13 @@
 /*
 WebGPU renderer for the station.
 
-The page fetches files and draws canvas textures. Everything else happens here:
-decoding, geometry, uniforms and passes. The scene is drawn in linear light to
+The page fetches files and has the canvases that art/ draws on. Everything else happens
+here: decoding, geometry, uniforms and passes. The scene is drawn in linear light to
 a half-float target with a reversed depth buffer, then filmed for display.
 */
 package render
 
+import "../art"
 import "../model"
 import "base:runtime"
 import "core:fmt"
@@ -19,18 +20,12 @@ foreign import page "page"
 
 @(default_calling_convention = "contextless", private)
 foreign page {
-	// Answered by `render_loaded` with the file, or RGBA rows for `Scuffs`.
+	// Answered by `render_loaded` with the file.
 	load :: proc(asset: Asset, name: string) ---
 	ready :: proc() ---
 	// Fill the first level of `texture` from a canvas, or if `source` is negative from the
 	// image that the page is calling `render_picture` for.
 	copy_image :: proc(queue: wgpu.Queue, texture: wgpu.Texture, source: model.Picture_Id) ---
-	// Copy the RGBA rows of a canvas, from the top.
-	read_picture :: proc(picture: model.Picture_Id, rgba: [^]byte) ---
-	// What `model.Page` needs.
-	paint :: proc(name: string, seed: ^model.Random, size: ^[2]i32) -> model.Picture_Id ---
-	new_sheet :: proc(width, height: i32) -> model.Picture_Id ---
-	place :: proc(sheet, picture: model.Picture_Id, x, y, margin: i32) ---
 	// Keep whoever walks through the station out of a solid. Takes half of its width and
 	// depth.
 	block :: proc(x, z, width, depth, height: f64) ---
@@ -145,6 +140,8 @@ Renderer :: struct {
 	loading:        bit_set[Asset],
 	builder:        Builder,
 	textures:       [Asset]wgpu.TextureView,
+	scuffs:         wgpu.TextureView,
+	erosion:        wgpu.TextureView,
 	frame:          wgpu.Buffer,
 	frame_layout:   wgpu.BindGroupLayout,
 	placements:     [Body]wgpu.Buffer,
@@ -290,6 +287,13 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	for name, asset in asset_names {
 		load(asset, name)
 	}
+	// Painted while the files arrive.
+	scuffs, erosion := art.scuffs(), art.erosion()
+	defer delete(scuffs)
+	defer delete(erosion)
+	r.scuffs = wgpu.TextureCreateView(upload_channel(scuffs, art.SCUFFS_SIZE, art.SCUFFS_SIZE, 0))
+	r.erosion = wgpu.TextureCreateView(upload_repeating(erosion, art.EROSION_SIZE))
+	art.forget()
 }
 
 @(private)
@@ -331,7 +335,7 @@ create_bindings :: proc() {
 			{textureView = reflections[era]},
 			{buffer = r.placements[body], size = size_of(Placement)},
 			{sampler = repeating},
-			{textureView = r.textures[.Erosion]},
+			{textureView = r.erosion},
 			{textureView = r.textures[.Rust]},
 			{textureView = r.textures[.Moss]},
 			{textureView = r.textures[.Litter]},

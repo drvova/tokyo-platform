@@ -2,6 +2,7 @@
 // foliage cutouts and glass.
 package bake
 
+import "../../art"
 import "../../model"
 import "base:runtime"
 import "core:math/linalg"
@@ -10,10 +11,6 @@ foreign import page "page"
 
 @(default_calling_convention = "contextless", private)
 foreign page {
-	// What `model.Page` needs.
-	paint :: proc(name: string, seed: ^model.Random, size: ^[2]i32) -> model.Picture_Id ---
-	new_sheet :: proc(width, height: i32) -> model.Picture_Id ---
-	place :: proc(sheet, picture: model.Picture_Id, x, y, margin: i32) ---
 	// The mean color of a canvas, or of the source of a texture.
 	average_picture :: proc(picture: model.Picture_Id, rgb: ^[3]u8) ---
 	average_file :: proc(name: string, rgb: ^[3]u8) ---
@@ -35,7 +32,7 @@ main :: proc() {}
 @(export)
 bake_scene :: proc "c" (is_future: b32) -> ^Triangles {
 	context = runtime.default_context()
-	model.page = {paint, new_sheet, place}
+	model.painter = art.PAINTER
 	scene := model.Scene{root = model.new_node()}
 	for step in model.station {
 		step(&scene)

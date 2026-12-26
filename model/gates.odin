@@ -22,13 +22,13 @@ Art :: struct {
 
 gate_art :: proc() -> Art {
 	art := Art{
-		glass   = label("gate-glass"),
-		boards  = label("gate-numbers"),
-		notice  = label("gate-notice"),
-		red     = label("gate-hands-off"),
-		panels  = {label("gate-panel-24"), label("gate-panel-573"), label("gate-panel-4612")},
-		stop    = label("gate-release"),
-		brushed = label("gate-steel"),
+		glass   = label(.Gate_Glass),
+		boards  = label(.Gate_Numbers),
+		notice  = label(.Gate_Notice),
+		red     = label(.Gate_Hands_Off),
+		panels  = {label(.Gate_Panel_24), label(.Gate_Panel_573), label(.Gate_Panel_4612)},
+		stop    = label(.Gate_Release),
+		brushed = label(.Gate_Steel),
 	}
 	art.glass.transparent = true
 	art.glass.two_sided = true

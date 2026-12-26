@@ -87,7 +87,7 @@ ruins := [?]Step{
 	},
 }
 
-// Forget everything built so far, before its memory goes away. The page's pictures stay.
+// Forget everything built so far, before its memory goes away. Pictures stay.
 forget :: proc() {
 	slots = nil
 	shapes = {}

@@ -147,27 +147,27 @@ shopping_street :: proc(scene: ^Node) {
 		}
 	}
 	rod(g, STEEL, -3.92, -.74, .28, 3.92, -.74, .28, .041)
-	letters :: proc(g: ^Node, name: string, width, height, y: f64) {
+	letters :: proc(g: ^Node, name: Artwork, width, height, y: f64) {
 		material := label(name, .13)
 		material.cutoff = .42
 		put(g, plane_geometry(width, height), material, {0, y, .62})
 	}
-	letters(g, "arch-koenji", 2.14, .76, 1.67)
-	letters(g, "arch-junjo", 4.57, .82, .82)
+	letters(g, .Arch_Koenji, 2.14, .76, 1.67)
+	letters(g, .Arch_Junjo, 4.57, .82, .82)
 }
 
 @(private="package")
 build_streets :: proc(scene: ^Node) {
 	rand := new_clone(Random(2966), context.temp_allocator)
 	crown := new_material({
-		color_map = picture("tree-crown", rand),
+		color_map = picture(.Tree_Crown, rand),
 		roughness = .82,
 		cutoff    = .48,
 		look      = .Crown,
 		organic   = true,
 		two_sided = true,
 	})
-	notice := label("viaduct-notice")
+	notice := label(.Viaduct_Notice)
 	asphalt := concrete("asphalt_02", 0x8b8884, .86, .4)
 	CURB :: Paint{0xb7b4ae, .81, .1, 0}
 	IVORY :: Paint{0xd8d5c3, .8, .1, 0}

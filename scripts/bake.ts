@@ -4,8 +4,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import '../render/odin.js'
 import url from './bake/bake.wasm?url'
-import { loadPhotos } from '../src/posterArt'
-import { pictureHandler } from '../src/renderPictures'
+import { canvasHandler, loadPhotos } from '../src/canvas'
 
 const sunDir = new T.Vector3(.55,.245,-.8).normalize()
 const solarPower = new T.Color(15.8,9.18,4.77)
@@ -50,16 +49,15 @@ type OdinRuntime={
 async function buildScene(images:Map<string,CanvasImageSource>,future:boolean) {
   const {odin}=window as unknown as {odin:OdinRuntime}
   const memory=new odin.WasmMemoryInterface()
-  const {canvases,imports}=pictureHandler(memory)
+  const {canvases,imports:canvas}=canvasHandler(memory)
   const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true})!
   const average=(image:CanvasImageSource,rgb:number)=>{
     ctx.drawImage(image,0,0,1,1)
     new Uint8Array(memory.exports.memory.buffer).set(ctx.getImageData(0,0,1,1).data.subarray(0,3),rgb)
   }
   await loadPhotos()
-  await odin.runWasm(url,null,{page:{
-    ...imports,
-    average_picture:(picture:number,rgb:number)=>average(canvases[picture],rgb),
+  await odin.runWasm(url,null,{canvas,page:{
+    average_picture:(picture:number,rgb:number)=>average(canvases[picture].canvas,rgb),
     average_file:(at:number,length:number,rgb:number)=>{
       const name=memory.loadString(at,length)
       const image=images.get(name)

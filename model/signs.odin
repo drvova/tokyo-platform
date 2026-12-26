@@ -9,21 +9,21 @@ SEAL :: Paint{0x191e1e, .47, .1, 0}
 FRAME :: Paint{0xe0ddd2, .44, .28, 0}
 
 station_name :: proc(west: bool) -> ^Material {
-	enamel := label("name-west" if west else "name-east", .9)
+	enamel := label(.Name_West if west else .Name_East, .9)
 	enamel.look = .Enamel
 	return enamel
 }
 
 destination :: proc(out: bool) -> ^Material {
-	return label("line-to-tachikawa" if out else "line-to-tokyo", .65)
+	return label(.Line_To_Tachikawa if out else .Line_To_Tokyo, .65)
 }
 
 departure :: proc(out: bool) -> ^Material {
-	return label("departures-to-tachikawa" if out else "departures-to-tokyo", 2.1)
+	return label(.Departures_To_Tachikawa if out else .Departures_To_Tokyo, 2.1)
 }
 
 exit_sign :: proc() -> ^Material {
-	return label("way-out", .81)
+	return label(.Way_Out, .81)
 }
 
 suspend :: proc(parent: ^Node, x: f64, z: f64, w: f64, h: f64, front, back: ^Material, casing := TRIM, y := 2.42, yaw := 0.0, roof := 4.03) {
@@ -83,8 +83,8 @@ clock :: proc(g: ^Node, z: f64, dial: ^Material) {
 }
 
 columns :: proc(g: ^Node) {
-	plate := label("column-name", .08)
-	warning := label("emergency-stop")
+	plate := label(.Column_Name, .08)
+	warning := label(.Emergency_Stop)
 	for i in -6 ..= 6 {
 		if i == -2 {
 			continue
@@ -112,7 +112,7 @@ install_signs :: proc(g: ^Node) {
 	east := station_name(false)
 	west := station_name(true)
 	exit := exit_sign()
-	dial := label("clock-dial", .47)
+	dial := label(.Clock_Dial, .47)
 	dial.cutoff = .5
 	for z in ([?]f64{-37.7, -21.7, -5.7, 5.7, 21.7, 37.7}) {
 		suspend_name(g, z, 3.96, west, east)

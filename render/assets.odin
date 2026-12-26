@@ -23,8 +23,6 @@ Asset :: enum i32 {
 	Litter,
 	Sunrise,
 	Summer,
-	Scuffs,
-	Erosion,
 	Daylight, // Probes.
 	Afterlight, // Likewise, in 2126.
 }
@@ -46,16 +44,9 @@ asset_names := [Asset]string {
 	.Litter                 = "textures/forest_floor.ktx2",
 	.Sunrise                = "textures/sunrise.ktx2",
 	.Summer                 = "textures/summer.ktx2",
-	.Scuffs                 = "scuffs",
-	.Erosion                = "erosion",
 	.Daylight               = "daylight.bin",
 	.Afterlight             = "afterlight.bin",
 }
-
-@(private)
-SCUFFS_SIZE :: 2048
-@(private)
-EROSION_SIZE :: 1024
 
 // Six directions side by side along x, half-float RGBA.
 @(private)
@@ -71,16 +62,6 @@ upload_asset :: proc(asset: Asset, file: []byte) -> (texture: wgpu.Texture, ok: 
 		}
 		defer ktx2.destroy(source)
 		return upload_blocks(source), true
-	case .Scuffs:
-		if len(file) != SCUFFS_SIZE * SCUFFS_SIZE * 4 {
-			return nil, false
-		}
-		return upload_channel(file, SCUFFS_SIZE, SCUFFS_SIZE, 0), true
-	case .Erosion:
-		if len(file) != EROSION_SIZE * EROSION_SIZE * 4 {
-			return nil, false
-		}
-		return upload_repeating(file, EROSION_SIZE), true
 	case .Daylight, .Afterlight:
 		row := PROBES.width * 8
 		if len(file) != int(row * PROBES.height * PROBES.depthOrArrayLayers) {

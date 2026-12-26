@@ -70,7 +70,7 @@ expect_sound :: proc(t: ^testing.T, root: ^Node, most_batches: int, loc := #call
 	}
 }
 
-// One test, because `page` and what is gathered from it are shared.
+// One test, because `painter` and what is gathered from it are shared.
 @(test)
 both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 	arena: runtime.Arena
@@ -78,17 +78,16 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 	context.allocator = runtime.arena_allocator(&arena)
 	defer forget()
 	@(static) pictures: i32
-	page = {
-		paint = proc "contextless" (name: string, seed: ^Random, size: ^[2]i32) -> Picture_Id {
+	painter = {
+		paint = proc(artwork: Artwork, seed: ^Random) -> (id: Picture_Id, size: [2]i32) {
 			pictures += 1
-			size^ = {i32(len(name)) * 40, 100 + pictures * 37 % 900}
+			return Picture_Id(pictures), {200 + i32(artwork) * 10, 100 + pictures * 37 % 900}
+		},
+		new_sheet = proc(size: [2]i32) -> Picture_Id {
+			pictures += 1
 			return Picture_Id(pictures)
 		},
-		new_sheet = proc "contextless" (width, height: i32) -> Picture_Id {
-			pictures += 1
-			return Picture_Id(pictures)
-		},
-		place = proc "contextless" (sheet, picture: Picture_Id, x, y, margin: i32) {},
+		place = proc(sheet, picture: Picture_Id, at, size: [2]i32, margin: i32) {},
 	}
 	scene := Scene{root = new_node()}
 	for step in station {

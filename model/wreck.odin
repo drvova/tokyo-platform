@@ -368,7 +368,7 @@ cab :: proc(g: ^Node, wreck: ^Wreck) {
 	box(front, SEAM, 0, .817, .227, 2.609, .104, .057)
 	box(front, RUST, 0, 1.482, .159, .064, 1.272, .086, 0, 0, -.027)
 	box(front, STEEL, 0, 1.482, .213, .032, 1.278, .018, 0, 0, -.027)
-	badge := label("wreck-badge", seed = dice)
+	badge := label(.Wreck_Badge, seed = dice)
 	sheet(front, badge, -.718, .723, .263, .683, .126, 0, 0, -.046)
 	slab(front, SEAM, 0, 2.348, .231, 1.455, .263, .049, .018)
 	for j in 0 ..< 5 {

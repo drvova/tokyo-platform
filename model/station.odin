@@ -137,7 +137,7 @@ seating :: proc(parent: ^Node, z: f64, count: int, seat: ^Geometry, tint: Paint)
 }
 
 newspaper :: proc(g: ^Node) {
-	print := label("newspaper")
+	print := label(.Newspaper)
 	box(g, Paint{0xaf9d7e, .65, .1, 0}, .374, .449, -3.97, .22, .012, .165, 0, .17, .142)
 	sheet(g, print, .374, .458, -3.97, .165, .22, math.PI / 2 + .17, -math.PI / 2 - .142)
 }
@@ -163,7 +163,7 @@ umbrella :: proc(g: ^Node, x: f64, z: f64, rotation: f64) {
 
 @(private="package")
 build_station :: proc(scene, local: ^Node) -> (equipment: ^Node) {
-	prints := [4]^Material{label("poster-journey", .14), label("poster-noodles", .13), label("poster-festival", .11), label("poster-fares", .16)}
+	prints := [4]^Material{label(.Poster_Journey, .14), label(.Poster_Noodles, .13), label(.Poster_Festival, .11), label(.Poster_Fares, .16)}
 	g := group(scene, 0, 0, 0)
 	install_signs(g)
 	install_vending(g)
