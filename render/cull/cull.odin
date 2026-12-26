@@ -29,9 +29,10 @@ View :: struct {
 	is_among_eyes: bool, // Whether the camera is within `EYES`.
 }
 
-// Where a visitor's head can be, and its reflections below the platform.
+// Where a visitor's head can be, down to the concourse, and its reflections below the
+// platform.
 @(rodata)
-EYES := Bounds{{-4, -3, -54}, {4, 2, 54}}
+EYES := Bounds{{-4, -5, -54}, {4, 2, 54}}
 
 // Triangles from which a mesh is worth chopping, first along the platform and then
 // across it as well.

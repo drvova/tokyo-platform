@@ -16,6 +16,7 @@ Step_Cycle :: struct {
 	lateral:   f64,
 	forward:   f64,
 	heading:   f64,
+	reach:     f64, // Share of the usual stride, which stairs shorten.
 	backing:   bool,
 }
 
@@ -28,7 +29,7 @@ pace_scale :: proc "contextless" (lateral: f64) -> f64 {
 
 // Leaves the stride: the next step continues from the last length.
 steps_reset :: proc "contextless" (s: ^Step_Cycle) {
-	s^ = {cycle = math.PI / 2, stride = s.stride, forward = 1}
+	s^ = {cycle = math.PI / 2, stride = s.stride, forward = 1, reach = 1}
 }
 
 steps_init :: proc "contextless" (s: ^Step_Cycle) {
@@ -74,7 +75,7 @@ steps_advance :: proc "contextless" (s: ^Step_Cycle, dt, distance, speed, crouch
 		s.lateral = damp(s.lateral, lateral, 17, dt)
 		s.forward = damp(s.forward, forward, 17, dt)
 	}
-	pace := speed / pace_scale(lateral)
+	pace := speed / (pace_scale(lateral) * s.reach)
 	s.weight = damp(s.weight, min(pace / WALK_SPEED, 1), 14, dt)
 	// Turn the stride underneath the presenter, not the camera rig.
 	// Walk backwards on rear diagonals. Hysteresis avoids flipping the
@@ -84,7 +85,7 @@ steps_advance :: proc "contextless" (s: ^Step_Cycle, dt, distance, speed, crouch
 	s.heading = damp(s.heading, s.heading + clamp(heading - s.heading, -0.86, 0.86), 11, dt)
 	// Keep the running posture through a cut, even as the player brakes.
 	s.run = damp(s.run, math.smoothstep(f64(WALK_SPEED), RUN_SPEED, pace), 10 - 9.5 * abs(s.turn), dt)
-	s.stride = (0.77 + 0.29 * s.run) * pace_scale(s.lateral) * (1 - 0.38 * crouch)
+	s.stride = (0.77 + 0.29 * s.run) * pace_scale(s.lateral) * (1 - 0.38 * crouch) * s.reach
 	if s.weight < 0.001 && s.pivot < 0.001 && abs(s.turn) < 0.001 {
 		steps_reset(s)
 	}

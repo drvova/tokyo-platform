@@ -1,6 +1,6 @@
 # Kōenji Station
 
-Walk through Tokyo’s Kōenji Station at sunset in 2026 or in the summer of 2126.
+Walk through Tokyo’s Kōenji Station at sunset in 2026 or in the summer of 2126. The stairs lead down to the ticket gates, which are under water in 2126.
 
 This is an [Odin](https://odin-lang.org) and WebGPU port of [norio/tokyo-platform](https://github.com/norio/tokyo-platform), which was made with TypeScript and Three.js.
 
@@ -35,7 +35,7 @@ npm ci
 npm run dev
 ```
 
-The site runs on [Odin](https://odin-lang.org), compiled to WebAssembly by `npm run dev` and `npm run build`. `sim/` holds the timetable, the controls, movement, collision and camera. `model/` builds the station in both years and the train. `art/` paints its signs, posters and facades on canvases of the browser, which has the fonts for them. `render/` is the WebGPU renderer: it draws what `model/` builds, the eclipse, the crossing into 2126, the water and the avatar, whose VRM files it reads and animates itself, also after what MediaPipe sees of the presenter. It also measures the frames for the performance panel. `audio/` makes the sound, from the traffic and the rails to the music of the crossing, out of noise and sine waves that the browser mixes. `ui/` has the texts around the picture that change, in Japanese and English. Only what the camera or the water can see is drawn, and what is nearest hides the rest before it is shaded.
+The site runs on [Odin](https://odin-lang.org), compiled to WebAssembly by `npm run dev` and `npm run build`. `stairs/` has the measures of the stairs that the model and the player share. `sim/` holds the timetable, the controls, movement, collision and camera. `model/` builds the station in both years and the train. `art/` paints its signs, posters and facades on canvases of the browser, which has the fonts for them. `render/` is the WebGPU renderer: it draws what `model/` builds, the eclipse, the crossing into 2126, the water and the avatar, whose VRM files it reads and animates itself, also after what MediaPipe sees of the presenter. It also measures the frames for the performance panel. `audio/` makes the sound, from the traffic and the rails to the music of the crossing, out of noise and sine waves that the browser mixes. `ui/` has the texts around the picture that change, in Japanese and English. Only what the camera or the water can see is drawn, and what is nearest hides the rest before it is shaded.
 
 `station/` starts them all and is the page around them: its buttons, keys and pointers, the webcam and dropped avatars. `tracking/` is a second, small program that asks MediaPipe about the pictures of the webcam, in workers. A browser only lets WebAssembly out through JavaScript, so `web/web.js` hands both programs whatever they ask of it, and knows nothing of the station. `station/main.js` and `tracking/tracking.js` only start them.
 

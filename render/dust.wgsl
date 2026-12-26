@@ -1,11 +1,12 @@
 // Specks adrift between the eye and the sun. Only what the station leaves in the light
-// shows them.
+// shows them. In the concourse, the lamps do.
 
 struct Varyings {
   @builtin(position) clip: vec4f,
   @location(0) at: vec2f, // From the middle of the speck, half a unit to each side.
   @location(1) brightness: f32,
   @location(2) shadow: vec3f, // Texture coordinates in the shadow map, then depth.
+  @location(3) lamplight: f32,
 }
 
 @vertex
@@ -24,12 +25,13 @@ fn vertex(@builtin(vertex_index) i: u32, @builtin(instance_index) speck: u32, @l
   var clip = project(p);
   clip += vec4f(at * pixels * 2 / frame.viewport * clip.w, 0, 0);
   let sun = (sun_projection * vec4f(p, 1)).xyz;
-  return Varyings(clip, at, scattered * visible * twinkle, vec3f(vec2f(sun.x, -sun.y) * .5 + .5, sun.z));
+  return Varyings(clip, at, scattered * visible * twinkle, vec3f(vec2f(sun.x, -sun.y) * .5 + .5, sun.z),
+    lamplight(p, vec3f(), 1).g * .11 * visible * twinkle);
 }
 
 @fragment
 fn fragment(in: Varyings) -> @location(0) vec4f {
   let glow = 1 - smoothstep(0., .5, length(in.at));
   let lit = textureSampleCompareLevel(shadow_map, shadow_sampler, in.shadow.xy, in.shadow.z);
-  return vec4f(1, .821, .59, glow * in.brightness * lit);
+  return vec4f(vec3f(1, .821, .59) * in.brightness * lit + vec3f(.94, 1, .95) * in.lamplight, glow);
 }

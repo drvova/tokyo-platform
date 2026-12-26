@@ -1,6 +1,7 @@
 #+private file
 package model
 
+import "../stairs"
 import "core:math"
 import "core:math/linalg"
 
@@ -333,9 +334,13 @@ grow_over :: proc(root: ^Node) {
 	curtain(g, .48, 1.86, 4.33, 1.44, 1.86, 12)
 	curtain(g, -.49, 1.85, -28.45, .69, 1.7, 8)
 	curtain(g, .05, 3.09, 6.53, .26, 1.1, 6)
+	// Over the end of the stairwell, and down both sides of the way in.
 	for z in ([?]f64{-19.8, -12.18, -11.96}) {
 		for _ in 0 ..< 19 {
 			x := range(rand, -1.05, 1.05)
+			if z > stairs.OPENING_END {
+				x = math.lerp(math.sign(x) * .9, x, .15)
+			}
 			strand(g, x, 1.06, z, range(rand, .9, 2.64))
 		}
 	}

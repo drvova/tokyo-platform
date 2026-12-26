@@ -359,7 +359,7 @@ walk :: proc(dt: f64) {
 	if o.footfall {
 		wet: f32
 		if t.age > .5 {
-			wet = render.footstep(f32(o.foot_x), f32(o.foot_z), f32(t.time))
+			wet = render.footstep(f32(o.foot_x), f32(o.y), f32(o.foot_z), f32(t.time))
 		}
 		PAVING_EDGE :: 2.95
 		audio.step(o.foot_speed, f64(wet), o.foot_side, abs(o.x) > PAVING_EDGE, t.age)
@@ -374,13 +374,14 @@ walk :: proc(dt: f64) {
 		{
 			time     = t.time,
 			dt       = dt,
-			position = {o.x, 0, o.z},
+			position = {o.x, o.y, o.z},
+			ground   = sim.foothold,
 			yaw      = o.facing,
 			crouch   = o.crouch,
 			steps    = {c.cycle, c.stride, c.weight, c.run, c.turn, c.pivot, c.direction, c.lateral, c.forward, c.heading},
 		},
 		f32(o.opacity),
-		s.avatar.is_cut,
+		s.avatar.is_cut || o.surfaced,
 		max(0, o.blend),
 		// The avatar looks at the lens, not at its shaking.
 		{o.camera_x, o.camera_y, o.camera_z},

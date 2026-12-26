@@ -36,28 +36,38 @@ struct Frame {
 @group(0) @binding(2) var shadow_map: texture_depth_2d;
 @group(0) @binding(3) var shadow_sampler: sampler_comparison;
 @group(0) @binding(4) var avatar_shadow_map: texture_depth_2d;
+// A line of light, as in model/parts.odin. The list ends at one without color.
+struct Lamp {
+  start: vec3f,
+  reach: f32,
+  end: vec3f,
+  color: vec3f,
+}
+const MOST_LAMPS = 24;
+@group(0) @binding(5) var<uniform> lamps: array<Lamp, MOST_LAMPS>;
+
 // The avatar's materials have too many maps to bind what follows as well.
-@group(0) @binding(5) var probes: texture_3d<f32>;
-@group(0) @binding(6) var dfg_table: texture_2d<f32>;
-@group(0) @binding(7) var clamped: sampler;
-@group(0) @binding(8) var reflections: texture_cube<f32>;
+@group(0) @binding(6) var probes: texture_3d<f32>;
+@group(0) @binding(7) var dfg_table: texture_2d<f32>;
+@group(0) @binding(8) var clamped: sampler;
+@group(0) @binding(9) var reflections: texture_cube<f32>;
 
 // Where the mesh being drawn stands.
 struct Placement {
   origin: vec3f,
   is_train: u32,
 }
-@group(0) @binding(9) var<uniform> placement: Placement;
+@group(0) @binding(10) var<uniform> placement: Placement;
 
 // What a century has left on the station. See ruin.wgsl and water.wgsl.
-@group(0) @binding(10) var repeating: sampler; // For photographs.
-@group(0) @binding(11) var erosion: texture_2d<f32>; // Stains, cracks and grain.
-@group(0) @binding(12) var rust: texture_2d<f32>;
-@group(0) @binding(13) var moss: texture_2d<f32>;
-@group(0) @binding(14) var litter: texture_2d<f32>;
-@group(0) @binding(15) var asphalt: texture_2d<f32>;
-@group(0) @binding(16) var banks: texture_2d<f32>; // How far inside a puddle, in meters.
-@group(0) @binding(17) var tiled: sampler; // For generated maps.
+@group(0) @binding(11) var repeating: sampler; // For photographs.
+@group(0) @binding(12) var erosion: texture_2d<f32>; // Stains, cracks and grain.
+@group(0) @binding(13) var rust: texture_2d<f32>;
+@group(0) @binding(14) var moss: texture_2d<f32>;
+@group(0) @binding(15) var litter: texture_2d<f32>;
+@group(0) @binding(16) var asphalt: texture_2d<f32>;
+@group(0) @binding(17) var banks: texture_2d<f32>; // How far inside a puddle, in meters.
+@group(0) @binding(18) var tiled: sampler; // For generated maps.
 
 // Interleaved gradient noise, which any few neighboring pixels spread evenly.
 fn pixel_noise(pixel: vec2f) -> f32 {
@@ -101,12 +111,87 @@ fn perturb_normal(normal: vec3f, position: vec3f, uv: vec2f, sampled: vec2f, str
   return tilt(normal, position, uv, vec3f(xy * strength, sqrt(saturate(1 - dot(xy, xy)))));
 }
 
+// How far a point is into the concourse and the foot of its stairs, out of the daylight.
+// Matches stairs/ and model/concourse.odin. In 2126 it is under water, without lamps.
+fn concourse(position: vec3f) -> f32 {
+  let is_there = frame.is_future == 0 && abs(position.x) < 3.8 && position.z < -12 && position.z > -38.5
+    && position.y < -.7;
+  let on_stairs = smoothstep(1.2, 3., -position.y);
+  let roofed = (1 - smoothstep(-21., -19.4, position.z)) * step(position.y, -1.7);
+  return select(0., max(on_stairs, roofed), is_there);
+}
+
+// Light left at `offset` from a lamp. It falls with the square of the distance, and the
+// rest of it fades out at the lamp's reach.
+fn falloff(lamp: Lamp, offset: vec3f) -> f32 {
+  let d2 = dot(offset, offset);
+  let share = d2 / (lamp.reach * lamp.reach);
+  let window = saturate(1 - share * share);
+  return window * window / max(d2, .02);
+}
+
+// From `position` to the nearest point of a lamp.
+fn reach_lamp(lamp: Lamp, position: vec3f) -> vec3f {
+  let along = lamp.end - lamp.start;
+  return lamp.start + along * saturate(dot(position - lamp.start, along) / dot(along, along)) - position;
+}
+
+// What the lamps of the concourse give a white surface. `wrap` is how far their light
+// reaches around it, from zero for hard edges to one for something hanging in the air.
+fn lamplight(position: vec3f, normal: vec3f, wrap: f32) -> vec3f {
+  let inside = concourse(position);
+  if (inside == 0) {
+    return vec3f();
+  }
+  var sum = vec3f();
+  for (var i = 0; i < MOST_LAMPS && lamps[i].color.g > 0; i++) {
+    let offset = reach_lamp(lamps[i], position);
+    let facing = saturate(mix(dot(normalize(offset), normal), 1, wrap));
+    sum += lamps[i].color * facing * falloff(lamps[i], offset);
+  }
+  return sum * inside;
+}
+
+// The lamps seen in a surface. Each shines from the point nearest to the mirrored view,
+// and rough surfaces draw it out. After Karis.
+fn lampshine(s: Surface, to_eye: vec3f, f0: vec3f, roughness: f32) -> vec3f {
+  let inside = concourse(s.position);
+  if (inside == 0) {
+    return vec3f();
+  }
+  let mirrored = reflect(-to_eye, s.normal);
+  let nv = max(dot(s.normal, to_eye), .001);
+  let alpha = roughness * roughness;
+  var sum = vec3f();
+  for (var i = 0; i < MOST_LAMPS && lamps[i].color.g > 0; i++) {
+    let start = lamps[i].start - s.position;
+    let along = lamps[i].end - lamps[i].start;
+    let ahead = dot(mirrored, along);
+    let nearest = (dot(mirrored, start) * ahead - dot(start, along)) / max(dot(along, along) - ahead * ahead, .0001);
+    let offset = start + along * saturate(nearest);
+    let toward = normalize(offset);
+    let nl = dot(s.normal, toward);
+    if (nl <= 0) {
+      continue;
+    }
+    let spread = alpha / saturate(alpha + length(along) / (3 * length(offset)));
+    let half_way = normalize(toward + to_eye);
+    let fresnel = f0 + (1 - f0) * pow(1 - saturate(dot(to_eye, half_way)), 5.);
+    let lobe = specular_lobe(roughness, nl, nv, saturate(dot(s.normal, half_way)));
+    sum += lamps[i].color * fresnel * (PI * nl * lobe * spread * falloff(lamps[i], offset));
+  }
+  return sum * inside;
+}
+
 // Light arriving from each side of the cell, weighted by how far the normal
 // faces it, fading to a sky gradient outside the station.
 fn probe_light(position: vec3f, normal: vec3f) -> vec3f {
   let outdoors = smoothstep(6.4, 8., abs(position.x)) + smoothstep(51., 56., abs(position.z))
     + smoothstep(3.9, 5., position.y) + smoothstep(.3, 1.8, -position.y);
-  let sky = mix(vec3f(.125, .098, .082), vec3f(.48, .57, .73), normal.y * .5 + .5);
+  var sky = mix(vec3f(.125, .098, .082), vec3f(.48, .57, .73), normal.y * .5 + .5);
+  // What the lamps of the concourse light in turn lights the rest of it.
+  let bounced = mix(vec3f(.2, .19, .17), vec3f(.17, .17, .16), normal.y * .5 + .5);
+  sky = mix(sky, bounced, concourse(position));
   if (outdoors >= 1) {
     return sky;
   }
@@ -277,8 +362,10 @@ fn reflected_with(s: Surface, arriving: vec3f, shine: f32) -> Lit {
   let dielectric = scatter(vec3f(DIELECTRIC), dfg);
   let metal = scatter(s.color, dfg);
   let gain = select(1., 1.28, frame.is_future != 0);
-  let indirect = gain * probe_light(s.position, s.normal) * (diffuse * (1 - dielectric.single - dielectric.multiple)
+  let lit = gain * probe_light(s.position, s.normal) + lamplight(s.position, s.normal, 0);
+  let indirect = lit * (diffuse * (1 - dielectric.single - dielectric.multiple)
     + mix(dielectric.multiple, metal.multiple, s.metalness))
-    + shine * reflected_light(to_eye, s.normal, roughness) * mix(dielectric.single, metal.single, s.metalness);
+    + shine * (1 - .8 * concourse(s.position)) * reflected_light(to_eye, s.normal, roughness) * mix(dielectric.single, metal.single, s.metalness)
+    + lampshine(s, to_eye, f0, roughness);
   return Lit(direct, indirect);
 }

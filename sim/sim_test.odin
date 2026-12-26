@@ -4,6 +4,8 @@ package sim
 import "core:math"
 import "core:testing"
 
+import "../stairs"
+
 @(private = "file")
 FRAME :: 1.0 / 60
 
@@ -71,7 +73,7 @@ player_stays_out_of_obstacles :: proc(t: ^testing.T) {
 	world := new(World)
 	defer free(world)
 	world_init(world)
-	box := Obstacle{2.36, 7, 0.4, 0.4, 2}
+	box := Obstacle{x = 2.36, z = 7, w = 0.4, d = 0.4, height = 2}
 	append(&world.obstacles, box)
 	world.input = {forward = 1, fov = 61, run = true}
 	for frame in 0 ..< 60 * 40 {
@@ -86,11 +88,38 @@ player_stays_out_of_obstacles :: proc(t: ^testing.T) {
 // A camera arm must never end beyond the first wall it meets.
 @(test)
 camera_stops_at_walls :: proc(t: ^testing.T) {
-	wall := []Obstacle{{0, -2, 3, 0.5, 4}}
+	wall := []Obstacle{{x = 0, z = -2, w = 3, d = 0.5, height = 4}}
 	towards := Ray{{0, 1, 0}, {0, 0, -1}}
 	away := Ray{{0, 1, 0}, {0, 0, 1}}
 	testing.expect(t, abs(available_distance(wall, towards, 4) - (1.5 - 0.09)) < 1e-12)
 	testing.expect(t, available_distance(wall, away, 4) > 50)
+}
+
+// The ray has to come down where the ground is, whichever part of it that is.
+@(test)
+camera_stays_above_the_stairs :: proc(t: ^testing.T) {
+	CLEARANCE :: 0.18
+	hits := 0
+	for i in 0 ..< 360 {
+		sin, cos := math.sincos(f64(i) * math.PI / 180)
+		for z := -10.0; z > -30; z -= 1.7 {
+			ray := Ray{{0, stairs.slope(z) + 1.2, z}, {0, sin, cos}}
+			distance := ray_stairs(ray, CLEARANCE)
+			for step in 0 ..< 400 {
+				at := ray.origin + ray.direction * (f64(step) * 0.05)
+				is_clear := at.y > stairs.slope(at.z) + CLEARANCE - 1e-9
+				if f64(step) * 0.05 < distance - 1e-6 {
+					testing.expect(t, is_clear)
+				}
+			}
+			if distance < 1000 {
+				at := ray.origin + ray.direction * distance
+				testing.expect(t, abs(at.y - stairs.slope(at.z) - CLEARANCE) < 1e-9)
+				hits += 1
+			}
+		}
+	}
+	testing.expect(t, hits > 1000)
 }
 
 @(test)

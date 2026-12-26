@@ -198,6 +198,7 @@ avatar_init :: proc(a: ^Avatar) {
 		depth_texture_entry(2),
 		shadow_sampler_entry(3),
 		depth_texture_entry(4),
+		uniform_entry(5),
 	})
 	a.cast_layout = bind_group_layout({uniform_entry(0)})
 	a.joint_layout = bind_group_layout({{visibility = {.Vertex}, buffer = {type = .ReadOnlyStorage}}})
@@ -228,6 +229,7 @@ avatar_bind :: proc(a: ^Avatar, comparison: wgpu.Sampler) {
 			{textureView = r.shadows.views[era]},
 			{sampler = comparison},
 			{textureView = a.shadow},
+			{buffer = r.lamps, size = size_of([MOST_LAMPS]Lamp)},
 		})
 	}
 	a.cast_bindings = bind_group(a.cast_layout, {frame})

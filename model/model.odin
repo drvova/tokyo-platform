@@ -97,4 +97,5 @@ forget :: proc() {
 	slots = nil
 	shapes = {}
 	obstacles = nil
+	lamps = nil
 }

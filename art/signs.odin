@@ -51,6 +51,55 @@ stairwell_tiles :: proc(c: Canvas, _: ^Random) {
 	}
 }
 
+// Which way the glaze of `stairwell_tiles` faces, in red and green. It is rounded towards
+// the joints.
+@(private)
+tile_relief :: proc(c: Canvas, _: ^Random) {
+	FLAT :: 0x8080ffff
+	EDGE :: 4
+	rect(c, FLAT, 0, 0, 512, 1024)
+	for y in 0 ..< 16 {
+		for x in 0 ..< 4 {
+			left, top := f64(x * 128 + 1), f64(y * 64 + 1)
+			rect(c, 0x80dadaff, left, top, 126, EDGE)
+			rect(c, 0x8026daff, left, top + 62 - EDGE, 126, EDGE)
+			rect(c, 0x2680daff, left, top + EDGE, EDGE, 62 - 2 * EDGE)
+			rect(c, 0xda80daff, left + 126 - EDGE, top + EDGE, EDGE, 62 - 2 * EDGE)
+		}
+	}
+}
+
+// Roughness in green: glazed tiles, no two quite alike, between dull joints.
+@(private)
+tile_gloss :: proc(c: Canvas, _: ^Random) {
+	rand := Random(6120)
+	rect(c, 0x00f000ff, 0, 0, 256, 512)
+	for y in 0 ..< 16 {
+		for x in 0 ..< 4 {
+			gloss := Color(0x38 + random(&rand) * 0x30)
+			rect(c, gloss << 16 | 0xff, f64(x * 64) + .5, f64(y * 32) + .5, 63, 31)
+		}
+	}
+}
+
+@(private)
+ticket_machine :: proc(c: Canvas, _: ^Random) {
+	WHITE :: 0xffffffff
+	rect(c, 0x0d3f63ff, 0, 0, 640, 480)
+	rect(c, 0x17a05dff, 0, 0, 640, 84)
+	centered(c, "きっぷ  Tickets", 320, 44, 46, WHITE)
+	for fare, i in ([?]string{"150", "180", "210", "230", "320", "410", "490", "580"}) {
+		x, y := 22 + f64(i % 4) * 152, 108 + f64(i / 4) * 124
+		rect(c, 0xf3f7f2ff, x, y, 140, 108, 10)
+		centered(c, fare, x + 70, y + 46, 50)
+		centered(c, "円", x + 70, y + 86, 24)
+	}
+	rect(c, 0xffb52eff, 22, 368, 292, 90, 10)
+	centered(c, "チャージ", 168, 414, 42)
+	rect(c, 0x3d8fc4ff, 326, 368, 292, 90, 10)
+	centered(c, "English", 472, 414, 42, WHITE)
+}
+
 @(private)
 exit :: proc(c: Canvas, _: ^Random) {
 	BLACK :: 0x181815ff
@@ -234,6 +283,31 @@ way_out :: proc(c: Canvas, _: ^Random) {
 	centered(c, "北口 ・ 南口", 1028, 124, 61)
 	centered(c, "North / South", 1028, 226, 52)
 	centered(c, "改札・のりかえ", 1028, 291, 38)
+}
+
+@(private)
+ticket_gates :: proc(c: Canvas, _: ^Random) {
+	YELLOW :: 0xffda13ff
+	rect(c, YELLOW, 0, 0, 1280, 256)
+	centered(c, "改札口", 330, 98, 126)
+	centered(c, "Ticket Gates", 330, 205, 54)
+	rect(c, INK, 640, 30, 5, 196)
+	centered(c, "←  北口      南口  →", 960, 98, 74)
+	centered(c, "North Exit        South Exit", 960, 198, 44)
+}
+
+@(private)
+to_platforms :: proc(c: Canvas, _: ^Random) {
+	rect(c, 0xf4f3ecff, 0, 0, 1536, 320)
+	rect(c, 0xf15a22ff, 0, 284, 1536, 36)
+	centered(c, "↑", 110, 142, 190)
+	for number, i in ([?]string{"3", "4"}) {
+		x := 210 + f64(i) * 205
+		rect(c, INK, x, 50, 180, 184, 18)
+		centered(c, number, x + 90, 146, 150, 0xffffffff)
+	}
+	centered(c, "中央線（快速）", 1060, 98, 96)
+	centered(c, "Chūō Line (Rapid)", 1060, 208, 58)
 }
 
 @(private)

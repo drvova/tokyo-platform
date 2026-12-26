@@ -127,6 +127,20 @@ foot_plant :: proc(p: ^Foot_Plant, motion: Motion, scale, x, z, yaw, swing: f64)
 	return 1
 }
 
+// How far a foot goes above or below the avatar's own height on stairs. It stands flat on a
+// step, and clears their edges while it swings.
+@(private, require_results)
+footing :: proc(motion: Motion, scale, x, z, arc: f64) -> f64 {
+	if motion.ground == nil || motion.position.y == 0 {
+		return 0
+	}
+	EDGE :: .08
+	s, c := math.sincos(motion.yaw)
+	at := motion.position.xz + scale * [2]f64{x * c + z * s, z * c - x * s}
+	step := motion.ground(at, motion.position.y) - motion.position.y
+	return math.lerp(step, max(step, 0) + EDGE, arc) / scale
+}
+
 // Pose the whole avatar. `portrait` is how far it is into a stream.
 @(private)
 gait :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, portrait: f64) {
@@ -252,7 +266,7 @@ gait :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, portrait: f64) {
 			x += reach * across + adjust * along
 			z += reach * along - adjust * across
 		}
-		y := limb.ankle.y + drop + clearance + rise
+		y := limb.ankle.y + drop + clearance + rise + footing(motion, m.scale, x, z, arc)
 		tracking := (.027 * walk + .016 * run) * (1 - crouch) - .04 * idle - .11 * side * walk
 		target := vrm.Vector{front * (x - shift + roll_forward * sin(yaw)), y, front * (depth + z + roll_forward * cos(yaw))}
 		leg_solve(m, limb, front, target, pitch, yaw, leg_yaw, tracking)

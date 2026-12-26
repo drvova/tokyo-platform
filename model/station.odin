@@ -166,7 +166,7 @@ build_station :: proc(scene, local: ^Node) -> (equipment: ^Node) {
 	prints := [4]^Material{label(.Poster_Journey, .14), label(.Poster_Noodles, .13), label(.Poster_Festival, .11), label(.Poster_Fares, .16)}
 	g := group(scene, 0, 0, 0)
 	install_signs(g)
-	install_vending(g)
+	install_vending(g, build_concourse(scene, prints))
 	seat := shell()
 	for z in ([?]f64{-44, -20, -4, 28, 44}) {
 		seating(local, z, 6, seat, STRAW)

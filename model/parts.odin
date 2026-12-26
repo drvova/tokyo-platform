@@ -22,13 +22,30 @@ Obstacle :: struct {
 	x, z:                 f64,
 	half_width, half_depth: f64,
 	height:               f64,
+	base:                 f64, // What it stands on, above the platform.
 }
 
 obstacles: [dynamic]Obstacle
 
 @(private)
-block :: proc(x, z, width, depth: f64, height := 4.0) {
-	append(&obstacles, Obstacle{x, z, width / 2, depth / 2, height})
+block :: proc(x, z, width, depth: f64, height := 4.0, base := 0.0) {
+	append(&obstacles, Obstacle{x, z, width / 2, depth / 2, height, base})
+}
+
+// Something bright enough to light what is around it, from one end to the other. Only the
+// concourse has these. The sun and the sky light the rest.
+Lamp :: struct {
+	from, to: [3]f64,
+	color:    [3]f64, // Of a white surface a meter away that faces it.
+	reach:    f64, // Nothing farther away is lit.
+}
+
+lamps: [dynamic]Lamp
+
+// `from` and `to` are relative to `parent`, which stands in the scene itself.
+@(private)
+shine :: proc(parent: ^Node, from, to, color: [3]f64, reach: f64) {
+	append(&lamps, Lamp{parent.position + from, parent.position + to, color, reach})
 }
 
 // Add a shape at a position, turned by some angles.

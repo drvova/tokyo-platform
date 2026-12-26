@@ -115,7 +115,8 @@ fn shaded(position: vec3f, normal: vec3f, uv: vec2f, base: vec3f, open: f32) -> 
   let lit = saturate((dot(normal, frame.sun) + edge + feather) / (2 * feather));
   let shade = toon.shade_color * textureSample(shade_map, texels, uv_in(3, uv)).rgb;
   let key = frame.avatar_key * open / PI;
-  let fill = mix(GROUND, SKY, normal.y * .5 + .5) * frame.avatar_fill / PI;
+  let daylight = mix(GROUND, SKY, normal.y * .5 + .5) * frame.avatar_fill / PI;
+  let fill = daylight * (1 - .6 * concourse(position)) + lamplight(position, normal, .5) * .6;
 
   // The matcap is a picture of a sphere, looked up by where the normal points on screen.
   let view = mat3x3f(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz);

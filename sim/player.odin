@@ -7,7 +7,13 @@ package sim
 
 import "core:math"
 
+import "../stairs"
+
 SENSITIVITY :: 0.00192
+
+// In 2126 the concourse is under water, and nobody wades in deeper than this.
+@(private)
+WADING_DEPTH :: -1.05
 
 // What the controls ask for in an update.
 Input :: struct {
@@ -23,6 +29,7 @@ Input :: struct {
 Player :: struct {
 	position:    [2]f64,
 	velocity:    [2]f64,
+	height:      f64, // Of the feet above the platform.
 	// Look angles follow `aim` and `tilt`, which take input directly.
 	yaw, pitch:  f64,
 	aim, tilt:   f64,
@@ -39,7 +46,7 @@ Player :: struct {
 
 // What every update leaves to draw and hear.
 Output :: struct {
-	x, z, facing:                                 f64,
+	x, y, z, facing:                              f64,
 	crouch, motion:                               f64,
 	view_yaw, blend, opacity:                     f64,
 	camera_x, camera_y, camera_z:                 f64,
@@ -47,6 +54,8 @@ Output :: struct {
 	// Added to the camera after the avatar has turned towards it.
 	shake_pitch, shake_yaw, shake_roll, shake_y:  f64,
 	stream, first_person:                         bool,
+	// The player did not walk here since the last update.
+	surfaced:                                     bool,
 	// A foot landed at `foot_x, foot_z`, on `foot_side` of the body.
 	footfall:                                     bool,
 	foot_x, foot_z, foot_side, foot_speed:        f64,
@@ -68,6 +77,7 @@ place_player :: proc "contextless" (p: ^Player) {
 	YAW   :: 0.046
 	PITCH :: -0.17
 	p.position = {2.36, 10.26}
+	p.height = 0
 	p.yaw, p.aim, p.facing = YAW, YAW, YAW
 	p.pitch, p.tilt = PITCH, PITCH
 	p.crouch = 0
@@ -94,9 +104,9 @@ world_restart :: proc "contextless" (w: ^World) {
 // the one before.
 world_advance :: proc "contextless" (w: ^World, now: f64) -> (dt: f64) {
 	dt = timeline_tick(&w.timeline, now)
-	// Hold the crossing while leaving stream mode, too.
-	streaming := w.output.stream || w.output.blend > 0
-	timeline_advance(&w.timeline, dt, w.output.z, streaming)
+	// Hold the crossing while leaving stream mode, too, and out of sight of the sky.
+	held := w.output.stream || w.output.blend > 0 || w.player.height < WADING_DEPTH
+	timeline_advance(&w.timeline, dt, w.output.z, held)
 	return
 }
 
@@ -183,12 +193,38 @@ glance_at_eclipse :: proc "contextless" (p: ^Player, t: Timeline, moving: bool) 
 	p.tilt = math.lerp(from.y, 0.117, u)
 }
 
+// The water rises over whoever is still in the concourse when 2126 comes. Put them at the
+// head of the stairs, and tell whether that was necessary.
+@(private, require_results)
+surface :: proc "contextless" (p: ^Player) -> bool {
+	if p.height >= WADING_DEPTH - 1e-9 {
+		return false
+	}
+	p.position = {0, stairs.TOP + 0.7}
+	p.velocity = 0
+	p.height = 0
+	return true
+}
+
+// How much of their usual stride and pace somebody keeps at `z` on the stairs.
+@(private, require_results)
+stair_pace :: proc "contextless" (p: Player) -> f64 {
+	if p.height == 0 || p.height == stairs.FLOOR {
+		return 1
+	}
+	SLOWEST :: 0.6
+	EASE    :: 0.5
+	from_ends := min(stairs.TOP - p.position.y, p.position.y - stairs.BOTTOM)
+	return math.lerp(f64(1), SLOWEST, math.smoothstep(0.0, EASE, from_ends))
+}
+
 // Returns the yaw applied to the body and the distance walked.
 @(private, require_results)
 walk :: proc "contextless" (w: ^World, dt, strafe, forward: f64) -> (rotation, traveled: f64) {
 	p, steps := &w.player, &w.steps
 	streaming := w.chase.mode == .Stream
-	pace := (RUN_SPEED if w.input.run else WALK_SPEED) * (1 - p.crouch * 0.58)
+	steps.reach = stair_pace(p^)
+	pace := (RUN_SPEED if w.input.run else WALK_SPEED) * (1 - p.crouch * 0.58) * steps.reach
 	move_scale := min(1, math.hypot(strafe, forward))
 	held_yaw, holding := p.held_yaw.?
 	bearing := held_yaw if holding else w.chase.view_yaw if streaming else p.yaw
@@ -223,7 +259,11 @@ walk :: proc "contextless" (w: ^World, dt, strafe, forward: f64) -> (rotation, t
 	last := p.position
 	p.position += p.velocity * dt
 	if p.velocity != 0 {
-		p.position = constrain(w.obstacles[:], p.position)
+		p.position = constrain(w.obstacles[:], p.position, p.height)
+		if w.timeline.future && stairs.is_below(p.position, p.height) {
+			p.position.y = max(p.position.y, stairs.place_of(WADING_DEPTH))
+		}
+		p.height = ground(p.position, p.height)
 	}
 	step := p.position - last
 	traveled = math.hypot(step.x, step.y)
@@ -254,6 +294,7 @@ world_update :: proc "contextless" (w: ^World, dt, time: f64) {
 	p.pitch = damp(p.pitch, p.tilt, 25, dt)
 	p.crouch = damp(p.crouch, 1 if input.crouch && !streaming else 0, 10, dt)
 
+	out.surfaced = w.timeline.future && surface(p)
 	rotation, traveled := walk(w, dt, strafe, forward)
 	speed := traveled / max(0.0001, dt)
 	out.footfall = steps_advance(steps, dt, traveled, speed, p.crouch, rotation)
@@ -266,7 +307,7 @@ world_update :: proc "contextless" (w: ^World, dt, time: f64) {
 		out.foot_speed = max(speed, abs(steps.turn))
 	}
 
-	out.x, out.z = p.position.x, p.position.y
+	out.x, out.y, out.z = p.position.x, p.height, p.position.y
 	out.facing = p.facing + math.PI
 	out.crouch = p.crouch
 	out.motion = steps.weight + 0.39 * steps.run
@@ -274,7 +315,7 @@ world_update :: proc "contextless" (w: ^World, dt, time: f64) {
 		dt          = dt,
 		time        = time,
 		fov         = input.fov,
-		subject     = {p.position.x, 0, p.position.y},
+		subject     = {p.position.x, p.height, p.position.y},
 		subject_yaw = out.facing,
 		yaw         = p.yaw,
 		pitch       = p.pitch,

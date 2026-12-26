@@ -42,7 +42,7 @@ when #config(BENCH, false) {
 			puppet.Motion{
 				time     = time,
 				dt       = 1. / 60,
-				position = {o.x, 0, o.z},
+				position = {o.x, o.y, o.z},
 				yaw      = o.facing,
 				steps    = {c.cycle, c.stride, c.weight, c.run, c.turn, c.pivot, c.direction, c.lateral, c.forward, c.heading},
 			},
