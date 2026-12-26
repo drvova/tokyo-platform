@@ -85,6 +85,14 @@ texture_entry :: proc(binding: u32, dimension: wgpu.TextureViewDimension) -> wgp
 	return {binding = binding, visibility = {.Fragment}, texture = {sampleType = .Float, viewDimension = dimension}}
 }
 
+// For light that is worked out once for each vertex.
+@(private, require_results)
+seen_by_vertices :: proc(entry: wgpu.BindGroupLayoutEntry) -> wgpu.BindGroupLayoutEntry {
+	entry := entry
+	entry.visibility += {.Vertex}
+	return entry
+}
+
 @(private, require_results)
 sampler_entry :: proc(binding: u32) -> wgpu.BindGroupLayoutEntry {
 	return {binding = binding, visibility = {.Fragment}, sampler = {type = .Filtering}}

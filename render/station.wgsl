@@ -30,6 +30,9 @@ struct Frame {
   mirror_share: vec2f, // Of the mirror's image, taken up by the paving's reflections.
   mirror_level: f32, // The water that this scene is reflected in, or far below without.
   uses_mirrors: u32, // Whether the water reflects those instead of what is on the screen.
+  // Around the splats of the exhibit. Both are the same without any.
+  splats_low: vec3f,
+  splats_high: vec3f,
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<uniform> sun_projection: mat4x4f;

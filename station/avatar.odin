@@ -51,8 +51,12 @@ on_drop :: proc(_: rawptr, event: web.Value) {
 	if transfer := web.get(event, "dataTransfer"); transfer != nil {
 		file = web.at(web.get(transfer, "files"), 0)
 	}
-	EXTENSION :: ".vrm"
-	if file == nil || !strings.has_suffix(strings.to_lower(web.get_text(file, "name"), context.temp_allocator), EXTENSION) {
+	name := strings.to_lower(web.get_text(file, "name"), context.temp_allocator) if file != nil else ""
+	if strings.has_suffix(name, ".ply") {
+		shape_load(file)
+		return
+	}
+	if !strings.has_suffix(name, ".vrm") {
 		ui.show_avatar(.Wrong_File)
 		clear_notice(3500)
 		return
@@ -130,7 +134,7 @@ finish_first :: proc() {
 }
 
 // Take the notice away after a while, or leave the one there is now.
-@(private="file")
+@(private)
 clear_notice :: proc(milliseconds: f64 = 0) {
 	web.call(web.global, "clearTimeout", s.avatar.notice_timer)
 	if milliseconds > 0 {

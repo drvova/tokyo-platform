@@ -10,6 +10,9 @@ dist/
 /ui/ui-test
 /model/model-test
 /render/render-test
+/shapes/shapes-test
+/shapes/shaders/shaders
+/shapes/generated/
 /scripts/bake/bake.wasm
 /scripts/bake/bake
 /scripts/bake/bake-test
