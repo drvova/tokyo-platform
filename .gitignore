@@ -3,6 +3,8 @@ dist/
 .cache/
 /sim/sim.wasm
 /sim/sim-test
+/audio/audio.wasm
+/audio/audio-test
 /model/model-test
 /render/render.wasm
 /render/render-test

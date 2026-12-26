@@ -29,6 +29,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y lld
       - run: npm ci
       - run: npm run sim:test
+      - run: npm run audio:test
       - run: npm run model:test
       - run: npm run render:test
       - run: npm run build

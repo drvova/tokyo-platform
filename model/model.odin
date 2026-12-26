@@ -3,6 +3,11 @@ package model
 // The height of the water that floods the tracks in 2126.
 TRACK_WATER :: -.5
 
+// How long the train is. Matches station.wgsl.
+TRAIN_LENGTH :: 240
+// Where the line runs beside the platform.
+TRAIN_X :: -5.99
+
 // A hole in the roof of 2126 above one side of the platform, -1 or 1, along it.
 Gap :: struct {
 	side, from, to: f64,

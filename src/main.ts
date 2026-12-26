@@ -2,6 +2,7 @@ import { isMobile } from './device'
 import { stationUI } from './ui'
 import { perfMonitor } from './perf'
 import { loadRenderer, maxSize } from './render'
+import { loadAudio } from './audio'
 import { walker } from './walk'
 import { sim } from './sim'
 import { trainSpeed, transit } from './transit'
@@ -21,7 +22,8 @@ async function boot() {
       lost=true
       if(!started)ui.fail(error)
     }),
-    transit.load()
+    transit.load(),
+    loadAudio()
   ])
   // Keep the VRM model and tracking code out of mobile startup.
   const avatar=isMobile?undefined:(await import('./avatar')).createAvatar(odin)

@@ -1,4 +1,4 @@
-import { Soundscape } from './audio'
+import { audio } from './audio'
 import { transit } from './transit'
 import { sim } from './sim'
 import type { stationUI } from './ui'
@@ -9,13 +9,12 @@ const isMovementKey=(code:string)=>/^Key[WASD]$/.test(code)
 const isRunKey=(code:string)=>code==='ShiftLeft'||code==='ShiftRight'
 
 export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<typeof stationUI>,avatar?:ReturnType<typeof createAvatar>) {
-  const {call,input,output}=sim
+  const {call,input,output,moments}=sim
   for(const {x,z,w,d,height} of odin.obstacles){
     if(!call.sim_add_obstacle(x,z,w,d,height))throw Error('Too many obstacles')
   }
   const cam=avatar?.cam
   const keys=new Set<string>()
-  const audio=new Soundscape()
   const help=(show:boolean)=>document.body.classList.toggle('help',show)
   let dragging=false, crouchToggle=false
   let lookPointerId:number|null=null, lookX=0, lookY=0
@@ -49,10 +48,13 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
       stickY=-ny*scaled
     }
   }
+  function listen(){
+    audio.audio_start(transit.age,moments.reveal,moments.collapse,moments.duration)
+  }
   const locked=()=>document.pointerLockElement===canvas
   function begin(){
     transit.running=true
-    audio.start()
+    listen()
     if(!output.stream)help(false)
   }
   function resetPointer(){
@@ -102,8 +104,8 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
     if(output.stream && locked())document.exitPointerLock()
     help(!locked())
   })
-  window.addEventListener('blur',()=>{clear();audio.pause()})
-  window.addEventListener('focus',()=>{if(transit.running)audio.start()})
+  window.addEventListener('blur',()=>{clear();audio.audio_pause()})
+  window.addEventListener('focus',()=>{if(transit.running)listen()})
   canvas.addEventListener('pointerdown',event=>{
     if(!document.body.classList.contains('ready'))return
     if(output.stream || event.pointerType==='touch'){
@@ -150,7 +152,7 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
   canvas.addEventListener('lostpointercapture',endLook)
   canvas.addEventListener('dblclick',()=>{if(output.stream)call.sim_front()})
   // iOS Safari reliably unlocks AudioContext on touchend as well as pointerdown.
-  canvas.addEventListener('touchend',()=>{if(transit.running)audio.start()},{passive:true})
+  canvas.addEventListener('touchend',()=>{if(transit.running)listen()},{passive:true})
 
   if(stick){
     stick.addEventListener('pointerdown',event=>{
@@ -192,8 +194,7 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
   })
   btnMute?.addEventListener('click',()=>{
     begin()
-    const muted=audio.toggle()
-    btnMute.setAttribute('aria-pressed',String(muted))
+    btnMute.setAttribute('aria-pressed',String(!!audio.audio_toggle()))
   })
   btnRestart?.addEventListener('click',restart)
   window.addEventListener('keydown',e=>{
@@ -201,7 +202,7 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
     if(e.target instanceof HTMLSelectElement && e.code.startsWith('Arrow'))return
     if(e.code==='KeyF'){ui.toggleReflections();return}
     if(e.code==='KeyH'){document.body.classList.toggle('help'); return}
-    if(e.code==='KeyM'){const muted=audio.toggle();btnMute?.setAttribute('aria-pressed',String(muted));return}
+    if(e.code==='KeyM'){const muted=!!audio.audio_toggle();btnMute?.setAttribute('aria-pressed',String(muted));return}
     if(e.code==='KeyP'){ui.togglePerf();return}
     if(e.code==='KeyT'){e.preventDefault();cross();return}
     if(e.code==='Escape'){clear();help(true);return}
@@ -234,9 +235,9 @@ export function walker(canvas:HTMLCanvasElement,odin:Renderer,ui:ReturnType<type
     if(output.footfall){
       const {foot_x,foot_z,foot_side,foot_speed}=output
       const wet=transit.age>.5?odin.render_footstep(foot_x,foot_z,t):0
-      audio.step(foot_speed,Math.abs(x)>2.95,wet,foot_side)
+      audio.audio_step(foot_speed,wet,foot_side,Math.abs(x)>2.95,transit.age)
     }
-    audio.position(x,z,output.view_yaw)
+    audio.audio_update(x,z,output.view_yaw,transit.nose,transit.seconds,transit.age,transit.night)
     // The avatar looks at the lens, not at its shaking.
     avatar?.update(dt,t,blend>0?{
       capture:avatar.cam.capture,lens:[camera_x,camera_y,camera_z],blend

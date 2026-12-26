@@ -63,15 +63,9 @@ NIGHT_FOG_DENSITY :: .0106
 @(private)
 MIRROR            :: .88
 
-// Matches station.wgsl.
-@(private)
-TRAIN_LENGTH :: 240
-// Where the line runs beside the platform.
-@(private)
-TRAIN_X      :: -5.99
 // How far past the platform's middle the tail is when the train disappears.
 @(private)
-TRAIN_EXIT   :: 180
+TRAIN_EXIT :: 180
 
 @(private)
 NEAR :: .045
@@ -433,7 +427,7 @@ render_frame :: proc "c" (x, y, z, yaw, pitch, roll, fov, time, walking, train_n
 		bodies := bit_set[Body]{.Ruins}
 		if era == .Present {
 			bodies = {.Station}
-			if train_nose - TRAIN_LENGTH < TRAIN_EXIT {
+			if train_nose - model.TRAIN_LENGTH < TRAIN_EXIT {
 				bodies += {.Train}
 			}
 		}
@@ -545,7 +539,7 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		mirror_level = scene.mirror_level.? or_else -1000,
 		uses_mirrors = b32(r.uses_mirrors),
 	}, size_of(Frame))
-	train := Placement{origin = {TRAIN_X, 0, scene.train_nose}, is_train = true}
+	train := Placement{origin = {model.TRAIN_X, 0, scene.train_nose}, is_train = true}
 	wgpu.QueueWriteBuffer(r.queue, r.placements[.Train], 0, &train, size_of(train))
 
 	pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{

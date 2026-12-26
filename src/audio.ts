@@ -1,240 +1,163 @@
-import { random } from './random'
-import { score } from './score'
-import { trainLength, transit } from './transit'
+import url from '../audio/audio.wasm?url'
+import { loadOdin } from './odin'
 
-// Spatially quiet layers of traffic, overhead air and fluorescent ballast.
-// Sound only starts on user interaction.
-export class Soundscape {
-  private ctx?:AudioContext
-  private master?:GainNode
-  private street?:GainNode
-  private canopy?:GainNode
-  private passage?:GainNode
-  private music?:GainNode
-  private nextCall=0
-  private cue?:AudioBuffer
-  private puddles?:AudioBuffer
-  private recentSplashes:number[]=[]
-  private playback?:AudioBufferSourceNode
-  private startedAt=0
-  private noise?:AudioBuffer
-  private hum?:GainNode
-  private train?:GainNode
-  private direction?:StereoPannerNode
-  private previousFront=transit.nose
-  private muted=false
+// Bindings for the Odin package in audio/, which decides what there is to hear.
+type Procedures={
+  audio_start(age:number,reveal:number,collapse:number,duration:number):void
+  audio_pause():void
+  audio_toggle():number
+  audio_step(speed:number,water:number,side:number,onTiles:boolean,age:number):void
+  audio_update(x:number,z:number,yaw:number,nose:number,seconds:number,age:number,night:number):void
+  audio_recorded(sound:number,seconds:number):void
+  audio_loaded(sound:number,seconds:number):void
+}
+type Bus={context:BaseAudioContext,gain:GainNode,panner?:StereoPannerNode}
 
-  start(){
-    if(this.ctx){
-      if (this.ctx.state==='suspended') void this.ctx.resume()
-      return
-    }
-    const ctx=this.ctx=new AudioContext()
-    this.master=ctx.createGain()
-    this.master.gain.value=this.muted?0:.24
-    this.master.connect(ctx.destination)
-    this.street=ctx.createGain()
-    this.street.gain.value=1-transit.age
-    this.street.connect(this.master)
-    this.canopy=ctx.createGain()
-    this.canopy.gain.value=transit.age
-    this.canopy.connect(this.master)
-    this.passage=ctx.createGain()
-    this.passage.gain.value=0
-    this.passage.connect(this.master)
-    this.music=ctx.createGain()
-    this.music.connect(this.master)
-    void score().then(buffer=>this.cue=buffer)
-    void this.loadSteps(ctx).catch(e=>console.warn('水たまりの足音を読み込めません',e))
-    const noise=this.noise=ctx.createBuffer(1,ctx.sampleRate*6,ctx.sampleRate)
-    const data=noise.getChannelData(0)
-    const rand=random(39)
-    for(let i=0;i<data.length;i++) data[i]=rand()*2-1
-    this.wind(142,1.12,.065,33)
-    this.wind(1442,.049,.127,275)
-    this.wind(7450,.02,.225,417)
-    this.wind(285,.46,.071,109,this.canopy)
-    this.wind(1540,.12,.16,431,this.canopy)
-    this.wind(6840,.036,.238,925,this.canopy)
-    this.wind(74,2.4,.19,32,this.passage)
-    this.wind(690,.37,.32,460,this.passage)
-    this.wind(3500,.11,.28,1980,this.passage)
-    this.train=ctx.createGain()
-    this.train.gain.value=0
-    this.direction=ctx.createStereoPanner()
-    this.train.connect(this.direction).connect(this.street)
-    this.wind(85,1.36,.149,5,this.train)
-    this.wind(320,.41,.21,15,this.train)
-    this.wind(1260,.115,.115,38,this.train)
-    this.wind(4450,.042,.081,145,this.train)
-    this.hum=ctx.createGain()
-    this.hum.gain.value=0
-    this.hum.connect(this.street)
-    for(const f of [99.89,201.5,298,417]) {
-      const tone=ctx.createOscillator()
-      tone.frequency.value=f
-      tone.connect(this.hum)
-      tone.start()
-    }
+export let audio:Procedures
+
+export async function loadAudio() {
+  let last=0
+  const buses=new Map<number,Bus>()
+  const sounds=new Map<number,AudioBuffer>()
+  const playing=new Map<number,AudioScheduledSourceNode>()
+  const add=<T>(to:Map<number,T>,item:T)=>{to.set(++last,item);return last}
+  const speakers=(bus:number)=>buses.get(bus)!.context as AudioContext
+
+  function addBus(context:BaseAudioContext,parent:AudioNode,level:number,pans:boolean) {
+    const gain=context.createGain()
+    gain.gain.value=level
+    const panner=pans?context.createStereoPanner():undefined
+    ;(panner?gain.connect(panner):gain).connect(parent)
+    return add(buses,{context,gain,panner})
   }
-  private wind(f:number,v:number,rate:number,drift:number,bus=this.street!) {
-    const ctx=this.ctx!
-    const source=ctx.createBufferSource()
-    source.buffer=this.noise!
-    source.loop=true
-    const gain=ctx.createGain()
-    gain.gain.value=v
-    const filter=ctx.createBiquadFilter()
-    filter.type='bandpass'
-    filter.frequency.value=f
-    filter.Q.value=bus===this.train ? .85 : 1.25
-    const osc=ctx.createOscillator()
-    osc.frequency.value=rate
-    const amp=ctx.createGain()
-    amp.gain.value=drift
-    osc.connect(amp).connect(filter.frequency)
-    osc.start()
-    source.connect(filter).connect(gain).connect(bus)
-    source.start(0,rate*19)
-  }
-  private impact(bus:AudioNode,cutoff:number,lag:number,vol:number,length:number,q:number) {
-    const ctx=this.ctx!
-    const t=ctx.currentTime+lag
-    const s=ctx.createBufferSource()
-    s.buffer=this.noise!
-    const filter=ctx.createBiquadFilter()
-    filter.type='lowpass'
-    filter.Q.value=q
-    filter.frequency.value=cutoff*(.96+Math.random()*.09)
-    const g=ctx.createGain()
-    g.gain.setValueAtTime(.001,t)
-    g.gain.linearRampToValueAtTime(vol,t+.005)
-    g.gain.exponentialRampToValueAtTime(.001,t+length)
-    s.connect(filter).connect(g).connect(bus)
-    s.start(t,Math.random()*4,length+.01)
-  }
-  private async loadSteps(ctx:AudioContext){
-    const response=await fetch(import.meta.env.BASE_URL+'puddles.wav')
-    if(!response.ok)throw Error(String(response.status))
-    this.puddles=await ctx.decodeAudioData(await response.arrayBuffer())
-  }
-  private waterStep(buffer:AudioBuffer,speed:number,wet:number,side:number){
-    const ctx=this.ctx!
-    // Nine equal slots, each including the spray and the release of the sole.
-    const slots=[0,1,2,3,4,5,6,7,8]
-    const choices=slots.filter(i=>!this.recentSplashes.includes(i))
-    const index=choices[Math.floor(Math.random()*choices.length)]
-    this.recentSplashes.push(index)
-    if(this.recentSplashes.length>4)this.recentSplashes.shift()
-    const length=buffer.duration/slots.length
-    const source=ctx.createBufferSource()
-    source.buffer=buffer
-    source.playbackRate.value=.85+.049*speed+.09*Math.random()
-    const pan=ctx.createStereoPanner()
-    pan.pan.value=.12*Math.sign(side)
-    const gain=ctx.createGain()
-    gain.gain.value=wet*Math.pow(speed/1.69,.61)*(1.01+.12*Math.random())
-    source.connect(gain).connect(pan).connect(this.canopy!)
-    source.start(ctx.currentTime,index*length,length)
-  }
-  step(speed:number,tile:boolean,water:number,side:number) {
-    if(!this.master || this.muted)return
-    const v=Math.min(speed,2.65)
-    const wet=this.puddles?water:0
-    this.impact(this.master,168,0,(1.18-.41*wet)*v,.21,3)
-    if(this.puddles && wet>0)this.waterStep(this.puddles,v,wet,side)
-    const dry=v*(1-wet)
-    if(!dry)return
-    this.impact(this.master,980,.016,.195*dry,.126,1)
-    this.impact(this.master,tile?3640:2450,.082,.086*dry,.19,0)
-    if(transit.age>.05){
-      // Small, staggered transients as the heel breaks dry leaf litter.
-      for(let j=0;j<6;j++)
-        this.impact(this.canopy!,1860+Math.random()*4160,.018*j+Math.random()*.02,
-            dry*(.038+.063*Math.random()),.024+.08*Math.random(),1.5)
-    }
-  }
-  private birdsong(ctx:AudioContext){
-    const now=ctx.currentTime
-    this.nextCall=now+3.8+Math.random()*8
-    const pan=Math.random()*1.75-.875
-    const base=1750+Math.random()*990
-    const volume=.016+Math.random()*.025
-    const notes=Math.random()<.42?[1,1.17,.91]:[.87,1.14,1.08,1.22,.97]
-    notes.forEach((pitch,i)=>{
-      const t=now+i*.164, hz=base*pitch
-      const bird=ctx.createOscillator(),g=ctx.createGain(),p=ctx.createStereoPanner()
-      p.pan.value=pan
-      bird.frequency.setValueAtTime(hz*.83,t)
-      bird.frequency.exponentialRampToValueAtTime(hz*1.07,t+.052)
-      bird.frequency.exponentialRampToValueAtTime(hz*(i%2?.76:.97),t+.141)
-      g.gain.setValueAtTime(0,t)
-      g.gain.linearRampToValueAtTime(volume*(1-.095*i),t+.032)
-      g.gain.exponentialRampToValueAtTime(.0001,t+.142)
-      bird.connect(g).connect(p).connect(this.canopy!)
-      bird.start(t)
-      bird.stop(t+.15)
-    })
-  }
-  private joints(z:number){
-    // Each 20 m car has two bogies. Only the closest few track joints carry.
-    const from=this.previousFront,to=transit.nose
-    this.previousFront=to
-    if(this.muted || to<=from || to-from>2)return
-    for(let seam=-75;seam<=75;seam+=25) {
-      const d=Math.abs(z-seam)
-      const near=to-seam
-      if(d>31 || near<0 || near>=trainLength)continue
-      const base=seam+20*Math.floor(near/20)
-      for(const axle of [2.34,4.32,15.68,17.66]){
-        if(from>=base+axle || to<base+axle)continue
-        const v=(.84+Math.random()*.30)/(1+.021*d*d)
-        this.impact(this.train!,234,d/343,1.56*v,.222,6)
-        this.impact(this.train!,1940,d/343+.004,.186*v,.098,5)
-        this.impact(this.train!,790,d/343+.026,.112*v,.231,14)
+  // Matches `Curve` in audio/device.odin. Returns whether it has any points.
+  function follow(param:AudioParam,view:DataView,at:number) {
+    for(let i=0;i<4;i++,at+=24) {
+      const value=view.getFloat64(at,true),time=view.getFloat64(at+8,true)
+      switch(view.getInt32(at+16,true)) {
+        case 0:return i>0
+        case 1:param.value=value;break
+        case 2:param.setValueAtTime(value,time);break
+        case 3:param.linearRampToValueAtTime(value,time);break
+        case 4:param.exponentialRampToValueAtTime(value,time);break
       }
     }
+    return true
   }
-  private sequence(ctx:AudioContext) {
-    const t=transit.seconds
-    const drift=Math.abs(ctx.currentTime-this.startedAt-t)
-    if(this.playback && (t<0 || drift>.18)) {
-      this.playback.stop()
-      this.playback=undefined
-    }
-    if(this.cue && !this.playback && t>=0 && t<this.cue.duration){
-      this.playback=ctx.createBufferSource()
-      this.playback.buffer=this.cue
-      this.playback.connect(this.music!)
-      this.startedAt=ctx.currentTime-t
-      this.playback.start(0,t)
-    }
-    const a=transit.age
-    const fade=a*a*(3-2*a)
-    this.music!.gain.setTargetAtTime(1-fade,ctx.currentTime,.04)
-    this.street!.gain.setTargetAtTime((1-fade)*(1-.991*transit.night),ctx.currentTime,.033)
-    this.canopy!.gain.setTargetAtTime(fade,ctx.currentTime,.08)
-    this.passage!.gain.setTargetAtTime(Math.sin(a*Math.PI)**2,ctx.currentTime,.04)
-    if(fade>.82 && ctx.currentTime>=this.nextCall && !this.muted)this.birdsong(ctx)
-  }
-  position(x:number,z:number,yaw:number){
-    if(!this.hum || this.ctx?.state!=='running')return
-    this.sequence(this.ctx)
-    const d=Math.min((z-4)**2+(x-.48)**2,(z+28.3)**2+(x+.48)**2)
-    this.hum.gain.setTargetAtTime(.0014+.023/(1+d),this.ctx!.currentTime,.16)
-    const along=transit.nose-z
-    const away=Math.max(-along,along-trainLength,0)
-    const dx=-5.99-x,dz=Math.min(0,along)+Math.max(0,along-trainLength)
-    const pan=(dx*Math.cos(yaw)-dz*Math.sin(yaw))/Math.hypot(dx,dz)
-    this.direction!.pan.setTargetAtTime(pan*.72,this.ctx.currentTime,.052)
-    this.joints(z)
-    const rumble=12/(7+Math.hypot(dx,away))
-    this.train!.gain.setTargetAtTime(rumble*Math.max(0,1-away/100),this.ctx.currentTime,.082)
-  }
-  toggle(){
-    this.muted=!this.muted
-    this.master?.gain.setTargetAtTime(this.muted?0:.24,this.ctx!.currentTime,.04)
-    return this.muted
-  }
-  pause(){void this.ctx?.suspend()}
+
+  // Page side of audio/device_js.odin, which names buses, sounds and what plays by number.
+  const {call,memory,text}=await loadOdin<Procedures>(url,{audio:{
+    open_speakers() {
+      const context=new AudioContext()
+      return addBus(context,context.destination,1,false)
+    },
+    open_recording(frames:number,rate:number) {
+      const context=new OfflineAudioContext(2,frames,rate)
+      return addBus(context,context.destination,1,false)
+    },
+    record(recording:number) {
+      const context=buses.get(recording)!.context as OfflineAudioContext
+      for(const [number,bus] of buses)if(bus.context===context)buses.delete(number)
+      void context.startRendering().then(buffer=>call.audio_recorded(add(sounds,buffer),buffer.duration))
+    },
+    load_sound(bus:number,at:number,length:number) {
+      const name=text(at,length)
+      const load=async()=>{
+        const response=await fetch(import.meta.env.BASE_URL+name)
+        if(!response.ok)throw Error(String(response.status))
+        const buffer=await speakers(bus).decodeAudioData(await response.arrayBuffer())
+        call.audio_loaded(add(sounds,buffer),buffer.duration)
+      }
+      load().catch(e=>console.warn(name+' を読み込めません',e))
+    },
+    new_sound(at:number,count:number,numberOfChannels:number,sampleRate:number) {
+      const length=count/numberOfChannels
+      const buffer=new AudioBuffer({length,numberOfChannels,sampleRate})
+      for(let i=0;i<numberOfChannels;i++)
+        buffer.copyToChannel(new Float32Array(memory.buffer,at+i*length*4,length),i)
+      return add(sounds,buffer)
+    },
+    forget_sound:(sound:number)=>{sounds.delete(sound)},
+
+    new_bus(parent:number,level:number,pans:number) {
+      const {context,gain}=buses.get(parent)!
+      return addBus(context,gain,level,!!pans)
+    },
+    add_echo(from:number,to:number,room:number,level:number) {
+      const {context,gain}=buses.get(from)!
+      const hall=context.createConvolver()
+      hall.buffer=sounds.get(room)!
+      const wet=context.createGain()
+      wet.gain.value=level
+      gain.connect(hall).connect(wet).connect(buses.get(to)!.gain)
+    },
+    approach_level(bus:number,target:number,seconds:number) {
+      const {context,gain}=buses.get(bus)!
+      gain.gain.setTargetAtTime(target,context.currentTime,seconds)
+    },
+    approach_pan(bus:number,target:number,seconds:number) {
+      const {context,panner}=buses.get(bus)!
+      panner!.pan.setTargetAtTime(target,context.currentTime,seconds)
+    },
+
+    // Matches `Voice` in audio/device.odin.
+    play(at:number) {
+      const view=new DataView(memory.buffer,at,280)
+      const integer=(offset:number)=>view.getInt32(offset,true)
+      const real=(offset:number)=>view.getFloat64(offset,true)
+      const {context,gain:bus}=buses.get(integer(0))!
+      const buffer=sounds.get(integer(4))
+      const start=real(16),duration=real(32)
+      let source:AudioScheduledSourceNode,end:AudioNode
+      let pitch:AudioParam|undefined
+      if(buffer){
+        const node=source=end=context.createBufferSource()
+        node.buffer=buffer
+        node.loop=!!integer(12)
+        node.playbackRate.value=real(40)
+        node.start(start,real(24),duration<Infinity?duration:undefined)
+        if(integer(8)){
+          const filter=context.createBiquadFilter()
+          filter.type=integer(8)===1?'lowpass':'bandpass'
+          filter.Q.value=real(144)
+          pitch=filter.frequency
+          end=end.connect(filter)
+        }
+      }else{
+        const node=source=end=context.createOscillator()
+        pitch=node.frequency
+        node.start(start)
+        if(duration<Infinity)node.stop(start+duration)
+      }
+      if(pitch){
+        follow(pitch,view,48)
+        if(real(160)){
+          const sway=context.createOscillator(),depth=context.createGain()
+          sway.frequency.value=real(152)
+          depth.gain.value=real(160)
+          sway.connect(depth).connect(pitch)
+          sway.start()
+        }
+      }
+      const level=context.createGain()
+      if(follow(level.gain,view,168))end=end.connect(level)
+      if(view.getUint8(272)){
+        const panner=context.createStereoPanner()
+        panner.pan.value=real(264)
+        end=end.connect(panner)
+      }
+      end.connect(bus)
+      const number=add(playing,source)
+      source.onended=()=>playing.delete(number)
+      return number
+    },
+    stop:(playback:number)=>playing.get(playback)?.stop(),
+
+    sample_rate:(bus:number)=>buses.get(bus)!.context.sampleRate,
+    clock:(bus:number)=>buses.get(bus)!.context.currentTime,
+    is_running:(bus:number)=>Number(buses.get(bus)!.context.state==='running'),
+    resume:(bus:number)=>{void speakers(bus).resume()},
+    pause:(bus:number)=>{void speakers(bus).suspend()}
+  }})
+  audio=call
 }

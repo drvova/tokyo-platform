@@ -1,17 +1,10 @@
 import { loadSim, sim } from './sim'
 
-export const trainLength=240 // Meters.
 export const trainSpeed=14.85 // Meters per second.
 
-// The timetable itself is sim/timeline.odin.
-// Seconds after the crossing. Like the rest of sim, these need load() first.
-export let reveal:number,collapse:number,duration:number
-
+// The timetable itself is sim/timeline.odin, which needs load() first.
 export const transit={
-  async load(){
-    await loadSim();
-    ({reveal,collapse,duration}=sim.moments)
-  },
+  load:loadSim,
   // From 0 in 2026 to 1 in 2126. Starting in 2126 sets it directly.
   get age(){return sim.timeline.age},
   set age(value){sim.timeline.age=value},

@@ -1,4 +1,5 @@
 import url from '../sim/sim.wasm?url'
+import { loadOdin } from './odin'
 
 // Bindings for the Odin package in sim/. Fields are live views of its memory.
 type Procedures={
@@ -53,16 +54,7 @@ type Simulation={[K in keyof Layout]:View<K>} & {
 export const sim={} as Simulation
 
 export async function loadSim() {
-  let memory:WebAssembly.Memory
-  const text=(at:number,length:number)=>new TextDecoder().decode(new Uint8Array(memory.buffer,at,length))
-  const {instance}=await WebAssembly.instantiateStreaming(fetch(url),{odin_env:{
-    // Only a panic in the simulation writes, just before it traps.
-    write:(_:number,at:number,length:number)=>console.error(text(at,length)),
-    rand_bytes:(at:number,length:number)=>crypto.getRandomValues(new Uint8Array(memory.buffer,at,length))
-  }})
-  const call=instance.exports as unknown as Procedures & {memory:WebAssembly.Memory,_start():void}
-  memory=call.memory
-  call._start()
+  const {call,memory,text}=await loadOdin<Procedures>(url)
   const words=new Uint32Array(memory.buffer)
   const reals=new Float64Array(memory.buffer)
   const bytes=new Uint8Array(memory.buffer)

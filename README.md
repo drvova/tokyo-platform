@@ -33,10 +33,10 @@ npm ci
 npm run dev
 ```
 
-The site runs on [Odin](https://odin-lang.org), compiled to WebAssembly by `npm run dev` and `npm run build`. `sim/` holds the timetable, movement, collision and camera. `model/` builds the station in both years and the train. `art/` paints its signs, posters and facades on canvases of the browser, which has the fonts for them. `render/` is the WebGPU renderer: it draws what `model/` builds, the eclipse, the crossing into 2126, the water and the avatar, whose VRM files it reads and animates itself. Only what the camera or the water can see is drawn, and what is nearest hides the rest before it is shaded.
+The site runs on [Odin](https://odin-lang.org), compiled to WebAssembly by `npm run dev` and `npm run build`. `sim/` holds the timetable, movement, collision and camera. `model/` builds the station in both years and the train. `art/` paints its signs, posters and facades on canvases of the browser, which has the fonts for them. `render/` is the WebGPU renderer: it draws what `model/` builds, the eclipse, the crossing into 2126, the water and the avatar, whose VRM files it reads and animates itself. `audio/` makes the sound, from the traffic and the rails to the music of the crossing, out of noise and sine waves that the browser mixes. Only what the camera or the water can see is drawn, and what is nearest hides the rest before it is shaded.
 
-The page around them is TypeScript. It handles input, sound and webcam tracking.
+The page around them is TypeScript. It handles input and webcam tracking, and hands the canvases, sound and files of the browser to Odin.
 
-After editing any of them, run `npm run wasm` to rebuild everything, `npm run sim` for `sim/`, or `npm run render` for the other three. `npm run sim:test`, `npm run model:test` and `npm run render:test` test them natively, except for `art/`, which needs a browser.
+After editing any of them, run `npm run wasm` to rebuild everything, `npm run sim` for `sim/`, `npm run audio` for `audio/`, or `npm run render` for the other three. `npm run sim:test`, `npm run audio:test`, `npm run model:test` and `npm run render:test` test them natively, except for `art/`, which needs a browser.
 
 [MIT License](LICENSE) · [Asset credits](CREDITS.md)
