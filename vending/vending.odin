@@ -38,10 +38,21 @@ bottle := [?][2]f64{
 	{.134, .0318}, {.140, .0316}, {.146, .0310}, {.152, .0297}, {.158, .0275},
 	{.164, .0243}, {.170, .0205}, {.175, .0172}, {.180, .0146}, {.186, .0134}, {.199, .0130},
 }
+// The same of a can, up to its lid. The rim stands around that.
+@(rodata)
+can := [?][2]f64{{0, .025}, {.004, .027}, {.024, .0318}, {.134, .0318}, {CAN_LID, .029}}
+CAN_LID   :: .1372
+// The mouth in the lid is an ellipse: how far it is from the middle along X, and its radii along
+// X and Z.
+CAN_MOUTH :: [3]f64{.0142, .0088, .0112}
+// The tab lies on the lid and swings around its middle. The end that a finger lifts is this far
+// from there, away from the mouth, and gets this far up, in radians.
+TAB_REACH :: .0165
+TAB_LIFT  :: 1.1
 // Where the label of a bottle starts and ends. What is in it shows above and below.
 LABEL :: [2]f64{.046, .114}
-// Up to where a new bottle is full.
-BRIM  :: .160
+// Up to where a new bottle or can is full.
+BRIM, CAN_BRIM :: .160, .126
 
 // Turns of the wrist that a cap takes, and how far it turns with each, in radians.
 CAP_TURNS :: 3

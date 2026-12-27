@@ -397,7 +397,7 @@ walk :: proc(dt: f64) {
 	}
 	carried: Maybe(render.Carried)
 	if c, ok := o.carried.?; ok {
-		carried = render.Carried{c.drink, c.left, c.turned, c.uncapped}
+		carried = render.Carried{c.drink, c.left, c.turned, c.uncapped, c.lifted, c.torn}
 	}
 	render.carry_drink(carried)
 	audio.update(o.x, o.z, o.view_yaw, t.nose, t.seconds, t.age, t.night)
@@ -423,6 +423,7 @@ walk :: proc(dt: f64) {
 				opening  = o.hands.opening,
 				twist    = o.hands.twist,
 				gripping = o.hands.gripping,
+				lifting  = o.hands.lifting,
 				keeps_cap = carried != nil && carried.?.uncapped > 0,
 				tray     = o.hands.tray,
 				button   = o.hands.button,

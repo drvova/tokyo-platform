@@ -27,9 +27,13 @@ Sips :: struct {
 	thrown:        [2]f64, // Out of the hand, when it is empty.
 }
 @(private)
-CAN_SIPS    :: Sips{.5, {.95, 1.5}, {2.6, 3.1}, {1.6, 2.0, 2.4}, {3.0, 3.6}}
+CAN_SIPS    :: Sips{.55, {1.3, 1.85}, {2.95, 3.45}, {1.95, 2.35, 2.75}, {3.35, 3.95}}
 @(private)
 BOTTLE_SIPS :: Sips{.5, {2.0, 2.55}, {3.7, 4.25}, {2.7, 3.1, 3.5}, {4.25, 4.8}}
+// A finger of the left hand is under the tab of a can by the start of `TAB_RISES`, which tears the
+// lid open, lays it back in `TAB_FALLS`, and goes away in `TAB_LEFT`.
+@(private)
+TAB_RISES, TEARS, TAB_FALLS, TAB_LEFT :: [2]f64{.4, .72}, [2]f64{.52, .72}, [2]f64{.8, 1.0}, [2]f64{1.0, 1.35}
 // The left hand turns the cap from `UNSCREWS_AT` on, has it off by `CAP_OFF`, and takes it along
 // in `LEAVES`. It is back in `RETURNS`, and turns the cap again once it is on by `CAP_ON`.
 @(private)
@@ -84,6 +88,9 @@ Carried :: struct {
 	// How far the cap is unscrewed, and how far it is from the bottle to the left hand.
 	turned:   f64,
 	uncapped: f64,
+	// How far the tab of a can is up, and how far its mouth is open.
+	lifted:   f64,
+	torn:     f64,
 }
 
 // What the hands do. Shares run from 0 to 1.
@@ -97,6 +104,7 @@ Hands :: struct {
 	// What the left one does at the top: how far its wrist is turned, from -1 to 1 where the cap
 	// comes off, and how far its fingers are closed.
 	twist, gripping:           f64,
+	lifting:                   f64, // How far up it has the tab of a can.
 }
 
 Drink_Sound :: enum {
@@ -340,8 +348,10 @@ purchase_update :: proc "contextless" (w: ^World, dt: f64) {
 		hands.raised = 1 - (within(sips.thrown, p.age) if is_last else 0)
 		hands.sipping = within(sips.rises, p.age) - within(sips.sinks, p.age)
 		if is_can {
-			hands.opening = within({0, .35}, p.age) - within({.65, 1}, p.age)
-			hands.gripping = math.smoothstep(.9, 1.0, hands.opening)
+			hands.opening = within({0, .35}, p.age) - within(TAB_LEFT, p.age)
+			hands.lifting = within(TAB_RISES, p.age) - within(TAB_FALLS, p.age)
+			carried.lifted = hands.lifting
+			carried.torn = within(TEARS, p.age)
 		} else {
 			unscrew(&hands, &carried, p.age, !is_last)
 		}

@@ -97,7 +97,7 @@ ruins := [?]Step{
 Goods_Part :: enum {
 	Label,
 	Rest, // That is painted.
-	Cap, // Empty for a can.
+	Cap, // Or the tab of a can.
 }
 
 // One of each drink that the vending machines sell, standing on Y = 0. The bottles themselves

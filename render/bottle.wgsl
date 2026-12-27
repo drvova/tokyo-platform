@@ -6,11 +6,6 @@
 
 const WATER = 1.333; // Its index of refraction.
 
-// How high a point is above the liquid.
-fn above_liquid(at: vec3f) -> f32 {
-  return dot(drink.surface.xyz, at) - drink.surface.w;
-}
-
 struct Wall {
   distance: f32,
   normal: vec3f, // Outwards.

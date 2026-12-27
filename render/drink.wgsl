@@ -1,4 +1,5 @@
-// What a vending machine sells: the parts of it that nothing is seen through, and its cap.
+// What a vending machine sells: the parts of it that nothing is seen through, and its cap
+// or tab.
 
 const RINGS = 16;
 
@@ -10,6 +11,8 @@ struct Drink {
   clear: vec3f,
   cloud: f32,
   color: vec3f,
+  torn: f32,
+  mouth: vec4f,
   rings: array<vec4f, RINGS>,
 }
 @group(1) @binding(0) var<uniform> drink: Drink;
@@ -36,6 +39,53 @@ fn vertex(@builtin(instance_index) copy: u32, @location(0) position: vec3f, @loc
   return Varyings(project(world), world, turned, uv, paint, normal.w, position, normal.xyz, copy);
 }
 
+// How high a point is above the liquid.
+fn above_liquid(at: vec3f) -> f32 {
+  return dot(drink.surface.xyz, at) - drink.surface.w;
+}
+
+// Where a point on the lid of a can is in its mouth, which ends at 1.
+fn in_mouth(at: vec2f) -> f32 {
+  return length((at - vec2f(drink.mouth.x, 0)) / drink.mouth.yz);
+}
+
+struct Inside {
+  normal: vec3f, // On the can.
+  color: vec3f,
+  roughness: f32,
+  metalness: f32,
+}
+
+// What is seen through the mouth of a can at `at`: the piece of the lid that has swung in, the
+// drink, or the wall.
+fn look_in(at: vec3f, along: vec3f, metal: vec3f) -> Inside {
+  const SWINGS = 1.35;
+  const SHADE = .22; // What light gets in.
+  const WALL = .0315;
+  let angle = drink.torn * SWINGS;
+  let piece = vec3f(cos(angle), -sin(angle), 0);
+  let normal = vec3f(sin(angle), cos(angle), 0);
+  let start = drink.mouth.x - drink.mouth.y; // It hangs on the edge by the tab.
+  let to_piece = dot(vec3f(start, drink.mouth.w, 0) - at, normal) / dot(along, normal);
+  let met = at + along * to_piece;
+  let out = dot(met - vec3f(start, drink.mouth.w, 0), piece);
+  if (to_piece >= 0 && in_mouth(vec2f(start + out, met.z)) < 1) {
+    return Inside(normal, metal * mix(1., .5, drink.torn), .3, .7);
+  }
+  // From inside, the wall is met once.
+  let a = max(dot(along.xz, along.xz), 1e-6);
+  let b = dot(at.xz, along.xz);
+  let to_wall = (-b + sqrt(max(b * b - a * (dot(at.xz, at.xz) - WALL * WALL), 0.))) / a;
+  let to_foot = select(1., -at.y / along.y, along.y < 0);
+  let to_drink = max(above_liquid(at) / max(-dot(along, drink.surface.xyz), 1e-5), 0.);
+  if (to_drink < min(to_wall, to_foot)) {
+    return Inside(drink.surface.xyz, drink.color, .08, 0);
+  }
+  let wall = at + along * to_wall;
+  let inwards = select(vec3f(0, 1, 0), vec3f(-wall.x, 0, -wall.z) / WALL, to_wall < to_foot);
+  return Inside(inwards, metal * SHADE, .6, .2);
+}
+
 @fragment
 fn fragment(in: Varyings, @builtin(front_facing) is_front: bool) -> @location(0) vec4f {
   let printed = textureSample(labels, label_texels, in.uv).rgb;
@@ -53,5 +103,20 @@ fn fragment(in: Varyings, @builtin(front_facing) is_front: bool) -> @location(0)
     normal = normalize(normal + normalize((drink.places[1] * vec4f(across, 0)).xyz) * rib);
   }
   normal *= select(-1., 1., is_front);
-  return vec4f(shade(Surface(in.position, normal, normal, color, in.paint.a, in.metalness, vec3f()), in.clip), 1);
+  var roughness = in.paint.a;
+  var metalness = in.metalness;
+  if (in.is_cap == 0 && in.uv.x < 0 && in.normal_on_drink.y > .9 && abs(in.on_drink.y - drink.mouth.w) < 1e-4) {
+    let edge = in_mouth(in.on_drink.xz);
+    // Scored where it tears.
+    color *= 1 - .5 * smoothstep(.1, .02, abs(edge - 1));
+    if (edge < 1 && drink.torn > 0) {
+      let eye = (drink.to_drink * vec4f(frame.eye, 1)).xyz;
+      let inside = look_in(in.on_drink, normalize(in.on_drink - eye), color);
+      normal = normalize((drink.places[0] * vec4f(inside.normal, 0)).xyz);
+      color = inside.color;
+      roughness = inside.roughness;
+      metalness = inside.metalness;
+    }
+  }
+  return vec4f(shade(Surface(in.position, normal, normal, color, roughness, metalness, vec3f()), in.clip), 1);
 }

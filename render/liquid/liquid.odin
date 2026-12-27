@@ -1,5 +1,5 @@
 /*
-What a liquid does in a bottle that somebody carries: how high it stands, however the bottle is
+What a liquid does in a bottle or a can that somebody carries: how high it stands, however the bottle is
 turned, and how it sloshes. The bottle stands on its origin, along Y, in meters.
 */
 package liquid
@@ -56,14 +56,15 @@ sway :: proc(s: ^Slosh, at: [3]f64, dt: f64) -> (up: [3]f64) {
 }
 
 // How far along `up`, which is in the bottle's own space, the surface is from its foot when
-// there is `share` of a new bottle in it.
+// there is `share` of what fills it to its `brim` when it stands. `outline` has the height and
+// the radius of its rings.
 @(require_results)
-level :: proc(share: f64, up: [3]f64) -> f64 {
-	wanted := share * below({0, 1, 0}, vending.BRIM)
+level :: proc(outline: [][2]f64, brim, share: f64, up: [3]f64) -> f64 {
+	wanted := share * below(outline, {0, 1, 0}, brim)
 	low, high := -vending.BOTTLE_HEIGHT * 1.1, vending.BOTTLE_HEIGHT * 1.1
 	for _ in 0 ..< 24 {
 		middle := (low + high) / 2
-		if below(up, middle) < wanted {
+		if below(outline, up, middle) < wanted {
 			low = middle
 		} else {
 			high = middle
@@ -74,18 +75,18 @@ level :: proc(share: f64, up: [3]f64) -> f64 {
 
 // The volume of what is less than `height` along `up`, in cubic meters.
 @(private, require_results)
-below :: proc(up: [3]f64, height: f64) -> (volume: f64) {
+below :: proc(outline: [][2]f64, up: [3]f64, height: f64) -> (volume: f64) {
 	SLICES :: 64
-	top := vending.bottle[len(vending.bottle) - 1].x
+	top := outline[len(outline) - 1].x
 	thickness := top / SLICES
 	across := math.hypot(up.x, up.z)
 	ring := 1
 	for i in 0 ..< SLICES {
 		y := (f64(i) + .5) * thickness
-		for vending.bottle[ring].x < y {
+		for outline[ring].x < y {
 			ring += 1
 		}
-		a, b := vending.bottle[ring - 1], vending.bottle[ring]
+		a, b := outline[ring - 1], outline[ring]
 		radius := math.lerp(a.y, b.y, (y - a.x) / (b.x - a.x))
 		// The disk is cut along a line this far from its middle, in radii. Flat below the
 		// surface, it fills up over its own thickness instead.

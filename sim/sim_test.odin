@@ -465,3 +465,32 @@ hands_move_smoothly :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, emptied >= 2 && world.purchase.stage == .None)
 }
+
+// It stays open, and is empty before it is thrown away.
+@(test)
+a_can_is_torn_open_before_it_is_drunk :: proc(t: ^testing.T) {
+	world := customer()
+	defer free(world)
+	world.purchase.stage, world.purchase.held = .Held, {.Black_Coffee, 1}
+	world_update(world, 0, 0)
+	world_drink(world)
+	last := Carried{drink = .Black_Coffee, left = 1}
+	highest: f64
+	opened, gulped: int
+	for frame in 0 ..< 5 * 60 {
+		world_update(world, FRAME, f64(frame) * FRAME)
+		opened += int(.Opened in world.output.drink_sounds)
+		gulped += int(.Gulped in world.output.drink_sounds)
+		c := world.output.carried.? or_break
+		h := world.output.hands
+		testing.expect(t, c.torn >= last.torn && c.left <= last.left && c.uncapped == 0)
+		testing.expect(t, c.lifted == 0 || h.opening == 1, "the finger is on the tab while it moves")
+		testing.expect(t, c.torn == last.torn || c.lifted > 0, "only the tab opens it")
+		testing.expect(t, c.left == last.left || c.torn == 1 && h.opening == 0 && h.sipping > .99)
+		highest = max(highest, c.lifted)
+		last = c
+	}
+	testing.expect(t, highest > .99 && last.left == 0 && last.torn == 1)
+	testing.expect_value(t, [2]int{opened, gulped}, [2]int{1, 3})
+	testing.expect(t, world.output.carried == nil)
+}

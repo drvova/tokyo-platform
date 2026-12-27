@@ -53,19 +53,22 @@ Carried :: struct {
 	drink:            vending.Drink,
 	left:             f64,
 	turned, uncapped: f64,
+	lifted, torn:     f64,
 }
 
 // Matches `Drink` in drink.wgsl.
 @(private)
 Drink_Uniform :: struct {
-	// From the drink, standing on its origin, into the station, and the same for its cap.
+	// From the drink, standing on its origin, into the station, and the same for its cap
+	// or tab.
 	places:   [2]matrix[4, 4]f32,
 	to_drink: matrix[4, 4]f32,
 	surface:  [4]f32, // The way up from the liquid on the drink, and how far along it that is.
 	clear:    [3]f32, // As in `vending.Liquid`, in linear light.
 	cloud:    f32,
 	color:    [3]f32,
-	_:        f32,
+	torn:     f32, // How far the mouth of a can is open.
+	mouth:    [4]f32, // `vending.CAN_MOUTH` and how high the lid is.
 	rings:    [len(vending.bottle)][4]f32, // How high and how wide.
 }
 
@@ -199,13 +202,19 @@ purchase_move :: proc(p: ^Purchase, a: ^Avatar, view: matrix[4, 4]f32, time: f32
 		up := liquid.sway(&p.slosh, linalg.array_cast(p.middle, f64), f64(dt))
 		up = linalg.mul(conj(quaternion256(at.turn)), up)
 		poured := vending.liquids[c.drink]
+		outline, brim := vending.bottle[:], vending.BRIM
+		if !has_cap(c) {
+			outline, brim = vending.can[:], vending.CAN_BRIM
+		}
 		uniform := Drink_Uniform{
 			places   = {p.place, purchase_cap(p, a, c, at, view)},
 			to_drink = linalg.inverse(p.place),
-			surface  = linalg.array_cast([4]f64{up.x, up.y, up.z, liquid.level(c.left, up)}, f32),
+			surface  = linalg.array_cast([4]f64{up.x, up.y, up.z, liquid.level(outline, brim, c.left, up)}, f32),
 			clear    = linalg.array_cast(model.linear(model.Color(poured.clear)), f32),
 			cloud    = f32(poured.cloud),
 			color    = linalg.array_cast(model.linear(model.Color(poured.color)), f32),
+			torn     = f32(c.torn),
+			mouth    = {expand_values(linalg.array_cast(vending.CAN_MOUTH, f32)), vending.CAN_LID},
 		}
 		for ring, i in vending.bottle {
 			uniform.rings[i].xy = linalg.array_cast(ring, f32)
@@ -223,12 +232,20 @@ purchase_move :: proc(p: ^Purchase, a: ^Avatar, view: matrix[4, 4]f32, time: f32
 	}
 }
 
-// Where the cap is: on the bottle, in the left hand or between the two.
+// Where the cap is: on the bottle, in the left hand or between the two. The tab of a can stays
+// on its lid.
 @(private="file", require_results)
 purchase_cap :: proc(p: ^Purchase, a: ^Avatar, c: Carried, bottle: Place, view: matrix[4, 4]f32) -> matrix[4, 4]f32 {
 	// By the thread, in meters.
 	RISES :: .004
-	p.shows_cap = has_cap(c) && (c.uncapped == 0 || a.pose.opacity > 0 || a.sleeves[.Left].is_shown)
+	if !has_cap(c) {
+		p.shows_cap = true
+		lid := [3]f32{0, vending.CAN_LID, 0}
+		// Its far end goes up.
+		turn := linalg.quaternion_angle_axis_f32(-f32(c.lifted) * vending.TAB_LIFT, {0, 0, 1})
+		return matrix_of(bottle) * matrix_of({lid - linalg.mul(turn, lid), turn, 1})
+	}
+	p.shows_cap = (c.uncapped == 0 || a.pose.opacity > 0 || a.sleeves[.Left].is_shown)
 	unscrewed := matrix_of({{0, RISES * f32(c.turned), 0}, about_up(f32(c.turned) * vending.CAP_TURNS * vending.CAP_TWIST), 1})
 	held := place_in_hand(a, a.pose.cap, .Left, view)
 	if c.uncapped == 0 {

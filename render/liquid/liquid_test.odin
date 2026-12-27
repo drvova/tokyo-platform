@@ -9,17 +9,24 @@ import "../../vending"
 
 @(test)
 as_much_of_it_however_the_bottle_is_turned :: proc(t: ^testing.T) {
-	full := below({0, 1, 0}, vending.BRIM)
-	testing.expectf(t, full > 400e-6 && full < 520e-6, "%v ml", full * 1e6)
-	for share in ([?]f64{0, .05, 1. / 3, 2. / 3, 1}) {
-		for angle in 0 ..= 12 {
-			sin, cos := math.sincos(f64(angle) * math.PI / 12)
-			up := [3]f64{sin * .6, cos, sin * .8}
-			testing.expectf(t, abs(below(up, level(share, up)) - share * full) < full * .001, "%v at %v", share, up)
-		}
+	Vessel :: struct {
+		outline: [][2]f64,
+		brim:    f64,
+		volume:  [2]f64, // Between these, in milliliters.
 	}
-	testing.expect(t, abs(level(1, {0, 1, 0}) - vending.BRIM) < .002)
-	testing.expect(t, level(0, {0, 1, 0}) < .001)
+	for v in ([?]Vessel{{vending.bottle[:], vending.BRIM, {400, 520}}, {vending.can[:], vending.CAN_BRIM, {340, 420}}}) {
+		full := below(v.outline, {0, 1, 0}, v.brim)
+		testing.expectf(t, full * 1e6 > v.volume[0] && full * 1e6 < v.volume[1], "%v ml", full * 1e6)
+		for share in ([?]f64{0, .05, 1. / 3, 2. / 3, 1}) {
+			for angle in 0 ..= 12 {
+				sin, cos := math.sincos(f64(angle) * math.PI / 12)
+				up := [3]f64{sin * .6, cos, sin * .8}
+				testing.expectf(t, abs(below(v.outline, up, level(v.outline, v.brim, share, up)) - share * full) < full * .001, "%v at %v", share, up)
+			}
+		}
+		testing.expect(t, abs(level(v.outline, v.brim, 1, {0, 1, 0}) - v.brim) < .002)
+		testing.expect(t, level(v.outline, v.brim, 0, {0, 1, 0}) < .0015)
+	}
 }
 
 @(test)

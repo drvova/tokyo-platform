@@ -8,6 +8,7 @@ import "../vending"
 
 CHALK :: Paint{0xe2e1d8, .37, .25, 0}
 SILVER :: Paint{0xb2b8b7, .28, .7, 0}
+BRUSHED :: Paint{0xc9cdcb, .42, .3, 0} // The lid of a can, also in the shade.
 TRIM :: Paint{0x555958, .45, .56, 0}
 DARK :: Paint{0x1f2424, .4, .18, 0}
 AQUA :: Paint{0x1287a5, .32, .28, 0}
@@ -87,8 +88,30 @@ pour :: proc(g: ^Node, art: Art, kind: vending.Drink, at: [3]f64, turn := 0.0) {
 	}
 }
 
-// One to look at from close by, that stands on the origin. Its cap goes into `cap`. A bottle is
-// clear, and so is left to the renderer.
+// The tab of a can: a ring for the finger, on the side away from the mouth, and a nose that
+// presses the mouth open.
+@(private="file")
+pour_tab :: proc(g: ^Node) {
+	Y, THICK, HALF :: vending.CAN_LID + .0011, .0009, .0066
+	STEPS :: 10
+	// Twice as long as wide, all the way round.
+	NOSE, BEND :: .0035, vending.TAB_REACH - HALF
+	outline: [2 * STEPS + 2][3]f64
+	for i in 0 ..= STEPS {
+		sin, cos := math.sincos(f64(i) / STEPS * math.PI)
+		outline[i] = {-BEND - HALF * sin, Y, HALF * cos}
+		outline[STEPS + 1 + i] = {NOSE + .6 * HALF * sin, Y, -HALF * cos}
+	}
+	for at, i in outline {
+		next := outline[(i + 1) % len(outline)]
+		rod(g, BRUSHED, at.x, at.y, at.z, next.x, next.y, next.z, THICK)
+	}
+	box(g, BRUSHED, .0014, Y, 0, .0085, .0011, 2 * HALF)
+	rod(g, BRUSHED, 0, vending.CAN_LID, 0, 0, Y + .0011, 0, .0026, 16)
+}
+
+// One to look at from close by, that stands on the origin. Its cap, or the tab of a can, goes into
+// `cap`. A bottle is clear, and so is left to the renderer, like the mouth of a can.
 pour_finely :: proc(g, cap: ^Node, art: Art, kind: vending.Drink) {
 	SIDES :: 40
 	Ring :: struct {
@@ -106,7 +129,11 @@ pour_finely :: proc(g, cap: ^Node, art: Art, kind: vending.Drink) {
 	put(g, labeled(kind, SIDES), art.labels, {0, (span[0] + span[1]) / 2, 0})
 	if kind in vending.CANS {
 		turned(g, SILVER, {{0, .025}, {.004, .027}, {.024, .0318}})
-		turned(g, SILVER, {{.134, .0318}, {.138, .028}, {vending.CAN_HEIGHT, .028}})
+		// The lid lies lower than the rim.
+		turned(g, SILVER, {{.134, .0318}, {.138, .0285}, {.1396, .0285}, {vending.CAN_HEIGHT, .0279}}, open = true)
+		turned(g, SILVER, {{vending.CAN_LID, .0268}, {vending.CAN_HEIGHT, .0279}}, open = true)
+		put(g, cylinder_geometry(.0268, .0268, .001, SIDES), BRUSHED, {0, vending.CAN_LID - .0005, 0})
+		pour_tab(cap)
 		return
 	}
 	plastic := AQUA if kind == .Green_Tea else CHALK
