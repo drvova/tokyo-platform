@@ -46,7 +46,7 @@ shell :: proc(g: ^Node) {
 		relief        = .8,
 		roughness_map = picture(.Tile_Gloss, srgb = false, repeats = true, anisotropy = 8),
 		roughness     = 1,
-		scan          = scan(.Enamel, 7),
+		scan          = scan(.Metal, 0),
 	})
 	box(g, DARK, 0, -.11, MIDDLE, WIDTH, .2, LENGTH)
 	paving(g, floor, 0, MIDDLE, WIDTH, LENGTH, 3.54)

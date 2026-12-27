@@ -12,16 +12,16 @@ Scan :: distinct u8
 Scan_Kind :: enum {
 	Metal, // Scratches, dust, and streaks as from a brush.
 	Enamel, // Flakes, runs and rows.
-	Mineral, // Paper like plaster, creases, bark, and layers of rock.
-	Cloth,
+	Mineral, // Paper like plaster, creases, bark and rock.
+	Cloth, // Weaves, wrinkles, and printed waves.
 }
 
 @(rodata)
 scan_counts := [Scan_Kind]int {
 	.Metal   = 41,
 	.Enamel  = 22,
-	.Mineral = 33,
-	.Cloth   = 8,
+	.Mineral = 26,
+	.Cloth   = 15,
 }
 
 // One of a kind, always the same for a `seed`.
