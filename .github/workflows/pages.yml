@@ -27,6 +27,8 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           release: dev-2026-12a
       - run: sudo apt-get update && sudo apt-get install -y lld
+      # Odin comes without it on Linux. The tests read the avatar with it.
+      - run: sh "$(odin root)/vendor/cgltf/src/build_cgltf.sh"
       - run: npm ci
       - run: npm run sim:test
       - run: npm run audio:test
