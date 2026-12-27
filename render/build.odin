@@ -377,6 +377,7 @@ textured_material :: proc(b: ^Builder, m: model.Material, body: Body) -> Texture
 			packed_metalness = 1 if m.metalness_map != nil else 0,
 			scan             = u32(m.scan),
 			depth            = f32(m.depth),
+			cells            = {f32(m.cells.x), f32(m.cells.y)},
 		},
 		color      = texture_id(b, m.color_map),
 		normal     = texture_id(b, m.normal_map),

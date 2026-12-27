@@ -169,6 +169,7 @@ build_canopy :: proc(root: ^Node) {
 		scan          = scan(.Mineral, 0x929589),
 	})
 	plate := label(.Column_Number)
+	rnd := Random(4131)
 	for z: f64 = -48; z <= 48; z += 8 {
 		frame(root, z, true)
 		if z != -16 {
@@ -189,7 +190,8 @@ build_canopy :: proc(root: ^Node) {
 		for i in -25 ..< 25 {
 			gap := (i + 24) % 8 == 0
 			z := f64(i) * 2 + 1
-			panel := put(root, carving(.Short_Roofing if gap else .Roofing), roofing, {s * 2.084, 4.131, z}, {0, 0, .051 * s})
+			panel := put(root, carving(.Short_Roofing if gap else .Roofing), roofing,
+				{s * 2.084, 4.131 + random(&rnd) * .006, z}, {(random(&rnd) - .5) * .008, 0, .051 * s + (random(&rnd) - .5) * .004})
 			panel.scale = {4.199, .053, .913 if gap else 1.995}
 			if gap {
 				panel.position.z += .54

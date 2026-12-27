@@ -22,12 +22,17 @@ fn tile_random(cell: vec2f) -> f32 {
   return fract(fract(dot(cell, vec2f(.06711, .5306))) * 52.982);
 }
 
-// The sculpt at `grid`, which counts tiles. Each place has one of them, and always the same.
+// The sculpt at `grid`, which counts tiles. Each place has one of them, always the same, and mirrored
+// and pressed into its bed in its own way.
 fn tile_at(grid: vec2f, dx: vec2f, dy: vec2f) -> vec2f {
   let cell = floor(grid);
   let pick = floor(tile_random(cell) * TILE_SIDE * TILE_SIDE);
   let corner = vec2f(pick % TILE_SIDE, floor(pick / TILE_SIDE));
-  return textureSampleGrad(tiles, repeating, (corner + grid - cell) / TILE_SIDE, dx / TILE_SIDE, dy / TILE_SIDE).rg;
+  let turn = sign(vec2f(scramble(cell + SEED), scramble(cell - SEED)) - .5);
+  let level = mix(.94, 1., scramble(cell + 2 * SEED));
+  let inside = (grid - cell - .5) * turn + .5;
+  return textureSampleGrad(tiles, repeating, (corner + inside) / TILE_SIDE, dx * turn / TILE_SIDE, dy * turn / TILE_SIDE).rg
+    * vec2f(level, 1);
 }
 
 struct Varyings {

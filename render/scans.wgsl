@@ -16,14 +16,49 @@ fn scan_relief(scan: u32) -> f32 {
   return select(select(1., .35, scan <= SCAN_LAST_ENAMEL), .06, scan <= SCAN_LAST_METAL);
 }
 
+// How a picture that repeats differs from place to place: which two parts of it meet there, how much of
+// the second shows, and how deep it is.
+struct Variation {
+  first: vec2f,
+  second: vec2f,
+  share: f32,
+  depth: f32,
+}
+
+// `at` is in meters on the body that the surface moves with. `kind` tells materials apart.
+fn varied(at: vec3f, kind: f32) -> Variation {
+  // Aslant, so that no wall or floor lies along the lines where this stays the same.
+  let place = vec2f(at.x + at.y * .37, at.z - at.y * .61) + kind * vec2f(17.3, 5.9) + SEED;
+  let patches = speckle(place * .8) * 7;
+  let patch_id = floor(patches) + kind * 11;
+  return Variation(part_of(patch_id), part_of(patch_id + 1), smoothstep(.35, .65, fract(patches)),
+    mix(.55, 1.4, speckle(place * .47 + 31)));
+}
+
+fn part_of(patch_id: f32) -> vec2f {
+  return vec2f(scramble(vec2f(patch_id, SEED)), scramble(vec2f(SEED, patch_id)));
+}
+
+fn scan_at(uv: vec2f, varies: Variation, layer: u32, channel: u32, dx: vec2f, dy: vec2f) -> f32 {
+  var first = 0.;
+  var second = 0.;
+  if (varies.share < 1) {
+    first = textureSampleGrad(scans, repeating, uv + varies.first, layer, dx, dy)[channel];
+  }
+  if (varies.share > 0) {
+    second = textureSampleGrad(scans, repeating, uv + varies.second, layer, dx, dy)[channel];
+  }
+  return mix(first, second, varies.share);
+}
+
 // How much of the sun is hidden from a sculpt at `uv` with this `height`. `rise` is how far the
 // sun's ray goes along the surface while it climbs from the lowest to the highest.
-fn sunk(uv: vec2f, height: f32, rise: vec2f, layer: u32, channel: u32, dx: vec2f, dy: vec2f) -> f32 {
+fn sunk(uv: vec2f, height: f32, rise: vec2f, varies: Variation, layer: u32, channel: u32, dx: vec2f, dy: vec2f) -> f32 {
   const STEPS = 6;
   var most = 0.;
   for (var k = 1; k <= STEPS; k++) {
     let climb = (1 - height) * (f32(k) - .5) / f32(STEPS);
-    let there = textureSampleGrad(scans, repeating, uv + rise * climb, layer, dx, dy)[channel];
+    let there = scan_at(uv + rise * climb, varies, layer, channel, dx, dy);
     most = max(most, there - height - climb);
   }
   return smoothstep(.02, .12, most);
@@ -32,7 +67,7 @@ fn sunk(uv: vec2f, height: f32, rise: vec2f, layer: u32, channel: u32, dx: vec2f
 // `kind` is a scan that counts from one, and zero is none. `at` is where the
 // surface is on the body that it moves with. From nearby it has depth: the view goes on below
 // the surface to what it meets there, and finer detail comes in.
-fn scanned(s: Surface, at: vec3f, kind: u32, strength: f32) -> Surface {
+fn scanned(s: Surface, at: vec3f, kind: u32, full_strength: f32) -> Surface {
   let is_sculpted = kind >= SCAN_SCULPTED;
   let scan = kind + select(0u, 2u, frame.is_future != 0 && (kind - SCAN_SCULPTED) / 2 == 1);
   let facing = abs(s.geometry_normal);
@@ -47,6 +82,8 @@ fn scanned(s: Surface, at: vec3f, kind: u32, strength: f32) -> Surface {
   }
   let layer = (scan - 1) / 2;
   let channel = (scan - 1) % 2;
+  let varies = varied(at, f32(scan));
+  let strength = full_strength * varies.depth;
 
   // By the size of a pixel, so that a longer lens and a larger screen see it from farther.
   let pixel = min(length(dx), length(dy)) * SCAN_SPAN;
@@ -61,10 +98,10 @@ fn scanned(s: Surface, at: vec3f, kind: u32, strength: f32) -> Surface {
     let whole = -vec2f(dot(to_eye, right), dot(to_eye, up)) / rise * depth / SCAN_SPAN;
     let start = uv;
     var share = 0.;
-    var above = 1 - textureSampleGrad(scans, repeating, start, layer, dx, dy)[channel];
+    var above = 1 - scan_at(start, varies, layer, channel, dx, dy);
     for (var k = 1; k <= SCAN_STEPS; k++) {
       let next = f32(k) / f32(SCAN_STEPS);
-      let below = 1 - textureSampleGrad(scans, repeating, start + whole * next, layer, dx, dy)[channel] - next;
+      let below = 1 - scan_at(start + whole * next, varies, layer, channel, dx, dy) - next;
       if (below <= 0) {
         share = next - 1 / f32(SCAN_STEPS) * below / min(below - above, -.0001);
         break;
@@ -74,14 +111,14 @@ fn scanned(s: Surface, at: vec3f, kind: u32, strength: f32) -> Surface {
     uv = start + whole * share;
     if (is_sculpted) {
       let to_sun = vec2f(dot(frame.sun, right), dot(frame.sun, up));
-      relief_light = 1 - near * sunk(uv, 1 - share, to_sun / max(dot(frame.sun, s.geometry_normal), .1) * depth / SCAN_SPAN, layer, channel, dx, dy);
+      relief_light = 1 - near * sunk(uv, 1 - share, to_sun / max(dot(frame.sun, s.geometry_normal), .1) * depth / SCAN_SPAN, varies, layer, channel, dx, dy);
     }
   }
 
   let texel = vec2f(SCAN_TEXEL, 0);
-  let here = textureSampleGrad(scans, repeating, uv, layer, dx, dy)[channel];
-  let beside = textureSampleGrad(scans, repeating, uv + texel, layer, dx, dy)[channel];
-  let over = textureSampleGrad(scans, repeating, uv + texel.yx, layer, dx, dy)[channel];
+  let here = scan_at(uv, varies, layer, channel, dx, dy);
+  let beside = scan_at(uv + texel, varies, layer, channel, dx, dy);
+  let over = scan_at(uv + texel.yx, varies, layer, channel, dx, dy);
   var detail = here - .5;
   var slope = (vec2f(beside, over) - here) * (.4 + near * relief * 1.6);
   if (is_sculpted) {

@@ -30,7 +30,8 @@ wall :: proc(g: ^Node, tiles: ^Material, x, z, length, yaw: f64) {
 	box(face, DARK, 0, HEIGHT / 2, -.08, length, HEIGHT, .15)
 	front := sheet(face, tiles, 0, HEIGHT / 2, 0, length, HEIGHT)
 	for &uv in front.geometry.uvs {
-		uv.x *= f32(length / TILES_WIDTH)
+		// The shader makes the tiles of each picture differ, and so those of each wall.
+		uv.x = uv.x * f32(length / TILES_WIDTH) + f32(math.mod(math.floor(abs(x * 31 + z * 17 + yaw * 7)), 64))
 	}
 	box(face, DARK, 0, .06, .012, length, .12, .03)
 }
@@ -46,6 +47,7 @@ shell :: proc(g: ^Node) {
 		relief        = 1,
 		roughness_map = File("wall-tiles-depth"),
 		depth         = .012,
+		cells         = {6, 16},
 		roughness     = 1,
 		scan          = scan(.Metal, 29),
 	})
