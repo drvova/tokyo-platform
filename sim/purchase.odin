@@ -279,7 +279,7 @@ world_drink :: proc "contextless" (w: ^World) {
 @(private, require_results)
 fetch :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotation, traveled: f64) {
 	// From the middle of the machine, and how far the right hand is beside the player's middle.
-	AWAY, ASIDE :: .75, .16
+	AWAY, ASIDE :: .86, .16
 	LONGEST_WAY :: 2
 	DOWN :: -.95
 	p, player := &w.purchase, &w.player

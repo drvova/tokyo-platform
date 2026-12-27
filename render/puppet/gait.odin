@@ -173,7 +173,9 @@ gait :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, portrait: f64) {
 	sway := walk * sin(steps.cycle + .53 * run)
 	hip_yaw := .29 * bearing
 	twist := walk * progress * cos(steps.cycle + .61 * run)
-	sit := .11 * crouch * size
+	// Down to the tray of a machine, which an arm does not get to from a crouch alone.
+	stoop := crouch * motion.hold.reaching * (1 - motion.hold.inside)
+	sit := (.11 * crouch + .05 * stoop) * size
 	// Walk over the support leg. At a run the knee compresses under
 	// load and the pelvis reaches its high point during flight instead.
 	walking := .045 + .029 * cos(2 * steps.cycle - .26)
@@ -187,7 +189,7 @@ gait :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, portrait: f64) {
 		.015 + .011 * cos(2 * steps.cycle - .26) + .027 * run,
 		side,
 	)
-	drop := size * (.009 + .31 * crouch + .0025 * breath + walk * bounce)
+	drop := size * (.009 + .31 * crouch + .13 * stoop + .0025 * breath + walk * bounce)
 	transfer := lerp(.026 - .015 * run, .012, pivoting) * sway
 	bias := size * .023 * steps.lateral * travel
 	shift := size * (.039 * balance + transfer * along) + bias
@@ -205,7 +207,7 @@ gait :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, portrait: f64) {
 	m.pose[.Hips] = vrm.turn(0, turn, front * roll)
 
 	// Counter-rotate the ribcage and let the head stay nearly level.
-	lean := .028 + (.063 * walk + .22 * drive) * lerp(1, .34 + .52 * steps.forward, portrait) + .52 * crouch + .012 * breath + bow - .05 * seated
+	lean := .028 + (.063 * walk + .22 * drive) * lerp(1, .34 + .52 * steps.forward, portrait) + .52 * crouch + .5 * stoop + .012 * breath + bow - .05 * seated
 	chest := (.094 + .054 * run) * twist * (1 - .59 * side) + .031 * balance
 	tilt := lerp(f64(.015), -.024, portrait) * sway + .032 * balance + steer * (.012 + .025 * travel)
 	m.pose[.Spine] = conj(m.pose[.Hips]) * vrm.turn(lean * front, chest + .095 * steer, -tilt * front)

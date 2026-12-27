@@ -182,7 +182,7 @@ lying :: proc "contextless" (m: vending.Machine, d: Drop) -> Lying {
 	about := linalg.quaternion_angle_axis_f64
 	X, Y, Z :: [3]f64{1, 0, 0}, [3]f64{0, 1, 0}, [3]f64{0, 0, 1}
 	turn := about(m.side * math.PI / 2, Y) * about(d.angles.z, Z) * about(d.angles.y, Y) * about(d.angles.x, X)
-	// Its top is to the right.
-	turn *= about(-math.PI / 2, Z)
+	// Its top is to the left, where the thumb of the hand that takes it is.
+	turn *= about(math.PI / 2, Z)
 	return {vending.place_of(m, d.at) - d.half * linalg.quaternion_mul_vector3(turn, Y), turn}
 }
