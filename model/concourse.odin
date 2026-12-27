@@ -136,7 +136,7 @@ hanging :: proc(g: ^Node, front, back: ^Material, z, width, height: f64) {
 	y := HEIGHT - .12 - height / 2
 	slab(g, DARK, 0, y, z, width + .06, height + .06, .12, .012)
 	for s in ([?]f64{-1, 1}) {
-		sheet(g, front if s > 0 else back, 0, y, z + s * .063, width, height, 0 if s > 0 else math.PI)
+		raise(sheet(g, front if s > 0 else back, 0, y, z + s * .063, width, height, 0 if s > 0 else math.PI))
 		rod(g, STEEL, s * width * .35, y + height / 2, z, s * width * .35, HEIGHT, z, .016)
 	}
 }
@@ -225,7 +225,7 @@ build_concourse :: proc(scene: ^Node, posters: [4]^Material) -> ^Node {
 		z := -24.2 - f64(i) * 1.35
 		x := CONCOURSE_HALF_WIDTH - .03
 		box(g, STEEL, x, 1.5, z, .04, 1.38, 1.02)
-		sheet(g, poster, x - .022, 1.5, z, .93, 1.28, -math.PI / 2)
+		relief(g, Carving(int(Carving.Journey) + i), poster, x - .022, 1.5, z, .93, 1.28, -math.PI / 2)
 	}
 	// Only the half that tells the way to either exit.
 	box(g, DARK, 0, 1.9, BACK + .06, 2.06, .86, .1)
@@ -233,5 +233,6 @@ build_concourse :: proc(scene: ^Node, posters: [4]^Material) -> ^Node {
 	for &uv in ways.geometry.uvs {
 		uv.x = .51 + uv.x * .49
 	}
+	raise(ways)
 	return g
 }

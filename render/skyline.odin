@@ -6,7 +6,7 @@ import "vendor:wgpu"
 @(private = "file")
 ACROSS :: 34
 @(private = "file")
-CORNERS :: 30
+CORNERS :: 12 * 30
 
 @(private, require_results)
 skyline_pipeline :: proc() -> wgpu.RenderPipeline {

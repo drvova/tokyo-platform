@@ -30,15 +30,16 @@ cut_tiles :: proc(material: ^Material, columns, rows: int) -> Tiles {
 	return {material, planes, columns, rows}
 }
 
-panel :: proc(parent: ^Node, tiles: Tiles, tile: int, x, y, z, width, height: f64, yaw := 0.0) {
+panel :: proc(parent: ^Node, tiles: Tiles, tile: int, x, y, z, width, height: f64, yaw := 0.0) -> ^Node {
 	part := put(parent, tiles.planes[tile], tiles.material, {x, y, z}, {0, yaw, 0})
 	part.scale = {width, height, 1}
+	return part
 }
 
-// The bays of `facade_tiles` with their windows set into the wall, for buildings that one sees well.
+// The bays of `facade_tiles` with their windows set into the wall, in detail unless they are `far`.
 // `room` in art/city.odin paints the same windows.
 @(require_results)
-bay_tiles :: proc(facades: Tiles) -> Tiles {
+bay_tiles :: proc(facades: Tiles, far: bool) -> Tiles {
 	bays := facades
 	bays.planes = slice.clone(facades.planes)
 	for &bay, i in bays.planes {
@@ -48,8 +49,9 @@ bay_tiles :: proc(facades: Tiles) -> Tiles {
 		which: Carving
 		switch {
 		case variant == 7: continue // A blind wall.
-		case variant == 6: which = .Bathroom
-		case is_office:    which = .Office
+		case variant == 6: which = .Far_Bathroom if far else .Bathroom
+		case is_office:    which = .Far_Office if far else .Office
+		case far:          which = .Far_Low_Doors if is_low else .Far_Doors
 		case variant == 5: which = .Low_Shutter if is_low else .Shutter
 		case:              which = .Low_Doors if is_low else .Doors
 		}

@@ -352,7 +352,6 @@ arch_letters :: proc(c: Canvas, words: string, color: Color) {
 	align(c, .Center, .Middle)
 	for letter, i in letters {
 		x := step * (f64(i) + .5)
-		squeezed(c, letter, x + 6, 135, 200, step * .9, 0x564739ff, 900, FAMILY)
 		squeezed(c, letter, x, 119, 200, step * .9, color, 900, FAMILY)
 	}
 }

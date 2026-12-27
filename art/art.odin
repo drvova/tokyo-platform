@@ -104,14 +104,26 @@ pictures := [model.Artwork]Picture{
 	.Ticket_Machine          = {640, 480, ticket_machine},
 }
 
+// The large letters of these are made of solid material too.
+@(private="file")
+RAISED :: bit_set[model.Artwork; u128]{
+	.Exit, .Platform_End, .Koenji_Local, .Local_Line, .Name_West, .Name_East, .Line_To_Tachikawa, .Line_To_Tokyo,
+	.Way_Out, .Column_Name, .Emergency_Stop, .Clock_Dial, .Ticket_Gates, .To_Platforms,
+	.Poster_Journey, .Poster_Noodles, .Poster_Festival, .Poster_Fares,
+	.Billboards, .Projecting_Signs, .Arch_Koenji, .Arch_Junjo,
+}
+
 // For the model to draw with.
-PAINTER :: model.Painter{paint, new_sheet, place}
+PAINTER :: model.Painter{paint, new_sheet, place, raised_letters}
 
 // Draw on a new canvas, continuing with the generator of the parts around the picture.
 @(require_results)
 paint :: proc(artwork: model.Artwork, seed: ^model.Random) -> (id: model.Picture_Id, size: [2]i32) {
 	picture := pictures[artwork]
 	c := new_canvas(picture.width, picture.height)
+	if artwork in RAISED {
+		prints[c] = {}
+	}
 	picture.draw(c, seed)
 	return c, {picture.width, picture.height}
 }
@@ -129,6 +141,11 @@ forget :: proc() {
 	}
 	delete(contexts)
 	contexts = nil
+	for _, letters in prints {
+		delete(letters)
+	}
+	delete(prints)
+	prints = nil
 }
 
 @(private="file")

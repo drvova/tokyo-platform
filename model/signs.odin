@@ -41,7 +41,7 @@ suspend :: proc(parent: ^Node, x: f64, z: f64, w: f64, h: f64, front, back: ^Mat
 		box(g, SEAL, 0, 0, dir * .087, w - .043, h - .044, .008)
 		face := front if dir == 1 else back
 		face.decal = true
-		sheet(g, face, 0, 0, dir * .092, w - .063, h - .062, 0 if dir == 1 else math.PI)
+		raise(sheet(g, face, 0, 0, dir * .092, w - .063, h - .062, 0 if dir == 1 else math.PI))
 		for side in ([?]f64{-1, 1}) {
 			for top in ([?]f64{-1, 1}) {
 				sx := side * (w / 2 - .016)
@@ -72,7 +72,7 @@ clock :: proc(g: ^Node, z: f64, dial: ^Material) {
 	for sign in ([?]f64{-1, 1}) {
 		rod(body, FRAME, 0, 0, sign * .092, 0, 0, sign * .123, .27, 48)
 		face := group(body, 0, 0, sign * .124, 0 if sign > 0 else math.PI)
-		sheet(face, dial, 0, 0, 0, .52, .52)
+		raise(sheet(face, dial, 0, 0, 0, .52, .52))
 		for entry in ([?][3]f64{{5.4 / 12, .152, .011}, {24. / 60, .218, .008}, {46. / 60, .23, .003}}) {
 			frac, len, radius := expand_values(entry)
 			mat := Paint{0xee512a, .65, .1, 0} if radius < .005 else SEAL
@@ -93,7 +93,7 @@ columns :: proc(g: ^Node) {
 			side := group(g, .201 * sign, 0, f64(i) * 8, math.PI * .5 * sign)
 			if i % 3 != 0 || sign < 0 {
 				box(side, TRIM, 0, 1.745, 0, .218, 1.141, .032)
-				sheet(side, plate, 0, 1.745, .017, .211, 1.127)
+				raise(sheet(side, plate, 0, 1.745, .017, .211, 1.127))
 			} else {
 				box(side, SILVER, 0, 2.12, .025, .027, 1.94, .039)
 				slab(side, Paint{0xd35013, .65, .1, 0}, 0, 1.29, .09, .247, .377, .21, .015)
@@ -101,7 +101,7 @@ columns :: proc(g: ^Node) {
 				rod(side, Paint{0xf1ba22, .65, .1, 0}, 0, 1.31, .195, 0, 1.31, .219, .084, 24)
 				rod(side, Paint{0xdb1917, .25, .13, .27}, 0, 1.31, .219, 0, 1.31, .253, .054, 20)
 				box(side, SILVER, 0, 1.66, .042, .368, .248, .023)
-				sheet(side, warning, 0, 1.66, .055, .36, .231)
+				raise(sheet(side, warning, 0, 1.66, .055, .36, .231))
 			}
 		}
 	}

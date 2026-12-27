@@ -28,10 +28,10 @@ walls := [8]Paint{
 }
 
 City :: struct {
-	rand:                                    Random,
-	facades, bays, boards, projecting_signs: Tiles,
-	fan:                                     ^Material,
-	next_board:                              int,
+	rand:                                              Random,
+	facades, bays, far_bays, boards, projecting_signs: Tiles,
+	fan:                                               ^Material,
+	next_board:                                        int,
 }
 
 billboard :: proc(city: ^City, g: ^Node, w: f64, h: f64, index: int) {
@@ -45,7 +45,7 @@ billboard :: proc(city: ^City, g: ^Node, w: f64, h: f64, index: int) {
 		box(g, SHADE, x, h + height + 1.07, .16, .44, .1, .18, -.35)
 	}
 	box(g, METAL, 0, h + height * .5 + .78, -.46, width + .09, height + .09, .2)
-	panel(g, city.boards, index, 0, h + height * .5 + .78, -.349, width, height)
+	raise(panel(g, city.boards, index, 0, h + height * .5 + .78, -.349, width, height))
 }
 
 equipment :: proc(rand: ^Random, g: ^Node, w: f64, d: f64, h: f64, style: int) {
@@ -144,7 +144,7 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 	} else {
 		box(g, ROOF, .21 * w, h + .98, -.61 * d, .37 * w, 1.96, 4)
 	}
-	fronts := city.bays if detailed else city.facades
+	fronts := city.bays if detailed else city.far_bays
 	for floor in 0 ..< floors {
 		y := story * f64(floor)
 		cy := y + story / 2
@@ -184,7 +184,7 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 			width := min(w - .32, 6)
 			y := min((3 + f64(index % 2)) * story, h - 1.04)
 			box(g, METAL, 0, y, .46, width + .1, width * .25 + .1, .28)
-			panel(g, city.boards, index, 0, y, .612, width, width * .25)
+			raise(panel(g, city.boards, index, 0, y, .612, width, width * .25))
 		}
 		direction := 1.0 if random(rand) < .5 else -1
 		tip := direction * (w * .5 - .23)
@@ -194,8 +194,30 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 		}
 		box(g, METAL, tip, anchor, .82, .28, 4.67, 1.14)
 		for face in ([?]f64{1, -1}) {
-			panel(g, city.projecting_signs, index, tip + face * .149, anchor, .82, 1.08, 4.52, face * HALF_TURN)
+			raise(panel(g, city.projecting_signs, index, tip + face * .149, anchor, .82, 1.08, 4.52, face * HALF_TURN))
 		}
+	}
+}
+
+Tower :: struct {
+	shape:   ^Geometry,
+	surface: ^Material,
+}
+
+// With a parapet around its roof, and a machine room, a tank and a mast on it.
+high_rise :: proc(scene: ^Node, tower: Tower, x, z, w, h, d: f64) {
+	g := group(scene, x, GROUND, z)
+	put(g, tower.shape, tower.surface, {0, h / 2, 0}).scale = {w, h, d}
+	for side in ([?]f64{-1, 1}) {
+		box(g, ROOF, 0, h + .45, side * (d / 2 - .15), w, .9, .3)
+		box(g, ROOF, side * (w / 2 - .15), h + .45, 0, .3, .9, d - .6)
+	}
+	box(g, ROOF, w * .14, h + 2, d * .08, w * .42, 4, d * .6)
+	box(g, SHADE, w * .14, h + 4.1, d * .08, w * .42 + .5, .2, d * .6 + .5)
+	rod(g, BUFF, -w * .27, h + .6, -d * .2, -w * .27, h + 3.1, -d * .2, 1.3, 12)
+	rod(g, METAL, w * .2, h + 4.2, 0, w * .2, h + 11, 0, .11, 5)
+	for y in ([?]f64{8, 9.4}) {
+		box(g, METAL, w * .2, h + y, 0, 1.5, .09, .09)
 	}
 }
 
@@ -208,13 +230,16 @@ build_city :: proc(scene: ^Node) {
 		projecting_signs = projecting_sign_tiles(),
 		fan              = label(.Air_Conditioner),
 	}
-	city.bays = bay_tiles(city.facades)
+	city.bays, city.far_bays = bay_tiles(city.facades, false), bay_tiles(city.facades, true)
 	rand := &city.rand
-	// A whole building per box beyond the first two blocks. This keeps the
+	// A whole building per part beyond the first two blocks. This keeps the
 	// disappearing silhouettes dense without thousands of tiny panes.
-	towers: [4]^Material
-	for tower, i in ([4]Artwork{.High_Rise_1, .High_Rise_4, .High_Rise_5, .High_Rise_6}) {
-		towers[i] = new_material({color_map = picture(tower, rand), roughness = .48, metalness = .24, scan = scan(.Mineral, u32(i))})
+	towers: [4]Tower
+	for artwork, i in ([4]Artwork{.High_Rise_1, .High_Rise_4, .High_Rise_5, .High_Rise_6}) {
+		towers[i] = {
+			carving(.Ribbon_Tower if artwork == .High_Rise_6 else .Tower),
+			new_material({color_map = picture(artwork, rand), roughness = .48, metalness = .24, scan = scan(.Mineral, u32(i))}),
+		}
 	}
 	for side in ([?]f64{1, -1}) {
 		// North plaza and the low-rise blocks west of it leave a view of the
@@ -238,8 +263,7 @@ build_city :: proc(scene: ^Node) {
 				x := (76 if side > 0 else 85) + f64(row) * 38 + range(rand, 0, 9)
 				h := range(rand, 12, .397 * x) if side > 0 else range(rand, 17, 46 + 13 * f64(row))
 				tower := towers[pick(rand, len(towers))]
-				box(scene, tower, side * x, GROUND + h / 2, z, range(rand, 14, 24), h, range(rand, 11, 17))
-				box(scene, ROOF, side * (x + 3), h + GROUND + 2, z + 1, 7.3, 4, 9)
+				high_rise(scene, tower, side * x, z, range(rand, 14, 24), h, range(rand, 11, 17))
 			}
 		}
 	}
@@ -247,7 +271,7 @@ build_city :: proc(scene: ^Node) {
 		for i in -3 ..= 3 {
 			h := range(rand, 18, 46)
 			tower := towers[pick(rand, len(towers))]
-			box(scene, tower, f64(i) * 18, GROUND + h / 2, end * range(rand, 201, 246), range(rand, 12, 16), h, range(rand, 11, 19))
+			high_rise(scene, tower, f64(i) * 18, end * range(rand, 201, 246), range(rand, 12, 16), h, range(rand, 11, 19))
 		}
 	}
 	// Slender buildings enclosing the pedestrian street behind the arch.
@@ -272,9 +296,9 @@ build_city :: proc(scene: ^Node) {
 			box(wing, walls[style], 0, y - 1.37, .16, 5.28, .28, .54)
 		}
 		box(wing, METAL, 0, 6.8, .42, 5.13, 1.31, .14)
-		panel(wing, city.boards, 3 if side == -1 else 10, 0, 6.8, .5, 5.01, 1.23)
+		raise(panel(wing, city.boards, 3 if side == -1 else 10, 0, 6.8, .5, 5.01, 1.23))
 		box(wing, METAL, -side * 2.36, 9, .64, 1.02, 4.12, .37)
-		panel(wing, city.projecting_signs, 3 if side == -1 else 10, -side * 2.36, 9, .848, .94, 4.02)
+		raise(panel(wing, city.projecting_signs, 3 if side == -1 else 10, -side * 2.36, 9, .848, .94, 4.02))
 	}
 
 	// Two late-Showa houses with a deep eave and standing-seam roofs.

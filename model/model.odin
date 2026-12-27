@@ -111,4 +111,6 @@ forget :: proc() {
 	obstacles = nil
 	lamps = nil
 	goods = {}
+	forget_carvings()
+	forget_letters()
 }

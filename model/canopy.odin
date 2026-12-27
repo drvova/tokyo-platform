@@ -257,7 +257,7 @@ opposite :: proc(root: ^Node) -> ^Node {
 		}
 		if math.mod(z, 16) != 0 {
 			box(local, IRON, 1.7, 2.74, z, .23, .739, 2.24)
-			box(local, local_line, 1.823, 2.74, z, 2.17, .678, .014, 0, math.PI / 2)
+			raise(box(local, local_line, 1.823, 2.74, z, 2.17, .678, .014, 0, math.PI / 2))
 			for t in ([?]f64{-1, 1}) {
 				rod(local, IRON, 1.7, 2.98, z + t * .908, 1.7, 3.906, z + t * .908, .024)
 			}

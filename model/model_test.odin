@@ -5,6 +5,7 @@ import "base:runtime"
 import "core:fmt"
 import "core:math/linalg"
 import "core:reflect"
+import "core:slice"
 import "core:strings"
 import "core:testing"
 
@@ -174,6 +175,10 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 			return Picture_Id(pictures)
 		},
 		place = proc(sheet, picture: Picture_Id, at, size: [2]i32, margin: i32) {},
+		prints = proc(picture: Picture_Id) -> []Print {
+			letter, _ := find_letter('高', true)
+			return slice.clone([]Print{{letter, {40, 80}, {60, 70}}})
+		},
 	}
 	scene := Scene{root = new_node()}
 	for step in station {
@@ -181,6 +186,7 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 	}
 	expect_sound(t, scene.root, 60)
 	expect_bevels_leave_no_gap(t)
+	expect_letters_stand_on_their_print(t)
 	expect_every_scan(t, scene.root)
 	testing.expect(t, len(obstacles) > 0)
 	expect_stairs_lead_somewhere(t)
@@ -346,4 +352,49 @@ expect_bevels_leave_no_gap :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, linalg.length(sum) < 1e-6, "The box is open")
 	testing.expect(t, volume < .028 && volume > .0275)
+}
+
+// Both on a sheet and on a poster that is not flat, with its triangles turned the right way and their
+// paint from the place of the picture that they are over.
+@(private = "file")
+expect_letters_stand_on_their_print :: proc(t: ^testing.T) {
+	for serif in ([?]bool{false, true}) {
+		kanji, ok := find_letter('高', serif)
+		testing.expect(t, ok && abs(kanji.advance - 1) < .001, "An em is not the width of a kanji")
+	}
+	WIDTH, HEIGHT :: 2, .5
+	print := label(.Exit)
+	root := new_node()
+	signs := [2]^Node{sheet(root, print, 0, 0, 0, WIDTH, HEIGHT), relief(root, .Festival, print, 0, 0, 0, WIDTH, HEIGHT)}
+	raise(signs[0])
+	for sign in signs {
+		testing.expect_value(t, len(sign.children), 1)
+		letters := sign.children[0]
+		g := letters.geometry
+		at := placement(letters)
+		highest, front, turned: f64
+		for i := 0; i < len(g.indices); i += 3 {
+			p: [3][3]f64
+			for &corner, k in p {
+				index := g.indices[i + k]
+				corner = at.axes * widen(g.positions[index]) + at.origin
+				highest = max(highest, corner.z)
+				place := widen(g.positions[index]).xy + .5
+				uv := [2]f64{f64(g.uvs[index].x), f64(g.uvs[index].y)}
+				testing.expect(t, linalg.length(uv - place) < .02, "The paint is from elsewhere")
+			}
+			face := linalg.cross(p[1] - p[0], p[2] - p[0]) / 2
+			front += face.z
+			normal := linalg.transpose(linalg.inverse(at.axes)) * widen(g.normals[g.indices[i]])
+			if linalg.dot(face, normal) < 0 {
+				turned += linalg.length(face)
+			}
+		}
+		// Letters of 70 pixels are .07 of that deep.
+		depth := HEIGHT * 70 * .07 / f64(print.color_map.(Picture).size.y)
+		on_flat := abs(highest - depth) < 1e-4
+		testing.expectf(t, on_flat if sign == signs[0] else highest > depth, "%v high, not %v", highest, depth)
+		// Slivers in the narrowest corners are.
+		testing.expectf(t, front > .001 && turned < front * .01, "%v of %v is turned around", turned, front)
+	}
 }
