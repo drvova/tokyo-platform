@@ -96,7 +96,6 @@ pictures := [model.Artwork]Picture{
 	.Car_12                  = {128, 128, proc(c: Canvas, _: ^Random) {car_number(c, "12")}},
 	.Wreck_Badge             = {640, 118, wreck_badge},
 	.Foliage                 = {1024, 1024, foliage},
-	.Bark                    = {512, 512, bark},
 	.Leaf_Sprays             = {1536, 1536, leaf_sprays},
 	.Ticket_Gates            = {1280, 256, ticket_gates},
 	.To_Platforms            = {1536, 320, to_platforms},

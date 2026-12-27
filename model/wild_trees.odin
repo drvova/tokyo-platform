@@ -20,7 +20,14 @@ plant_grove :: proc(group: ^Node) -> (grove: Grove) {
 	grove = {
 		group  = group,
 		rand   = 62631,
-		bark   = new_material({color_map = picture(.Bark, repeats = true), roughness = .91, scan = scan(.Mineral, 1), organic = true}),
+		bark   = new_material({
+			color_map  = File("bark_brown_02"),
+			normal_map = File("bark_brown_02-normal"),
+			relief     = 1.3,
+			roughness  = 1,
+			scan       = scan(.Mineral, 1),
+			organic    = true,
+		}),
 		leaves = new_material({
 			color_map        = picture(.Leaf_Sprays),
 			roughness        = .83,
@@ -65,6 +72,9 @@ fan_geometry :: proc(variant: int, near: bool) -> ^Geometry {
 @(private="file")
 limb :: proc(grove: ^Grove, path: [][3]f64, base, tip: f64, sides: int) {
 	m := new_mold()
+	// The bark is a meter wide. It has to meet itself, and is finer on what is thinner.
+	girth := math.TAU * base
+	repeats := max(1, math.round(girth))
 	distance := 0.0
 	normal := [3]f64{1, 0, 0}
 	if abs(linalg.normalize(path[1] - path[0]).x) > .85 {
@@ -83,7 +93,7 @@ limb :: proc(grove: ^Grove, path: [][3]f64, base, tip: f64, sides: int) {
 			a := math.TAU * f64(k) / f64(sides)
 			radius := r * (1 + .105 * math.cos(5 * a + t * 1.86) + .087 * math.sin(3 * a + t))
 			vertex(&m, point + normal * (radius * math.cos(a)) + across * (radius * math.sin(a)))
-			append(&m.uvs, [2]f32{f32(f64(k) / f64(sides)), f32(distance / (base * 4 + .75))})
+			append(&m.uvs, [2]f32{f32(repeats * f64(k) / f64(sides)), f32(repeats * distance / girth)})
 			if k > 0 && j > 0 {
 				i := j * (sides + 1) + k
 				triangle(&m, i - sides - 2, i - sides - 1, i)
