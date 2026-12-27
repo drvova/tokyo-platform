@@ -25,9 +25,9 @@ reads_every_layer :: proc(t: ^testing.T) {
 	defer destroy(texture)
 	testing.expect_value(t, err, Error.None)
 	testing.expect_value(t, texture.format, Format.BC5_Unorm)
-	testing.expect_value(t, texture.layers, 110 / 2)
-	testing.expect_value(t, len(texture.levels[0]), 384 * 384 * 110 / 2)
-	testing.expect_value(t, len(texture.levels[5]), 3 * 3 * BLOCK_BYTES * 110 / 2)
+	testing.expect_value(t, texture.layers, 112 / 2)
+	testing.expect_value(t, len(texture.levels[0]), 384 * 384 * 112 / 2)
+	testing.expect_value(t, len(texture.levels[5]), 3 * 3 * BLOCK_BYTES * 112 / 2)
 }
 
 @(test)

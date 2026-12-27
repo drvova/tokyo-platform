@@ -24,6 +24,7 @@ Material :: struct {
 	opacity, roughness, metalness:    f64,
 	glow:                             f64, // Times `glow_map`.
 	relief:                           f64, // Strength of `normal_map`.
+	depth:                            f64, // Meters that the red of `roughness_map` goes down. Zero for none.
 	cutoff:                           f64, // Alpha up to which there is a hole. Zero for none.
 	color_map, normal_map:            Texture,
 	roughness_map, metalness_map:     Texture,

@@ -8,6 +8,8 @@ const SPAN = 1.4; // Meters until a surface repeats, as SCAN_SPAN in render/scan
 const LOWEST = -.010, HIGHEST = .002; // Meters that are black and white.
 const TILE = [.32, .45]; // Meters, with half of the joints around it.
 const TILES = 4; // Along each side of their picture.
+// The bed of the track. As in model/track.odin.
+const BED_SPAN = 2, BED_LOWEST = -.05, BED_HIGHEST = .02;
 
 let seed;
 const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -112,8 +114,8 @@ function glowing(name, build) {
 }
 
 // `extra` returns how many meters finer than the mesh a surface is higher.
-const height_of = (name, extra) => glowing(name, g =>
-  g.times(g.math('SUBTRACT', extra ? g.add(g.z, extra(g)) : g.z, LOWEST), 1 / (HIGHEST - LOWEST)));
+const height_of = (name, extra, lowest = LOWEST, highest = HIGHEST) => glowing(name, g =>
+  g.times(g.math('SUBTRACT', extra ? g.add(g.z, extra(g)) : g.z, lowest), 1 / (highest - lowest)));
 
 function wear(material) {
   for (const o of D.objects) {
@@ -229,24 +231,88 @@ async function tiles() {
 }
 
 // A plane that is larger than the picture, so that the edges of that are like all else.
-function ground(z) {
-  link('Ground', mesh_of(() => bpy.ops.mesh.primitive_plane_add({size: SPAN * 1.5})), [0, 0, z], [0, 0, 0], [1, 1, 1]);
+function ground(z, span = SPAN) {
+  link('Ground', mesh_of(() => bpy.ops.mesh.primitive_plane_add({size: span * 1.5})), [0, 0, z], [0, 0, 0], [1, 1, 1]);
 }
 
 // `count` of `meshes` strewn so that what leaves one side comes in at the other.
-function strew(meshes, count, place) {
+function strew(meshes, count, place, span = SPAN) {
   for (let i = 0; i < count; i++) {
-    const x = between(-.5, .5) * SPAN, y = between(-.5, .5) * SPAN;
+    const x = between(-.5, .5) * span, y = between(-.5, .5) * span;
     const {z, turn, scale} = place(i / count);
     const mesh = meshes[i % meshes.length], reach = Math.max(...scale);
-    for (const u of [-SPAN, 0, SPAN]) {
-      for (const v of [-SPAN, 0, SPAN]) {
-        if (Math.abs(x + u) < SPAN / 2 + reach && Math.abs(y + v) < SPAN / 2 + reach) {
-          link('Strewn', mesh, [x + u, y + v, z], turn, scale);
+    for (const u of [-span, 0, span]) {
+      for (const v of [-span, 0, span]) {
+        if (Math.abs(x + u) < span / 2 + reach && Math.abs(y + v) < span / 2 + reach) {
+          // Copies of one share a number, by which it can be colored.
+          const number = i * .618034 % 1;
+          link('Strewn', mesh, [x + u, y + v, z], turn, scale).color = [number, number, number, 1];
         }
       }
     }
   }
+}
+
+// Stone from a crusher: balls that planes have cut flat, heaped until they hide what is below.
+async function ballast() {
+  seed = 11;
+  await clear(BED_SPAN, BED_SPAN, 1024);
+  ground(BED_LOWEST, BED_SPAN);
+  const stones = Array.from({length: 14}, () => mesh_of(() => {
+    bpy.ops.mesh.primitive_ico_sphere_add({subdivisions: 4, radius: 1});
+    const cuts = Array.from({length: 13}, () => {
+      const height = between(-1, 1), turn = between(0, 2 * Math.PI), flat = Math.sqrt(1 - height * height);
+      return [flat * Math.cos(turn), flat * Math.sin(turn), height, between(.52, .82)];
+    });
+    for (const v of C.object.data.vertices) {
+      const p = v.co.toArray();
+      for (const [x, y, z, far] of cuts) {
+        const over = p[0] * x + p[1] * y + p[2] * z - far;
+        if (over > 0) {
+          p[0] -= over * x;
+          p[1] -= over * y;
+          p[2] -= over * z;
+        }
+      }
+      v.co = p;
+    }
+  }));
+  strew(stones, 9000, share => {
+    const size = .021 + .02 * random();
+    return {z: -.05 + share * .032 + between(-.004, .004), turn: [between(0, 6.3), between(0, 6.3), between(0, 6.3)],
+      scale: [size * between(.9, 1.35), size, size * between(.65, .95)]};
+  }, BED_SPAN);
+  const grain = g => g.math('SUBTRACT', g.node('TexNoise', {},
+    {'Vector': g.node('TexCoord').outputs.get('Object'), 'Scale': 7, 'Detail': 6, 'Roughness': .7}).outputs[0], .5);
+  wear(height_of('Height', undefined, BED_LOWEST, BED_HIGHEST));
+  await save('ballast-height', 24);
+  const image = scene().render.image_settings;
+  image.color_mode = 'RGB';
+  wear(glowing('Normal', g => {
+    const half = g.node('VectorMath', {operation: 'SCALE'}, {'Vector': g.node('NewGeometry').outputs.get('Normal'), 'Scale': .5});
+    const sum = g.node('VectorMath', {operation: 'ADD'});
+    g.feed(sum.inputs[0], half.outputs[0]);
+    sum.inputs[1].default_value = [.5, .5, .5];
+    return sum.outputs[0];
+  }));
+  await save('ballast-normal', 24);
+  // Gray stone, some of it brown or pale, dusted by the brakes, and dark between.
+  scene().view_settings.view_transform = 'Standard';
+  wear(glowing('Color', g => {
+    const ramp = g.node('ValToRGB', {}, {'Fac': g.node('ObjectInfo').outputs.get('Color')});
+    ramp.color_ramp.interpolation = 'CONSTANT';
+    const [first, last] = ramp.color_ramp.elements;
+    first.color = [.074, .075, .074, 1];
+    last.position = .9;
+    last.color = [.17, .162, .146, 1];
+    for (const [at, color] of [[.25, [.103, .101, .096, 1]], [.5, [.09, .079, .066, 1]], [.7, [.063, .066, .069, 1]]]) {
+      ramp.color_ramp.elements.new(at).color = color;
+    }
+    const open = g.node('AmbientOcclusion', {samples: 8}, {'Distance': .05}).outputs.get('AO');
+    const shade = g.times(g.add(1, g.times(grain(g), 1.3)), g.add(.22, g.times(open, .95)));
+    return g.node('VectorMath', {operation: 'SCALE'}, {'Vector': ramp.outputs.get('Color'), 'Scale': shade}).outputs[0];
+  }));
+  await save('ballast', 32);
 }
 
 const surfaces = {
@@ -334,12 +400,39 @@ const surfaces = {
       return g.add(-.0065, g.times(held, g.add(.0028, curl)), g.times(grain, g.add(.0026, g.times(held, -.002))));
     };
   },
+  // Rust that has lifted the paint in blisters, some of which burst.
+  blisters() {
+    ground(0);
+    return g => {
+      const bend = g.math('SUBTRACT', g.noise([20, 20], 2), .5);
+      const small = g.cells([34, 34], 'F1'), large = g.cells([13, 13], 'F1');
+      const where = g.step(g.noise([5, 5], 3), .42, .6);
+      const dome = (cell, size) => g.step(g.add(cell.distance, g.times(bend, .25)), size, .1);
+      const burst = g.times(g.step(large.color, .5, .52), dome(large, .34));
+      const grain = g.math('SUBTRACT', g.noise([110, 110], 4), .5);
+      return g.add(-.0035, g.times(g.times(dome(small, .55), where), .0022), g.times(dome(large, .5), .0035),
+        g.times(burst, -.0085), g.times(grain, g.add(.0009, g.times(burst, .004))));
+    };
+  },
+  // Bare metal that rust has eaten into, pit by pit.
+  pits() {
+    ground(0);
+    return g => {
+      const where = g.step(g.noise([6, 6], 5), .4, .62);
+      const pit = (cells, size) => g.step(g.cells([cells, cells], 'F1').distance, size, .12);
+      const grain = g.math('SUBTRACT', g.noise([100, 100], 5), .5);
+      const layer = g.step(g.noise([7, 7], 6), .5, .53);
+      return g.add(-.0008, g.times(g.times(pit(30, .5), where), -.0035), g.times(pit(58, .42), -.0014),
+        g.times(layer, -.0018), g.times(grain, .002));
+    };
+  },
 };
 
-const wanted = params.only ?? ['tiles', ...Object.keys(surfaces)];
+const whole = {tiles, ballast};
+const wanted = params.only ?? [...Object.keys(whole), ...Object.keys(surfaces)];
 for (const name of wanted) {
-  if (name === 'tiles') {
-    await tiles();
+  if (whole[name]) {
+    await whole[name]();
     continue;
   }
   await clear(SPAN, SPAN, 384);

@@ -18,12 +18,17 @@ Scan_Kind :: enum {
 	Sculpted, // As in `Sculpt`.
 }
 
-// What was sculpted for 2026. Two more take the place of the last two in 2126.
 Sculpt :: enum {
 	Boards, // Concrete cast between boards.
 	Gravel, // Washed out of concrete.
 	Trowel, // Plaster in strokes. It cracks and comes off.
 	Dressed, // Stone worked with a pick. Paint on it flakes.
+	// What the renderer makes of the last two in 2126.
+	Plaster,
+	Flakes,
+	// For metal.
+	Blisters, // Rust below its paint.
+	Pits, // Rust without any.
 }
 
 @(rodata)
@@ -65,9 +70,11 @@ kind_of :: proc(paint: Paint) -> Scan_Kind {
 	switch {
 	case paint.metalness >= .4, is_coated(paint):
 		return .Metal
+	case paint.metalness > .12 && paint.roughness >= .8:
+		return .Sculpted // Too rough for anything but rust.
 	case paint.metalness > .12:
 		return .Enamel
-	case light.r * .2126 + light.g * .7152 + light.b * .0722 < .1:
+	case light.r * .2126 + light.g * .7152 + light.b * .0722 < .1 && paint.roughness < .95:
 		return .Cloth
 	case paint.roughness >= .65:
 		return .Sculpted
@@ -89,6 +96,9 @@ scan_of :: proc(paint: Paint, at: [3]f64) -> Scan {
 	}
 	kind := kind_of(paint)
 	if kind == .Sculpted {
+		if paint.metalness > .12 {
+			return sculpt(.Blisters if seed % 2 == 0 else .Pits)
+		}
 		// Nobody paints washed gravel.
 		PAINTED :: [?]Sculpt{.Boards, .Trowel, .Dressed}
 		painted := PAINTED

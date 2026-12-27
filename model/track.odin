@@ -15,12 +15,13 @@ YELLOW :: Paint{0xc89235, .61, .17, 0}
 
 
 bed :: proc(group: ^Node, mat: ^Material, x: f64, z: f64, w: f64, d: f64, y: f64, seed: Random) {
+	SPAN :: 2 // Meters until the stones repeat, as in scripts/relief.js.
 	rand := seed
 	geometry := plane_geometry(w, d, 9, int(math.ceil(d * 1.6)))
 	for &position, i in geometry.positions {
 		slope := min(0, w / 2 - .68 - abs(f64(position.x)))
 		position.z = f32(slope * .3 + (random(&rand) - .5) * .04)
-		geometry.uvs[i] = {f32((x + f64(position.x)) / 3), f32((f64(position.y) - z) / 3)}
+		geometry.uvs[i] = {f32((x + f64(position.x)) / SPAN), f32((f64(position.y) - z) / SPAN)}
 	}
 	geometry.normals = average_normals(geometry.positions, geometry.indices)
 	put(group, geometry, mat, {x, y, z}, {-math.PI / 2, 0, 0})
@@ -68,34 +69,6 @@ sleepers :: proc(group: ^Node, x: f64) {
 	}
 }
 
-// Irregular loose ballast above the scanned surface.
-ballast :: proc(group: ^Node, x: f64) {
-	dice := Random(52642)
-	corners := octahedron_corners()
-	for tone in ([?]Color{0x6c6256, 0x494242, 0x88817a}) {
-		stones := new_mold()
-		for _ in 0 ..< 1050 {
-			cx := x + (random(&dice) - .5) * 2.86
-			cz := (random(&dice) - .5) * 112
-			if abs(cz - nearest(cz / .625) * .625) > .21 && abs(cx - x) < 1.06 {
-				continue
-			}
-			sin, cos := math.sincos(random(&dice) * 6.283)
-			rx := .017 + random(&dice) * .037
-			rz := .02 + random(&dice) * .042
-			ry := .014 + random(&dice) * .035
-			slope := (random(&dice) - .5) * .025
-			floor := -1.372 + random(&dice) * .022
-			for corner in corners {
-				px := rx * corner.x + slope * corner.y
-				pz := rz * corner.z
-				vertex(&stones, {cx + px * cos - pz * sin, floor + ry * corner.y, cz + pz * cos + px * sin})
-			}
-		}
-		put(group, cast_mold(stones), Paint{tone, .91, .025, 0}, 0)
-	}
-}
-
 equipment :: proc(group: ^Node, side: f64) {
 	x := 7.58 * side
 	box(group, AGED, x, -1.382, 0, .391, .32, 360)
@@ -133,11 +106,12 @@ equipment :: proc(group: ^Node, side: f64) {
 @(private="package")
 build_track :: proc(group: ^Node) {
 	gravel := new_material({
-		color_map  = File("ballast"),
-		normal_map = File("ballast-normal"),
-		relief     = 1.23,
-		roughness  = .92,
-		scan       = scan(.Mineral, 0),
+		color_map     = File("ballast"),
+		normal_map    = File("ballast-normal"),
+		roughness_map = File("ballast-depth"),
+		depth         = .07,
+		relief        = 1,
+		roughness     = .92,
 	})
 	for side in ([?]f64{-1, 1}) {
 		x := 5.99 * side
@@ -172,7 +146,6 @@ build_track :: proc(group: ^Node) {
 		}
 		rails(group, x)
 		sleepers(group, x)
-		ballast(group, x)
 		equipment(group, side)
 	}
 }

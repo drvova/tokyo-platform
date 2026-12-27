@@ -50,6 +50,8 @@ Textured_Finish :: struct {
 	wear:             Wear,
 	packed_metalness: f32,
 	scan:             u32,
+	depth:            f32,
+	_:                [3]f32,
 }
 
 // What 2126 has done to a surface. Matches the constants in ruin.wgsl.

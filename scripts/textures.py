@@ -20,8 +20,7 @@ HEIGHTS = {
 }
 
 # What scripts/relief.js sculpted for the array of scans, in the order of `Sculpt` in model/scans.odin.
-# The last two take the place of the two before them in 2126.
-SCULPTS = 'boards', 'gravel', 'trowel', 'dressed', 'plaster', 'flakes'
+SCULPTS = 'boards', 'gravel', 'trowel', 'dressed', 'plaster', 'flakes', 'blisters', 'pits'
 
 def read_hdr(path):
     """Read a Radiance file with run-length encoded rows as RGBA half floats."""
@@ -102,6 +101,10 @@ def pack(job):
             if name == 'tiles':
                 fmt = 'BC5_UNORM_BLOCK'
                 image = np.dstack([image[:, :, 0], np.asarray(Image.open(mask).convert('L'))])
+            elif name.endswith('-depth'):
+                fmt = 'BC5_UNORM_BLOCK'
+                rough = np.asarray(Image.open(mask).convert('RGB'))[:, :, 1] if mask else np.full((h, w), 255, 'uint8')
+                image = np.dstack([image[:, :, 0], rough])
             elif name.endswith('-normal'):
                 fmt = 'BC5_UNORM_BLOCK'
                 image = image[:, :, :2]
@@ -158,9 +161,13 @@ def inputs():
         yield key, path, mask if mask.exists() else HEIGHTS.get(key)
         if mask.exists():
             yield key+'-normal', path.with_name(path.name.replace('_diff_', '_nor_gl_')), None
-    yield 'ballast', source/'rails/Diffuse.jpg', source/'rails/AO.jpg'
-    yield 'ballast-normal', source/'rails/nor_gl.jpg', None
-    # Made by scripts/relief.js: the height of the tiles, and how open to the sky they are.
+    # Height, and roughness where there is a map of it.
+    yield 'bark_brown_02-depth', source/'surfaces/bark_brown_02_disp_1k.png', source/'surfaces/bark_brown_02_rough_1k.jpg'
+    # Made by scripts/relief.js.
+    yield 'ballast', source/'relief/ballast.png', None
+    yield 'ballast-normal', source/'relief/ballast-normal.png', None
+    yield 'ballast-depth', source/'relief/ballast-height.png', None
+    # The height of the tiles, and how open to the sky they are.
     yield 'tiles', source/'relief/tiles.png', source/'relief/tiles-open.png'
     # Made by scripts/wear.py.
     for path in sorted((source/'wear').glob('*.[jp][pn]g')):

@@ -301,22 +301,6 @@ torus_geometry :: proc(radius, tube: f64, sides, segments: int, arc: f64) -> ^Ge
 	return cast_mold(m)
 }
 
-// The corners of an octahedron of radius 1, three for each face.
-@(private, require_results)
-octahedron_corners :: proc() -> [24][3]f64 {
-	CORNERS := [6][3]f64{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}
-	FACES := [24]int{
-		0, 2, 4, 0, 4, 3, 0, 3, 5, 0, 5, 2,
-		1, 2, 5, 1, 5, 3, 1, 3, 4, 1, 4, 2,
-	}
-	corners: [24][3]f64
-	for &corner, i in corners {
-		// The order in which faces are cut into triangles.
-		corner = CORNERS[FACES[i / 3 * 3 + (i + 1) % 3]]
-	}
-	return corners
-}
-
 // The corners of a dodecahedron of radius 1, three for each of its triangles.
 @(private, require_results)
 dodecahedron_corners :: proc() -> [108][3]f32 {

@@ -39,9 +39,10 @@ facade_tiles :: proc() -> Tiles {
 		metalness_map = surfaces,
 		roughness     = 1,
 		metalness     = 1,
+		depth         = .16,
 		glow_map      = picture(.Facade_Lights),
 		glow          = .86,
-		scan          = scan(.Mineral, 9),
+		scan          = sculpt(.Trowel),
 		look          = .Facade,
 	}), 8, 8)
 }

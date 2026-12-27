@@ -8,7 +8,7 @@ const SCAN_SCULPTED_DEPTH = .012; // Meters from black to white, by scripts/reli
 // The last scan of Metal and of Enamel, by scan_counts in model/scans.odin.
 const SCAN_LAST_METAL = 41u;
 const SCAN_LAST_ENAMEL = 63u;
-// The first sculpt. In 2126 two others take the place of the last two of its kind.
+// The first of `Sculpt` in model/scans.odin. In 2126 the fifth and sixth take the place of the two before.
 const SCAN_SCULPTED = 105u;
 
 // How far brightness stands for height. Scratches and dust are marks on a smooth surface.
@@ -34,7 +34,7 @@ fn sunk(uv: vec2f, height: f32, rise: vec2f, layer: u32, channel: u32, dx: vec2f
 // the surface to what it meets there, and finer detail comes in.
 fn scanned(s: Surface, at: vec3f, kind: u32, strength: f32) -> Surface {
   let is_sculpted = kind >= SCAN_SCULPTED;
-  let scan = kind + select(0u, 2u, frame.is_future != 0 && kind >= SCAN_SCULPTED + 2);
+  let scan = kind + select(0u, 2u, frame.is_future != 0 && (kind - SCAN_SCULPTED) / 2 == 1);
   let facing = abs(s.geometry_normal);
   let is_flat = facing.y > .62;
   let right = select(vec3f(1, 0, 0), vec3f(0, 0, 1), facing.x > .7 && !is_flat);

@@ -14,7 +14,7 @@ walls := [8]Color{
 @(private)
 Layer :: enum {
 	Color,
-	Surface, // Roughness in green, metalness in blue.
+	Surface, // Height in red, roughness in green, metalness in blue.
 	Light,
 }
 
@@ -105,7 +105,7 @@ room :: proc(b: Bay, style, variant: int) {
 		left := x + 5 + span * f64(k)
 		width := span - 4
 		bay_shade(b, y, y + h, sky[:], left, y + 4, width, h - 9)
-		bay_rect(b, .Surface, 0xff3474ff, left, y + 4, width, h - 9)
+		bay_rect(b, .Surface, 0x003474ff, left, y + 4, width, h - 9)
 		if is_lit {
 			bay_rect(b, .Light, 0xb37239ff, left, y + 4, width, h - 9)
 		}
@@ -146,7 +146,7 @@ room :: proc(b: Bay, style, variant: int) {
 		for i := 4.0; i < h - 3; i += 5 {
 			bay_rect(b, .Color, 0xc3b9a8ff, x + 3, y + i, w - 6, 3)
 		}
-		bay_rect(b, .Surface, 0xffae32ff, x + 3, y + 3, w - 6, h - 6)
+		bay_rect(b, .Surface, 0x80ae32ff, x + 3, y + 3, w - 6, h - 6)
 		bay_rect(b, .Light, 0x000000ff, x + 3, y + 3, w - 6, h - 6)
 	}
 	bay_rect(b, .Color, 0x1016166e, x + 3, y + 2, w - 6, 6)

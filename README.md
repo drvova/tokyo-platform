@@ -69,8 +69,8 @@ The code says plainly what it does. This is what others call it, and where it is
 | Voxel LOD | Far plants | `plants_far.odin` |
 | Procedural geometry, vertex pulling | The far city, without any vertex or instance buffer | `skyline.wgsl` |
 | POM, triplanar mapping, detail normals | Height-mapped wear on painted surfaces, by the axis that a surface faces | `scans.wgsl` |
-| High-poly sculpts, height baking | Tiles with bevels, broken corners and cracks, and six seamless surfaces of concrete, plaster and stone, sculpted in Blender through [Baku](https://github.com/anomalyco/baku) and saved as true height | `scripts/relief.js` |
-| POM with self-shadowing | The view and the sun both go on into the joints and what has broken | `paving.wgsl`, `sunk` in `scans.wgsl` |
+| High-poly sculpts, height baking | Tiles with bevels, broken corners and cracks, a bed of 9,000 crushed stones with their normals and color, and eight seamless surfaces of concrete, plaster, stone and rust, sculpted in Blender through [Baku](https://github.com/anomalyco/baku) and saved as true height | `scripts/relief.js` |
+| POM with self-shadowing | The view and the sun both go on into the joints, between the stones of the track, into the bark and to the windows behind the walls | `paving.wgsl`, `sunk` in `scans.wgsl`, `sunk_in` in `textured.wgsl` |
 | Procedural PBR material | Bark grown by simulating how a trunk splits as it widens, with its own normals and roughness | `limb` in `model/wild_trees.odin`, [credits](CREDITS.md) |
 | Height blending | The height of grown mud and plaster decides where one covers the paving, and the other has come off the walls | `overgrown`, `ruined` in `ruin.wgsl` |
 | Anti-tiling, texture bombing | The mud is put together from different places of its picture | `scattered` in `ruin.wgsl` |
