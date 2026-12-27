@@ -59,8 +59,15 @@ fn scattered(map: texture_2d<f32>, at: vec2f) -> vec4f {
   let first = i + SEED;
   let across = dpdx(at);
   let along = dpdy(at);
-  return mix(textureSampleGrad(map, repeating, at + sin(vec2f(3, 7) * first), across, along),
-    textureSampleGrad(map, repeating, at + sin(vec2f(3, 7) * (first + 1)), across, along), smoothstep(.2, .8, patch_at - i));
+  let share = smoothstep(.3, .7, patch_at - i);
+  var color = vec4f();
+  if (share < 1) {
+    color += (1 - share) * textureSampleGrad(map, repeating, at + sin(vec2f(3, 7) * first), across, along);
+  }
+  if (share > 0) {
+    color += share * textureSampleGrad(map, repeating, at + sin(vec2f(3, 7) * (first + 1)), across, along);
+  }
+  return color;
 }
 
 fn overgrown(s: Surface) -> Surface {

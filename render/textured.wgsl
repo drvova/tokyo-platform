@@ -80,11 +80,12 @@ fn place_at(uv: vec2f, varies: Variation, dx: vec2f, dy: vec2f) -> Place {
   if (finish.cells.x > 0) {
     let grid = uv * finish.cells;
     let cell = floor(grid);
-    let column = min(floor(scramble(cell + SEED) * finish.cells.x), finish.cells.x - 1);
-    let turn = sign(vec2f(scramble(cell - SEED), scramble(cell + 3 * SEED)) - .5);
+    let random = seeded(cell);
+    let column = floor(random.x * finish.cells.x);
+    let turn = sign(random.yz - .5);
     let own = (vec2f(column, cell.y) + (grid - cell - .5) * turn + .5) / finish.cells;
     let height = textureSampleGrad(roughness_map, texels, own, dx * turn, dy * turn).r;
-    return Place(own, turn, height * mix(.86, 1., scramble(cell + 2 * SEED)), 1);
+    return Place(own, turn, height * mix(.86, 1., random.w), 1);
   }
   var first = Place(uv + varies.first, vec2f(1), -1, varies.depth);
   var second = Place(uv + varies.second, vec2f(1), -1, varies.depth);
@@ -182,7 +183,7 @@ fn surface(in: Varyings, place: Place, base: vec4f, front: bool) -> Surface {
   let roughness = finish.roughness * measured.x * mix(1, base.a, finish.packed_roughness);
   let metalness = finish.metalness * mix(1, measured.y, finish.packed_metalness);
   let bare = Surface(in.position, geometry_normal, normal, base.rgb * finish.tint, roughness, metalness, glow);
-  let s = scanned(bare, in.position - placement.origin, finish.scan, .8);
+  let s = scanned(bare, in.position - placement.origin, finish.scan, .8, varied(in.position - placement.origin, f32(finish.scan)));
   if (finish.wear == 0) {
     return s;
   }

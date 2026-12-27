@@ -412,6 +412,11 @@ fn speckle(at: vec2f) -> f32 {
 // What has happened to each place of a repeating surface follows from this. Another number is another station.
 const SEED = 2026.;
 
+// Four numbers from 0 to 1 for a `cell`, for the price of one.
+fn seeded(cell: vec2f) -> vec4f {
+  return fract(scramble(cell + SEED) * vec4f(.9999, 57.31, 911.7, 7919.3));
+}
+
 fn scramble(cell: vec2f) -> f32 {
   var h = bitcast<vec2u>(vec2i(cell)) * vec2u(0x9e3779b1, 0x85ebca77);
   h.x = (h.x ^ h.y ^ (h.x >> 15)) * 0xc2b2ae3d;

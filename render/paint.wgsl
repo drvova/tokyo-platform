@@ -72,7 +72,8 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
   let is_enamel = in.scan > SCAN_LAST_METAL && in.scan <= SCAN_LAST_ENAMEL;
   let is_plastic = in.scan <= SCAN_LAST_METAL && in.finish.y <= .2;
   let wear = select(1., .5, (is_enamel || is_plastic) && frame.is_future == 0);
-  let s = scanned(plain, in.position - placement.origin, in.scan, wear);
+  let varies = varied(in.position - placement.origin, f32(in.scan));
+  let s = scanned(plain, in.position - placement.origin, in.scan, wear, varies);
   if (frame.is_future != 0) {
     let old = ruined(s, RUINED);
     return seen_surface(shade(old, in.clip), old, in.clip);
@@ -82,8 +83,8 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
   let wall = select(in.position.xy, vec2f(along, in.position.y), facing.x > .7);
   let at = select(wall, vec2f(in.position.x, along), facing.y > .62);
   let fine = textureSample(asphalt, repeating, at * .78).g;
-  let stains = scattered(asphalt, at * vec2f(.21, .094)).g;
-  let cracks = scattered(abrasions, at * .4).r;
+  let stains = textureSample(asphalt, repeating, at * vec2f(.21, .094)).g * varies.depth;
+  let cracks = textureSample(abrasions, repeating, at * .4).r;
 
   var color = s.color;
   var roughness = s.roughness;

@@ -26,13 +26,13 @@ fn tile_random(cell: vec2f) -> f32 {
 // and pressed into its bed in its own way.
 fn tile_at(grid: vec2f, dx: vec2f, dy: vec2f) -> vec2f {
   let cell = floor(grid);
-  let pick = floor(tile_random(cell) * TILE_SIDE * TILE_SIDE);
+  let own = seeded(cell);
+  let pick = floor(own.x * TILE_SIDE * TILE_SIDE);
   let corner = vec2f(pick % TILE_SIDE, floor(pick / TILE_SIDE));
-  let turn = sign(vec2f(scramble(cell + SEED), scramble(cell - SEED)) - .5);
-  let level = mix(.94, 1., scramble(cell + 2 * SEED));
+  let turn = sign(own.yz - .5);
   let inside = (grid - cell - .5) * turn + .5;
   return textureSampleGrad(tiles, repeating, (corner + inside) / TILE_SIDE, dx * turn / TILE_SIDE, dy * turn / TILE_SIDE).rg
-    * vec2f(level, 1);
+    * vec2f(mix(.94, 1., own.w), 1);
 }
 
 struct Varyings {
@@ -88,12 +88,12 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let moved = (ground - flat_ground) / finish.span;
   // Each tile was cast from another part of the concrete. The joints hide where they meet.
   let cell = floor(grid);
-  let cast_from = vec2f(scramble(cell + 5 * SEED), scramble(cell - 5 * SEED));
+  let cast_from = seeded(cell).zw;
   let uv = in.uv + vec2f(moved.x, -moved.y) + cast_from;
   let base = textureSampleGrad(color_map, repeating, uv, uv_dx, uv_dy);
   let pits = textureSampleGrad(asphalt, repeating, flat_ground * .525 + cast_from, dpdx(flat_ground) * .525, dpdy(flat_ground) * .525).g;
-  let dirt = scattered(asphalt, flat_ground * .089).g;
-  let scuffs = scattered(abrasions, flat_ground * .126).r;
+  let dirt = textureSample(asphalt, repeating, flat_ground * .089).g;
+  let scuffs = textureSample(abrasions, repeating, flat_ground * .126).r;
 
   let random = tile_random(cell);
   let blur = min(abs(grid_dx) + abs(grid_dy), vec2f(.28));

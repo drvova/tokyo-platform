@@ -30,13 +30,11 @@ fn varied(at: vec3f, kind: f32) -> Variation {
   // Aslant, so that no wall or floor lies along the lines where this stays the same.
   let place = vec2f(at.x + at.y * .37, at.z - at.y * .61) + kind * vec2f(17.3, 5.9) + SEED;
   let patches = speckle(place * .8) * 7;
-  let patch_id = floor(patches) + kind * 11;
-  return Variation(part_of(patch_id), part_of(patch_id + 1), smoothstep(.35, .65, fract(patches)),
-    mix(.55, 1.4, speckle(place * .47 + 31)));
-}
-
-fn part_of(patch_id: f32) -> vec2f {
-  return vec2f(scramble(vec2f(patch_id, SEED)), scramble(vec2f(SEED, patch_id)));
+  let patch_id = floor(patches);
+  let first = seeded(vec2f(patch_id, kind));
+  let second = seeded(vec2f(patch_id + 1, kind));
+  let share = smoothstep(.4, .6, fract(patches));
+  return Variation(first.xy, second.xy, share, mix(.55, 1.4, mix(first.w, second.w, share)));
 }
 
 fn scan_at(uv: vec2f, varies: Variation, layer: u32, channel: u32, dx: vec2f, dy: vec2f) -> f32 {
@@ -66,8 +64,8 @@ fn sunk(uv: vec2f, height: f32, rise: vec2f, varies: Variation, layer: u32, chan
 
 // `kind` is a scan that counts from one, and zero is none. `at` is where the
 // surface is on the body that it moves with. From nearby it has depth: the view goes on below
-// the surface to what it meets there, and finer detail comes in.
-fn scanned(s: Surface, at: vec3f, kind: u32, full_strength: f32) -> Surface {
+// the surface to what it meets there, and finer detail comes in. `varies` is from `varied`.
+fn scanned(s: Surface, at: vec3f, kind: u32, full_strength: f32, varies: Variation) -> Surface {
   let is_sculpted = kind >= SCAN_SCULPTED;
   let scan = kind + select(0u, 2u, frame.is_future != 0 && (kind - SCAN_SCULPTED) / 2 == 1);
   let facing = abs(s.geometry_normal);
@@ -82,7 +80,6 @@ fn scanned(s: Surface, at: vec3f, kind: u32, full_strength: f32) -> Surface {
   }
   let layer = (scan - 1) / 2;
   let channel = (scan - 1) % 2;
-  let varies = varied(at, f32(scan));
   let strength = full_strength * varies.depth;
 
   // By the size of a pixel, so that a longer lens and a larger screen see it from farther.
