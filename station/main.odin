@@ -196,6 +196,7 @@ draw :: proc(dt: f64) {
 	t, o := &s.world.timeline, &s.world.output
 	render.set_eclipse(f32(t.seconds), f32(t.night), f32(t.disk), f32(t.impact_z))
 	render.use_mirrors(s.mirrors)
+	render.walk_to({f32(o.x), f32(o.y), f32(o.z)}, f32(dt))
 	render.draw_frame(
 		f32(o.camera_x),
 		f32(o.camera_y + o.shake_y),

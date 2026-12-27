@@ -70,10 +70,14 @@ The code says plainly what it does. This is what others call it, and where it is
 | Procedural geometry, vertex pulling | The far city, without any vertex or instance buffer | `skyline.wgsl` |
 | POM, triplanar mapping, detail normals | Height-mapped wear on painted surfaces, by the axis that a surface faces | `scans.wgsl` |
 | Procedural PBR material | Bark grown by simulating how a trunk splits as it widens, with its own normals and roughness | `limb` in `model/wild_trees.odin`, [credits](CREDITS.md) |
+| Height blending | The height of grown mud and plaster decides where one covers the paving, and the other has come off the walls | `overgrown`, `ruined` in `ruin.wgsl` |
+| Anti-tiling, texture bombing | The mud is put together from different places of its picture | `scattered` in `ruin.wgsl` |
 | Interior mapping | Furnished rooms behind the windows of the city, by a ray into a box without geometry | `rooms.wgsl` |
 | Clear coat | A second, sharper specular lobe over plastic and lacquered steel | `coated` in `paint.wgsl` |
+| Specular anti-aliasing | Bumps finer than a pixel spread the highlight, after Tokuyoshi and Kaplanyan | `reflected_with` in `station.wgsl` |
 | Foliage translucency, spherical normals | Leaves that let the sun through, and crowns lit as if they were round | `leaves.wgsl`, `round_off` in `model/street.odin` |
 | Vertex animation, wind | Gusts lean plants and crowns in the vertex shader | `sway.wgsl` |
+| Grass interaction | Ground cover bends away from the feet, and rises again behind them | `make_way` in `sway.wgsl`, `walk_to` in `render.odin` |
 | SSR and planar reflections | The water of 2126 | `water.wgsl`, `mirrors.odin` |
 | Caustics, Beer-Lambert absorption, Fresnel | Water and drinks | `water.wgsl`, `bottle.wgsl` |
 | TAA | Jittered, with reprojected and clamped history | `antialias.wgsl` |
@@ -81,6 +85,11 @@ The code says plainly what it does. This is what others call it, and where it is
 | AgX tone mapping | Highlights that pale without a shift in hue | `agx` in `film.wgsl` |
 | Auto-exposure, eye adaptation | A weighted log average of the picture, followed slowly and only in part | `meter.wgsl` |
 | CAS, contrast-adaptive sharpening | What TAA softened, held within the range of its neighbors | `crispness` in `film.wgsl` |
+| Chromatic aberration, vignette, lens distortion | A wide lens, more so while walking | `develop` in `film.wgsl` |
+| Interleaved gradient noise | Spreads the taps of shadows, occlusion and rays evenly over neighboring pixels | `pixel_noise` in `station.wgsl` |
+| Two-bone IK, foot placement | Legs that reach for a foot that stays where it landed | `puppet/gait.odin` |
+| Secondary motion, spring bones | Hair and clothes of the avatar | `vrm/spring.odin` |
+| Convolution reverb | The hall that the score plays in | `add_echo` in `audio/device_js.odin` |
 
 ### Splats, meshes and triangles on every GPU
 

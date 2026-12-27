@@ -13,6 +13,12 @@ from PIL import Image
 source = Path('texture-sources')
 output = Path('public/textures')
 
+# What alpha holds instead of roughness. The moss has room for the height of the plaster on the walls.
+HEIGHTS = {
+    'brown_mud_03': source/'surfaces/brown_mud_03_disp_1k.jpg',
+    'concrete_moss': source/'surfaces/plastered_stone_wall_disp_2k.jpg',
+}
+
 def read_hdr(path):
     """Read a Radiance file with run-length encoded rows as RGBA half floats."""
     header, data = path.read_bytes().split(b'\n\n', 1)
@@ -141,7 +147,7 @@ def inputs():
     for path in sorted((source/'surfaces').glob('*_diff_*.jpg')):
         key = path.name.split('_diff_')[0]
         mask = path.with_name(path.name.replace('_diff_', '_rough_'))
-        yield key, path, mask if mask.exists() else None
+        yield key, path, mask if mask.exists() else HEIGHTS.get(key)
         if mask.exists():
             yield key+'-normal', path.with_name(path.name.replace('_diff_', '_nor_gl_')), None
     yield 'ballast', source/'rails/Diffuse.jpg', source/'rails/AO.jpg'
