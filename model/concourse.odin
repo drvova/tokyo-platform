@@ -48,11 +48,18 @@ shell :: proc(g: ^Node) {
 		roughness     = 1,
 		scan          = scan(.Metal, 0),
 	})
+	// Bark or rock would make a cave of it.
+	ceiling := new_material({
+		tint      = linear(PANEL.color),
+		roughness = PANEL.roughness,
+		metalness = PANEL.metalness,
+		scan      = scan(.Mineral, 4),
+	})
 	box(g, DARK, 0, -.11, MIDDLE, WIDTH, .2, LENGTH)
 	paving(g, floor, 0, MIDDLE, WIDTH, LENGTH, 3.54)
-	box(g, PANEL, 0, HEIGHT + .05, MIDDLE, WIDTH, .1, LENGTH)
+	box(g, ceiling, 0, HEIGHT + .05, MIDDLE, WIDTH, .1, LENGTH)
 	// Under the platform, over the last of the stairs.
-	box(g, PANEL, 0, HEIGHT + .085, (stairs.OPENING_END + stairs.BOTTOM) / 2, 1.94, .03, stairs.OPENING_END - stairs.BOTTOM)
+	box(g, ceiling, 0, HEIGHT + .085, (stairs.OPENING_END + stairs.BOTTOM) / 2, 1.94, .03, stairs.OPENING_END - stairs.BOTTOM)
 	for z := stairs.BOTTOM - 1.2; z > BACK; z -= 1.2 {
 		box(g, DARK, 0, HEIGHT - .001, z, WIDTH, .006, .03)
 	}
