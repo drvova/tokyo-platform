@@ -97,11 +97,14 @@ fn vertex(@builtin(vertex_index) i: u32) -> Varyings {
 @fragment
 fn fragment(in: Varyings) -> @location(0) vec4f {
   let along = select(in.position.x, in.position.z, abs(in.normal.x) > .5);
-  let cell = vec2f(along / 3.1, (in.position.y - GROUND) / 3.2);
+  // No two have the same windows.
+  let style = fract(in.seed * vec3f(37, 91, 53));
+  let cell = vec2f(along / mix(2.3, 4.4, style.x), (in.position.y - GROUND) / mix(2.9, 3.9, style.y));
+  let frames = mix(.12, .28, style.z);
   let blur = fwidth(cell);
   let to_edge = .5 - abs(fract(cell) - .5);
-  let glass = smoothstep(vec2f(.2) - blur, vec2f(.2) + blur, to_edge);
-  let windows = mix(.36, glass.x * glass.y, 1 - smoothstep(.3, .8, max(blur.x, blur.y))) * (1 - in.normal.y) * in.has_windows;
+  let glass = smoothstep(vec2f(frames) - blur, vec2f(frames) + blur, to_edge);
+  let windows = mix(pow(1 - 2 * frames, 2.), glass.x * glass.y, 1 - smoothstep(.3, .8, max(blur.x, blur.y))) * (1 - in.normal.y) * in.has_windows;
   var wall = mix(vec3f(.42, .4, .37), vec3f(.3, .22, .18), step(.8, in.seed)) * (.7 + .5 * in.seed);
   if (frame.is_future != 0) {
     wall *= vec3f(.55, .66, .45);

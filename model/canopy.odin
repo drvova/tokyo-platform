@@ -2,6 +2,7 @@
 package model
 
 import "core:math"
+import "core:slice"
 
 IRON :: Paint{0x77766b, .63, .42, 0}
 GALVANIZED :: Paint{0x8c9190, .37, .69, 0}
@@ -190,7 +191,14 @@ build_canopy :: proc(root: ^Node) {
 		for i in -25 ..< 25 {
 			gap := (i + 24) % 8 == 0
 			z := f64(i) * 2 + 1
-			panel := put(root, carving(.Short_Roofing if gap else .Roofing), roofing,
+			sheet := new_clone(carving(.Short_Roofing if gap else .Roofing)^)
+			sheet.uvs = slice.clone(sheet.uvs)
+			// Each is stained by other rain.
+			stain := [2]f32{f32(pick(&rnd, 15)) / 15, f32(random(&rnd))}
+			for &uv in sheet.uvs {
+				uv += stain
+			}
+			panel := put(root, sheet, roofing,
 				{s * 2.084, 4.131 + random(&rnd) * .006, z}, {(random(&rnd) - .5) * .008, 0, .051 * s + (random(&rnd) - .5) * .004})
 			panel.scale = {4.199, .053, .913 if gap else 1.995}
 			if gap {

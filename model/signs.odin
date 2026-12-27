@@ -28,6 +28,7 @@ exit_sign :: proc() -> ^Material {
 
 suspend :: proc(parent: ^Node, x: f64, z: f64, w: f64, h: f64, front, back: ^Material, casing := TRIM, y := 2.42, yaw := 0.0, roof := 4.03) {
 	g := group(parent, x, y + h / 2, z, yaw)
+	g.angles.z = seeded(g.position, -.006, .006) // No hanger is as long as the other.
 	roof_height :: proc(roof: f64, x: f64, yaw: f64, g: ^Node, offset: f64) -> f64 {
 		return roof + .051 * abs(x + offset * math.cos(yaw)) - g.position.y
 	}

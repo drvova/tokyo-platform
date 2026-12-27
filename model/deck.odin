@@ -36,8 +36,9 @@ tactile :: proc(root: ^Node) {
 		box(root, tile, x, .002, z, .298, .01, .298)
 		for a in -2 ..= 2 {
 			for b in -2 ..= 2 {
-				at := narrow({x + f64(a) * .054, .0097, z + f64(b) * .054})
-				append(&studs.copies, linalg.matrix4_translate_f32(at))
+				at := [3]f64{x + f64(a) * .054, .0097, z + f64(b) * .054}
+				at.y -= seeded(at, 0, .0018) // Worn down.
+				append(&studs.copies, linalg.matrix4_translate_f32(narrow(at)))
 			}
 		}
 	}

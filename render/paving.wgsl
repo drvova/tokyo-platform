@@ -86,13 +86,16 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let grid = ground / finish.tile;
   let sculpt = tile_at(grid, grid_dx, grid_dy);
   let moved = (ground - flat_ground) / finish.span;
-  let uv = in.uv + vec2f(moved.x, -moved.y);
+  // Each tile was cast from another part of the concrete. The joints hide where they meet.
+  let cell = floor(grid);
+  let cast_from = vec2f(scramble(cell + 5 * SEED), scramble(cell - 5 * SEED));
+  let uv = in.uv + vec2f(moved.x, -moved.y) + cast_from;
   let base = textureSampleGrad(color_map, repeating, uv, uv_dx, uv_dy);
-  let pits = textureSample(asphalt, repeating, flat_ground * .525).g;
-  let dirt = textureSample(asphalt, repeating, flat_ground * .089).g;
-  let scuffs = textureSample(abrasions, repeating, flat_ground * .126).r;
+  let pits = textureSampleGrad(asphalt, repeating, flat_ground * .525 + cast_from, dpdx(flat_ground) * .525, dpdy(flat_ground) * .525).g;
+  let dirt = scattered(asphalt, flat_ground * .089).g;
+  let scuffs = scattered(abrasions, flat_ground * .126).r;
 
-  let random = tile_random(floor(grid));
+  let random = tile_random(cell);
   let blur = min(abs(grid_dx) + abs(grid_dy), vec2f(.28));
   let from_center = fract(grid) - .5;
   let to_edge = .5 - abs(from_center);

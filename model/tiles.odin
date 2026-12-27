@@ -32,7 +32,8 @@ cut_tiles :: proc(material: ^Material, columns, rows: int) -> Tiles {
 
 panel :: proc(parent: ^Node, tiles: Tiles, tile: int, x, y, z, width, height: f64, yaw := 0.0) -> ^Node {
 	part := put(parent, tiles.planes[tile], tiles.material, {x, y, z}, {0, yaw, 0})
-	part.scale = {width, height, 1}
+	// How far its windows are set into the wall, for one that has any.
+	part.scale = {width, height, seeded({x, y, z} + parent.position, .7, 1.4)}
 	return part
 }
 

@@ -131,7 +131,12 @@ raise :: proc(sheet: ^Node, back := false) {
 		return
 	}
 	print := put(sheet, raised[key], material, 0)
-	print.scale = {size.x, size.y, height / sheet.scale.z}
+	depth := height * seeded(sheet.position + sheet.parent.position, .8, 1.4) / sheet.scale.z
+	if below != nil {
+		// It has to go up and down with the paper.
+		depth = height
+	}
+	print.scale = {size.x, size.y, depth}
 	if is_box {
 		print.position.z = -.5 if back else .5
 		print.angles.y = math.PI if back else 0
@@ -227,6 +232,7 @@ relief :: proc(parent: ^Node, which: Carving, finish: ^Material, x, y, z, width,
 	}
 	part := put(parent, reliefs[key], finish, {x, y, z}, {pitch, yaw, roll})
 	part.yaws_first = true
+	part.scale.z = seeded(part.position + parent.position, .75, 1.35)
 	raise(part)
 	return part
 }

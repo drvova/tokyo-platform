@@ -61,7 +61,12 @@ sleepers :: proc(group: ^Node, x: f64) {
 			continue
 		}
 		shape := Carving(int(Carving.Sleeper_1) + pick(&rand, SLEEPERS))
-		put(group, carving(shape), tie, {x, -1.365, z}, {0, yaw + math.PI * f64(pick(&rand, 2)), 0})
+		place := [3]f64{x, -1.365, z}
+		put(group, carving(shape), tie, place, {0, yaw + math.PI * f64(pick(&rand, 2)), 0}).scale = {
+			seeded(place, .96, 1.03),
+			seeded(place.yzx, .97, 1),
+			seeded(place.zxy, .92, 1.08),
+		}
 		for direction in ([?]f64{-1, 1}) {
 			base := x + direction * .5675
 			box(group, OIL, base, -1.274, z, .325, .024, .187)

@@ -187,6 +187,7 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 	expect_sound(t, scene.root, 60)
 	expect_bevels_leave_no_gap(t)
 	expect_letters_stand_on_their_print(t)
+	expect_depth_to_vary(t)
 	expect_every_scan(t, scene.root)
 	testing.expect(t, len(obstacles) > 0)
 	expect_stairs_lead_somewhere(t)
@@ -354,6 +355,26 @@ expect_bevels_leave_no_gap :: proc(t: ^testing.T) {
 	testing.expect(t, volume < .028 && volume > .0275)
 }
 
+// Each place has its own depth, but the same whenever it is built.
+@(private = "file")
+expect_depth_to_vary :: proc(t: ^testing.T) {
+	root := new_node()
+	print := label(.Exit)
+	depths: [12]f64
+	for &depth, i in depths {
+		sign := sheet(root, print, f64(i) * .3, 0, 0, 2, .5)
+		raise(sign)
+		depth = sign.children[0].scale.z
+		for other in depths[:i] {
+			testing.expect(t, depth != other, "Two signs are as deep")
+		}
+	}
+	again := sheet(root, print, 0, 0, 0, 2, .5)
+	raise(again)
+	testing.expect_value(t, again.children[0].scale.z, depths[0])
+	testing.expect(t, slice.max(depths[:]) > 1.25 * slice.min(depths[:]), "The depths hardly differ")
+}
+
 // Both on a sheet and on a poster that is not flat, with its triangles turned the right way and their
 // paint from the place of the picture that they are over.
 @(private = "file")
@@ -402,10 +423,10 @@ expect_letters_stand_on_their_print :: proc(t: ^testing.T) {
 				turned += linalg.length(face)
 			}
 		}
-		// Letters of 70 pixels are .07 of that deep.
+		// Letters of 70 pixels are about .07 of that deep, on top of a poster that may be flatter than usual.
 		depth := HEIGHT * 70 * .07 / f64(print.color_map.(Picture).size.y)
-		on_flat := abs(highest - depth) < 1e-4
-		testing.expectf(t, on_flat if sign == signs[0] else highest > depth, "%v high, not %v", highest, depth)
+		on_flat := highest > .799 * depth && highest < 1.401 * depth
+		testing.expectf(t, on_flat if sign == signs[0] else highest > .75 * depth, "%v high, not %v", highest, depth)
 		// Slivers in the narrowest corners are.
 		testing.expectf(t, front > .001 && turned < front * .01, "%v of %v is turned around", turned, front)
 	}

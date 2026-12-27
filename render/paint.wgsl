@@ -82,8 +82,8 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
   let wall = select(in.position.xy, vec2f(along, in.position.y), facing.x > .7);
   let at = select(wall, vec2f(in.position.x, along), facing.y > .62);
   let fine = textureSample(asphalt, repeating, at * .78).g;
-  let stains = textureSample(asphalt, repeating, at * vec2f(.21, .094)).g;
-  let cracks = textureSample(abrasions, repeating, at * .4).r;
+  let stains = scattered(asphalt, at * vec2f(.21, .094)).g;
+  let cracks = scattered(abrasions, at * .4).r;
 
   var color = s.color;
   var roughness = s.roughness;
