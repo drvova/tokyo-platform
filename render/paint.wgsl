@@ -41,6 +41,27 @@ fn stud(@location(0) position: vec3f, instance: Instance, @location(5) normal_me
     color_roughness, glow);
 }
 
+// What is under a clear coat, and the coat's own sharp reflections. `strength` is how much of the
+// surface has one.
+fn coated(s: Surface, sun: vec3f, strength: f32) -> Lit {
+  const GLOSS = .2;
+  var light = reflected(s, sun);
+  if (strength > 0) {
+    let to_eye = normalize(frame.eye - s.position);
+    let normal = s.geometry_normal;
+    let half_way = normalize(to_eye + frame.sun);
+    let nv = saturate(dot(normal, to_eye));
+    let nl = saturate(dot(normal, frame.sun));
+    let fresnel = strength * (DIELECTRIC + (1 - DIELECTRIC) * pow(1 - nv, 5.));
+    let glint = strength * (DIELECTRIC + (1 - DIELECTRIC) * pow(1 - saturate(dot(to_eye, half_way)), 5.));
+    let shine = reflected_light(to_eye, normal, GLOSS) * (1 - .8 * concourse(s.position))
+      * seen_shine(s.position, reflect(-to_eye, normal), 1);
+    light.key = light.key * (1 - fresnel) + sun * nl * glint * specular_lobe(GLOSS, nl, nv, saturate(dot(normal, half_way)));
+    light.bounce = light.bounce * (1 - fresnel) + shine * fresnel;
+  }
+  return light;
+}
+
 @fragment
 fn hide() {}
 
@@ -80,5 +101,8 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     roughness = clamp(roughness + pitting * .25 + (1 - cracks) * .22, .08, .98);
   }
   let worn = Surface(in.position, normal, s.normal, color, roughness, metalness, in.color * in.glow);
-  return seen_surface(shade(worn, in.clip), worn, in.clip);
+  // Plastic and lacquered steel, but not bare metal.
+  let coat = (1 - smoothstep(.3, .4, metalness)) * (1 - smoothstep(.42, .52, in.finish.x)) * f32(in.glow == 0);
+  let sun = sunlight(worn.position, worn.position + normal * .008, in.clip.xy);
+  return seen_surface(leaving(worn, coated(worn, sun, coat)), worn, in.clip);
 }

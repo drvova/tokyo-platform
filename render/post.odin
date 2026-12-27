@@ -1,6 +1,7 @@
 package render
 
 import "core:math/linalg"
+import "core:slice"
 import "vendor:wgpu"
 
 @(private)
@@ -51,6 +52,8 @@ Post :: struct {
 	crossing_layout, fade_layout:                              wgpu.BindGroupLayout,
 	occlusion, shafts, antialias, bright, soften, film:        wgpu.RenderPipeline,
 	still, crossing, backdrop, fade, fade_still:               wgpu.RenderPipeline,
+	meter:                                                     wgpu.RenderPipeline,
+	exposure:                                                  Image, // One texel, which `meter` adapts.
 	drawn:                                                     u32, // Frames so far.
 	time:                                                      f32, // Of the last frame.
 	previous:                                                  matrix[4, 4]f32, // As in `Post_Frame`.
@@ -95,6 +98,7 @@ Target :: struct {
 	bounces_bindings:                       [Era][2]wgpu.BindGroup, // Reading those.
 	relight_bindings:                       [2]wgpu.BindGroup,
 	antialias_bindings:                     [Era][2]wgpu.BindGroup, // Reading that history.
+	meter_bindings:                         [Era]wgpu.BindGroup,
 	bright_bindings:                        [Reel]wgpu.BindGroup,
 	soften_bindings:                        [BLOOM_LEVELS - 1]wgpu.BindGroup, // Reading that level.
 	film_bindings:                          [Reel]wgpu.BindGroup,
@@ -133,6 +137,7 @@ post_init :: proc(p: ^Post) {
 		texture_entry(3, ._2D),
 		texture_entry(4, ._2D),
 		texture_entry(5, ._2D),
+		{binding = 6, visibility = {.Vertex}, texture = {sampleType = .Float, viewDimension = ._2D}},
 	})
 
 	p.crossing_layout = bind_group_layout({
@@ -151,14 +156,18 @@ post_init :: proc(p: ^Post) {
 	CROSSING :: POST_SHADER + #load("crossing.wgsl", string)
 	FADE :: POST_SHADER + #load("fade.wgsl", string)
 	p.occlusion = create_pipeline(OCCLUSION, {r.frame_layout, p.depth_layout}, {}, .RG16Float, false)
+	p.meter = create_pipeline(POST_SHADER + #load("meter.wgsl", string), {r.frame_layout, p.fade_layout}, {}, SCENE_FORMAT, false, blend = .Fade)
+	p.exposure = create_image(SCENE_FORMAT, 1, 1, copied = {.CopyDst})
+	ones := [4]f16{1, 1, 1, 1}
+	write_texture(p.exposure.texture, 0, slice.to_bytes(ones[:]), size_of(ones), 1, {1, 1, 1})
 	p.shafts = create_pipeline(SHAFTS, {r.frame_layout, p.depth_layout}, {}, .RGBA16Float, false)
 	p.antialias = create_pipeline(ANTIALIAS, {r.frame_layout, p.antialias_layout}, {}, p.color_format, false)
 	p.bright = create_pipeline(BLOOM, {p.bloom_layout}, {}, p.color_format, false, "bright")
 	p.soften = create_pipeline(BLOOM, {p.bloom_layout}, {}, p.color_format, false, "again")
-	p.film = create_pipeline(FILM, {r.frame_layout, p.film_layout}, {}, DISPLAY_FORMAT, false)
-	p.still = create_pipeline(FILM, {r.frame_layout, p.film_layout}, {}, SCENE_FORMAT, false, "still")
+	p.film = create_pipeline(FILM, {r.frame_layout, p.film_layout}, {}, DISPLAY_FORMAT, false, vertex = "expose")
+	p.still = create_pipeline(FILM, {r.frame_layout, p.film_layout}, {}, SCENE_FORMAT, false, "still", vertex = "expose")
 	p.crossing = create_pipeline(CROSSING, {r.frame_layout, p.crossing_layout}, {}, DISPLAY_FORMAT, false)
-	p.backdrop = create_pipeline(FILM, {r.frame_layout, p.film_layout}, {}, SCENE_FORMAT, false)
+	p.backdrop = create_pipeline(FILM, {r.frame_layout, p.film_layout}, {}, SCENE_FORMAT, false, vertex = "expose")
 	p.fade = create_pipeline(FADE, {r.frame_layout, p.fade_layout}, {}, DISPLAY_FORMAT, false, blend = .Fade)
 	p.fade_still = create_pipeline(FADE, {r.frame_layout, p.fade_layout}, {}, SCENE_FORMAT, false, blend = .Fade)
 }
@@ -241,6 +250,9 @@ target_create :: proc(p: ^Post, width, height: u32) -> (t: Target) {
 	})
 	t.behind_bindings = bind_group(r.purchase.behind_layout, {{textureView = t.backdrop.view}})
 	t.fade_bindings = bind_group(p.fade_layout, {uniform, depth, {textureView = t.backdrop.view}})
+	for &bindings, era in t.meter_bindings {
+		bindings = bind_group(p.fade_layout, {uniform, depth, {textureView = dry if era == .Present else t.flooded.view}})
+	}
 	for &bindings, era in t.antialias_bindings {
 		for history, i in t.history {
 			bindings[i] = bind_group(p.antialias_layout, {
@@ -260,6 +272,7 @@ target_create :: proc(p: ^Post, width, height: u32) -> (t: Target) {
 			{textureView = t.occlusion.view},
 			{textureView = t.shafts.view},
 			{textureView = t.bloom.view},
+			{textureView = p.exposure.view},
 		})
 	}
 	for view, level in t.bloom_levels[:levels - 1] {
@@ -279,6 +292,7 @@ target_destroy :: proc(t: ^Target) {
 	}
 	release(t.depth_bindings, t.water_bindings, t.crossing_bindings, t.fade_bindings, t.behind_bindings)
 	release(..t.soften_bindings[:])
+	release(t.meter_bindings[.Present], t.meter_bindings[.Future])
 	for bindings in t.antialias_bindings {
 		release(bindings[0], bindings[1])
 	}
@@ -317,6 +331,7 @@ post_draw :: proc(p: ^Post, t: ^Target, encoder: wgpu.CommandEncoder, display: w
 	is_first := t.remembered != era
 	write_post_frame(p, era, shot, is_first)
 	light_air(p, t, encoder, era)
+	fullscreen(encoder, p.exposure.view, p.meter, {frame_bindings(era), t.meter_bindings[era]}, .Load)
 	past := t.latest
 	t.latest = 1 - past
 	fullscreen(encoder, t.history[t.latest].view, p.antialias, {frame_bindings(era), t.antialias_bindings[era][past]})

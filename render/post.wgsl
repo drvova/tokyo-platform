@@ -33,6 +33,10 @@ const TRAIN_X = -5.99;
 
 @vertex
 fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  return corner(i);
+}
+
+fn corner(i: u32) -> vec4f {
   return vec4f(f32(i & 1) * 4 - 1, f32(i >> 1) * 4 - 1, 0, 1);
 }
 

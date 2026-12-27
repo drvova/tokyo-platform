@@ -62,17 +62,22 @@ The code says plainly what it does. This is what others call it, and where it is
 | Specular occlusion, horizon occlusion | Reflections weighed by the probes, and none from below the surface | `reflected_with` in `station.wgsl` |
 | Aerial perspective, exponential height fog | Extinction by color, and Henyey-Greenstein scattering towards the sun | `haze` in `station.wgsl` |
 | Volumetric light, god rays | Marched through the shadow map | `shafts.wgsl` |
+| Cloud shadows | Drifting patches of value noise, projected along the sun onto the ground and into the air | `cloud_shade` in `station.wgsl` |
 | CLOD, virtual geometry | Clusters simplified by quadric error in groups with locked borders | `cull/detail.odin` |
 | Frustum and occlusion culling, depth pre-pass | What hides the rest is drawn first, for its depth alone | `cull/`, `paint.odin` |
 | Voxel LOD | Far plants | `plants_far.odin` |
 | Procedural geometry, vertex pulling | The far city, without any vertex or instance buffer | `skyline.wgsl` |
 | POM, triplanar mapping, detail normals | Height-mapped wear on painted surfaces, by the axis that a surface faces | `scans.wgsl` |
+| Clear coat | A second, sharper specular lobe over plastic and lacquered steel | `coated` in `paint.wgsl` |
 | Foliage translucency, spherical normals | Leaves that let the sun through, and crowns lit as if they were round | `leaves.wgsl`, `round_off` in `model/street.odin` |
+| Vertex animation, wind | Gusts lean plants and crowns in the vertex shader | `sway.wgsl` |
 | SSR and planar reflections | The water of 2126 | `water.wgsl`, `mirrors.odin` |
 | Caustics, Beer-Lambert absorption, Fresnel | Water and drinks | `water.wgsl`, `bottle.wgsl` |
 | TAA | Jittered, with reprojected and clamped history | `antialias.wgsl` |
 | HDR, bloom, motion blur, film grain | A linear pipeline in half floats up to the film | `bloom.wgsl`, `film.wgsl` |
 | AgX tone mapping | Highlights that pale without a shift in hue | `agx` in `film.wgsl` |
+| Auto-exposure, eye adaptation | A weighted log average of the picture, followed slowly and only in part | `meter.wgsl` |
+| CAS, contrast-adaptive sharpening | What TAA softened, held within the range of its neighbors | `crispness` in `film.wgsl` |
 
 ### Splats, meshes and triangles on every GPU
 

@@ -108,7 +108,7 @@ textured_init :: proc(t: ^Textured) {
 		case .Glass, .Two_Sided_Glass: fragment = "glass"
 		}
 		pipeline = create_pipeline(
-			STATION_SHADER + RUIN_SHADER + #load("scans.wgsl", string) + #load("leaves.wgsl", string) + #load("textured.wgsl", string),
+			STATION_SHADER + RUIN_SHADER + #load("scans.wgsl", string) + #load("leaves.wgsl", string) + #load("sway.wgsl", string) + #load("textured.wgsl", string),
 			{r.frame_layout, t.layout},
 			{{
 				stepMode       = .Vertex,
@@ -121,6 +121,7 @@ textured_init :: proc(t: ^Textured) {
 			fragment,
 			cull = .None if variant == .Leaves || variant == .Two_Sided_Glass else .Back,
 			depth_bias = 4 if variant == .Decal else 0,
+			vertex = "rustling" if variant == .Leaves else "vertex",
 			blend = .Over if variant == .Glass || variant == .Two_Sided_Glass else .None,
 		)
 	}

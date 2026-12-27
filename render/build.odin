@@ -222,7 +222,7 @@ add_mesh :: proc(b: ^Builder, mesh: ^model.Mesh, body: Body) {
 		}
 		return
 	case .Crown:
-		// The trees along the streets of 2026 have no colors, and stand still.
+		// The trees along the streets of 2026 have no colors.
 		if !material.colored_vertices {
 			textured_add(&r.textured, textured_vertices(mesh^), take_indices(mesh), textured_material(b, material, body), body)
 			return

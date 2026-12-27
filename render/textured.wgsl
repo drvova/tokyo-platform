@@ -40,6 +40,14 @@ fn vertex(@location(0) position: vec3f, @location(1) normal: vec4f, @location(2)
   return Varyings(project(world), world, normal.xyz, uv, glow);
 }
 
+// Leaves along the streets, in the breeze.
+@vertex
+fn rustling(@location(0) position: vec3f, @location(1) normal: vec4f, @location(2) uv: vec2f,
+            @location(3) glow: f32) -> Varyings {
+  let world = rustle(position + placement.origin, uv.y, frame.time);
+  return Varyings(project(world), world, normal.xyz, uv, glow);
+}
+
 // The flap that a drink or a hand moves hangs from `frame.flap`, along the platform.
 fn is_flap(position: vec3f) -> bool {
   let away = position - frame.flap;
@@ -105,22 +113,6 @@ fn leaves(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4
     discard;
   }
   return seen_surface(color, s, in.clip);
-}
-
-// Smooth noise from 0 to 1, with a value for each whole number.
-fn speckle(at: vec2f) -> f32 {
-  let cell = floor(at);
-  let f = at - cell;
-  let ease = f * f * (3 - 2 * f);
-  let row = mix(vec2f(scramble(cell), scramble(cell + vec2f(0, 1))),
-    vec2f(scramble(cell + vec2f(1, 0)), scramble(cell + vec2f(1, 1))), ease.x);
-  return mix(row.x, row.y, ease.y);
-}
-
-fn scramble(cell: vec2f) -> f32 {
-  var h = bitcast<vec2u>(vec2i(cell)) * vec2u(0x9e3779b1, 0x85ebca77);
-  h.x = (h.x ^ h.y ^ (h.x >> 15)) * 0xc2b2ae3d;
-  return f32((h.x ^ (h.x >> 13)) >> 8) / 16777215.;
 }
 
 // Steel as it came to be: a belt has brushed it along the machine, and then drinks have slid down
