@@ -406,7 +406,7 @@ create_bindings :: proc() {
 			{textureView = r.erosion},
 			{textureView = r.textures[.Rust]},
 			{textureView = r.textures[.Moss]},
-			{textureView = r.textures[.Litter]},
+			{textureView = r.textures[.Mud]},
 			{textureView = r.textures[.Asphalt]},
 			{textureView = banks},
 			{sampler = tiled},

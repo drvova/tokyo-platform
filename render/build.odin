@@ -337,7 +337,11 @@ textured_material :: proc(b: ^Builder, m: model.Material, body: Body) -> Texture
 	is_alive := m.organic || m.cutoff > 0 && m.two_sided
 	wear := Wear.None
 	if body == .Ruins && !is_alive {
-		wear = .Ruined_Enamel if m.look == .Enamel else .Ruined
+		#partial switch m.look {
+		case .Enamel: wear = .Ruined_Enamel
+		case .Facade: wear = .Ruined_Plaster
+		case:         wear = .Ruined
+		}
 	}
 	variant := Variant.Solid
 	switch {

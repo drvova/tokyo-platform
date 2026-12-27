@@ -52,12 +52,13 @@ Textured_Finish :: struct {
 	scan:             u32,
 }
 
-// What 2126 has done to a surface. Matches `finish.wear` in textured.wgsl.
+// What 2126 has done to a surface. Matches the constants in ruin.wgsl.
 @(private)
 Wear :: enum u32 {
 	None, // Alive, or still in 2026.
 	Ruined,
 	Ruined_Enamel,
+	Ruined_Plaster,
 }
 
 // An `Asset`, or a picture from `create_picture`. Negative for none.

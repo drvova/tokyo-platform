@@ -9,7 +9,7 @@ struct Finish {
   normal_strength: f32, // Zero without a normal map.
   cutoff: f32,
   packed_roughness: f32, // One when the color map keeps roughness in its alpha.
-  wear: u32, // Matches `Wear` in textured.odin.
+  wear: u32, // As in ruin.wgsl.
   packed_metalness: f32, // One when the roughness map keeps metalness in its blue.
   scan: u32,
 }
@@ -74,7 +74,7 @@ fn surface(in: Varyings, base: vec4f, front: bool) -> Surface {
   if (finish.wear == 0) {
     return s;
   }
-  return ruined(s, finish.wear == 2);
+  return ruined(s, finish.wear);
 }
 
 @fragment
@@ -167,7 +167,7 @@ fn steel(in: Varyings) -> @location(0) vec4f {
     finish.roughness + .12 * dull + .08 * lines - .1 * slid, finish.metalness, vec3f());
   s.normal = normalize(normal + cross(vec3f(0, 0, 1), normal) * lines * .16);
   if (finish.wear != 0) {
-    s = ruined(s, false);
+    s = ruined(s, RUINED);
   }
   s.emission = s.color * in.uv.y * LED;
   var light = reflected(s, sunlight(s.position, s.position + s.normal * .008, in.clip.xy));

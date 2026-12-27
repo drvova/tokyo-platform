@@ -54,27 +54,35 @@ fn embossed(normal: vec3f, position: vec3f, height: f32) -> vec3f {
 fn overgrown(s: Surface) -> Surface {
   let at = s.position.xz;
   let d = decay(at, s.metalness);
-  let fallen = textureSample(litter, repeating, at * .364).rgb;
+  let earth = textureSample(mud, repeating, at * .77);
   let edge = abs(at.x);
   let gutters = 1 - smoothstep(.21, 1.23, min(edge, abs(edge - 3.86)));
   let margin = puddle_margin(at);
   let shore = 1 - smoothstep(.015, .35, abs(margin));
-  let growth = smoothstep(.623, .851, d.stain * .57 + d.detail.r * .46 + d.grain * .69 + gutters * .29 + shore * .31);
+  let growth = smoothstep(.623, .851, d.stain * .57 + d.detail.r * .46 + d.grain * .69 + gutters * .29 + shore * .31
+    + (earth.a - .5) * .24); // Single leaves lie around the edge of the mud.
   let pool = smoothstep(-.022, .091, margin);
-  let soil = mix(d.moss, fallen, smoothstep(.7, .95, d.stain) * .47);
+  // Moss grows where the mud has settled.
+  let is_mud = smoothstep(.52, .64, d.stain + (earth.a - .5) * .2);
+  let wet = growth * is_mud * (1 - smoothstep(0., .5, abs(margin)));
+  let soil = mix(d.moss, earth.rgb * vec3f(1.25, 1.2, 1.1), is_mud) * (1 - wet * .45);
   let color = mix(s.color * 1.27 * (.57 + d.detail.r), soil, growth * (1 - pool * .81)) * (1 - d.seam * .81);
-  let height = (flakes(d) + growth * .006 + dot(color, vec3f(.3, .62, .08)) * .006 - d.seam * .009) * (1 - pool * .7);
+  let height = (flakes(d) + growth * (.006 + earth.a * is_mud * .014) + dot(color, vec3f(.3, .62, .08)) * .006 - d.seam * .009) * (1 - pool * .7);
 
   var out = s;
   out.color = color;
-  out.roughness = .9;
+  out.roughness = .9 - wet * .5;
   out.metalness *= .24 * (1 - d.paint_loss);
   out.normal = embossed(s.normal, s.position, height);
   return out;
 }
 
-// Enamel name plates keep more of their finish.
-fn ruined(s: Surface, is_enamel: bool) -> Surface {
+// Matches `Wear` in textured.odin.
+const RUINED = 1u;
+const RUINED_ENAMEL = 2u; // Name plates keep more of their finish.
+const RUINED_PLASTER = 3u; // It has come off the walls in sheets.
+
+fn ruined(s: Surface, wear: u32) -> Surface {
   let facing = abs(s.geometry_normal);
   let wall = select(s.position.xy, s.position.zy, facing.x > .7) * vec2f(1, -1);
   let at = select(wall, s.position.xz, facing.y > .68);
@@ -86,7 +94,7 @@ fn ruined(s: Surface, is_enamel: bool) -> Surface {
   var faded = mix(s.color, vec3f(dot(s.color, vec3f(.26, .6, .14))), .43);
   faded = pow(max(faded, vec3f(.001)), vec3f(.84)) * vec3f(.89, .93, .887);
   var corrosion = clamp(.07 + solid * .84 + step(2.8, s.position.y) * .26, 0., .89);
-  if (is_enamel) {
+  if (wear == RUINED_ENAMEL) {
     d.paint_loss *= .47;
     corrosion = .3;
     faded *= 1.14;
@@ -95,13 +103,21 @@ fn ruined(s: Surface, is_enamel: bool) -> Surface {
   let shading = clamp(.89 + d.grain * .22 + d.detail.r * .26 - worn * .35 - d.seam * .25, .14, 1.05);
   let low = 1 - smoothstep(.05, .89, abs(s.position.y));
   let growth = smoothstep(.92, 1.21, d.damage + low * .348 + step(.68, facing.y) * .141);
-  let color = mix(mix(faded, bare, d.paint_loss * .94) * shading, d.moss, growth * .94);
+  var flaked = d.paint_loss * .94;
+  var height = flakes(d);
+  if (wear == RUINED_PLASTER) {
+    let left = textureSample(moss, repeating, at * .4).a + (.5 - d.stain) * .5;
+    let fallen = 1 - smoothstep(.6, .72, left);
+    flaked = max(flaked, fallen * .85);
+    height -= fallen * .02;
+  }
+  let color = mix(mix(faded, bare, flaked) * shading, d.moss, growth * .94);
 
   var out = s;
   out.color = drowned(color, s, d, oxide);
   out.roughness = clamp(.66 + d.detail.r * .27 - solid * .14, .47, 1.);
   out.metalness *= .24 * (1 - d.paint_loss);
-  out.normal = embossed(s.normal, s.position, flakes(d));
+  out.normal = embossed(s.normal, s.position, height);
   return out;
 }
 

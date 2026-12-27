@@ -74,7 +74,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
   let wear = select(1., .5, (is_enamel || is_plastic) && frame.is_future == 0);
   let s = scanned(plain, in.position - placement.origin, in.scan, wear);
   if (frame.is_future != 0) {
-    let old = ruined(s, false);
+    let old = ruined(s, RUINED);
     return seen_surface(shade(old, in.clip), old, in.clip);
   }
   let facing = abs(normal);

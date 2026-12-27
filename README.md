@@ -70,6 +70,7 @@ The code says plainly what it does. This is what others call it, and where it is
 | Procedural geometry, vertex pulling | The far city, without any vertex or instance buffer | `skyline.wgsl` |
 | POM, triplanar mapping, detail normals | Height-mapped wear on painted surfaces, by the axis that a surface faces | `scans.wgsl` |
 | Procedural PBR material | Bark grown by simulating how a trunk splits as it widens, with its own normals and roughness | `limb` in `model/wild_trees.odin`, [credits](CREDITS.md) |
+| Height blending | The height of grown mud and plaster decides where one covers the paving, and the other has come off the walls | `overgrown`, `ruined` in `ruin.wgsl` |
 | Interior mapping | Furnished rooms behind the windows of the city, by a ray into a box without geometry | `rooms.wgsl` |
 | Clear coat | A second, sharper specular lobe over plastic and lacquered steel | `coated` in `paint.wgsl` |
 | Foliage translucency, spherical normals | Leaves that let the sun through, and crowns lit as if they were round | `leaves.wgsl`, `round_off` in `model/street.odin` |

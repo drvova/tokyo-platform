@@ -77,8 +77,8 @@ struct Placement {
 @group(0) @binding(11) var repeating: sampler; // For photographs.
 @group(0) @binding(12) var erosion: texture_2d<f32>; // Stains, cracks and grain.
 @group(0) @binding(13) var rust: texture_2d<f32>;
-@group(0) @binding(14) var moss: texture_2d<f32>;
-@group(0) @binding(15) var litter: texture_2d<f32>;
+@group(0) @binding(14) var moss: texture_2d<f32>; // Its alpha is the height of old plaster.
+@group(0) @binding(15) var mud: texture_2d<f32>; // With its height in alpha.
 @group(0) @binding(16) var asphalt: texture_2d<f32>;
 @group(0) @binding(17) var banks: texture_2d<f32>; // How far inside a puddle, in meters.
 @group(0) @binding(18) var tiled: sampler; // For generated maps.
