@@ -247,6 +247,66 @@ function tower(columns, inset) {
   return cast(quads, .1);
 }
 
+// Made in meters, but saved for a unit box that is stretched to `size`.
+const shrunk = (part, size) => ({
+  ...part,
+  positions: part.positions.map((p, i) => p / size[i % 3]),
+  normals: part.normals.map((_, i) => {
+    const at = i - i % 3, n = size.map((s, axis) => part.normals[at + axis] * s);
+    return n[i % 3] / Math.hypot(...n);
+  }),
+});
+
+// Corrugated iron, thin and open at its edges, for the picture of the same name.
+function roofing(waves, depth) {
+  const WIDTH = 4.199, HEIGHT = .053, THICKNESS = .005, STEPS = 6;
+  const vertices = [], faces = [];
+  for (let i = 0; i <= waves * STEPS; i++) {
+    const y = (HEIGHT - THICKNESS) / 2 * Math.cos(i / STEPS * 2 * Math.PI) + THICKNESS / 2, z = (i / waves / STEPS - .5) * depth;
+    vertices.push([-WIDTH / 2, y, z], [WIDTH / 2, y, z]);
+    if (i) {
+      faces.push([2 * i - 2, 2 * i, 2 * i + 1, 2 * i - 1]);
+    }
+  }
+  const o = modify(object(vertices, faces), 'SOLIDIFY', {thickness: THICKNESS, offset: -1, use_rim: false});
+  const PICTURE = 1.995; // Meters.
+  return shrunk(cast([[o, ([x, , z]) => [z / PICTURE + .5, x / PICTURE]]], 1), [WIDTH, HEIGHT, depth]);
+}
+
+// The corners of an opening with round ones.
+function rounded(x0, y0, x1, y1, radius, steps = 4) {
+  return [[x1, y1], [x0, y1], [x0, y0], [x1, y0]].flatMap(([x, y], corner) => Array.from({length: steps + 1}, (_, i) => {
+    const turn = (corner + i / steps) * Math.PI / 2;
+    return [x - Math.sign(x - x0 || -1) * radius + radius * Math.cos(turn), y - Math.sign(y - y0 || -1) * radius + radius * Math.sin(turn)];
+  }));
+}
+
+// Sheet metal from `back` to `front`, cut to the first of `outlines` with openings at the others, and
+// with its edges rolled over.
+function pressed(outlines, back, front, roll, steps = 0) {
+  const curve = D.curves.new('Pressed', 'CURVE');
+  Object.assign(curve, {dimensions: '2D', fill_mode: 'BOTH', extrude: (front - back) / 2 - roll, bevel_depth: roll, bevel_resolution: steps, offset: -roll});
+  for (const outline of outlines) {
+    const spline = curve.splines.new('POLY');
+    spline.points.add(outline.length - 1);
+    outline.forEach(([x, y], i) => spline.points[i].co = [x, y, 0, 1]);
+    spline.use_cyclic_u = true;
+  }
+  const o = D.objects.new('Pressed', curve);
+  C.scene.collection.objects.link(o);
+  const part = cast([[o]], .6);
+  part.positions = part.positions.map((p, i) => i % 3 === 2 ? p + (back + front) / 2 : p);
+  return part;
+}
+
+// The side of a car of the train from end to end, as in model/train.odin: four doorways, and three
+// windows between them.
+const car_side = () => pressed([
+  rounded(-9.755, -.07, 9.755, 2.406, .02, 1),
+  ...[-7.5, -2.5, 2.5, 7.5].map(x => rounded(x - .7, .03, x + .7, 2.105, .05)),
+  ...[-5, 0, 5].map(x => rounded(x - 1.45, .8, x + 1.45, 1.83, .09)),
+], -.03, .03, .01);
+
 // Sheets of paper that what is printed on them rises from, by pixels of `POSTER` from the top left.
 // They are a unit square, and rise in meters.
 const POSTER = [800, 1100];
@@ -389,6 +449,13 @@ const build = [
   () => paper(noodles, 2400),
   () => paper(festival, 2400),
   () => paper(fares(), 3000),
+  () => roofing(15, 1.995),
+  () => roofing(7, .913),
+  car_side,
+  () => pressed([rounded(-.345, -1.035, .345, 1.035, .02, 1), rounded(-.21, -.195, .21, .785, .07)], -.012, .012, .008),
+  () => pressed([rounded(-.235, -.515, .235, .515, .09), rounded(-.2, -.48, .2, .48, .06)], 0, .012, .004),
+  () => pressed([rounded(-1.5, -.565, 1.5, .565, .13), rounded(-1.43, -.495, 1.43, .495, .07)], 0, .018, .006),
+  () => pressed([rounded(-1.44, -.106, 1.44, 2.652, .2, 6), rounded(-1.33, .57, 1.33, 2.56, .13, 6)], -.2245, .31, .05, 2),
 ];
 const words = [], sizes = [];
 const save = ({positions, normals, uvs, indices}) => {

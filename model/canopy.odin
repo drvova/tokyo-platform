@@ -160,8 +160,14 @@ cables :: proc(root: ^Node) {
 @(private="package")
 build_canopy :: proc(root: ^Node) {
 	band := label(.Column_Band)
-	roofing := concrete("corrugated_iron", 0x929589, 1, .72, scan(.Mineral, 0x929589))
-	roofing.metalness = .24
+	roofing := new_material({
+		tint          = linear(0x929589),
+		roughness     = 1,
+		metalness     = .24,
+		color_map     = File("corrugated_iron"),
+		roughness_map = File("corrugated_iron"),
+		scan          = scan(.Mineral, 0x929589),
+	})
 	plate := label(.Column_Number)
 	for z: f64 = -48; z <= 48; z += 8 {
 		frame(root, z, true)
@@ -183,7 +189,8 @@ build_canopy :: proc(root: ^Node) {
 		for i in -25 ..< 25 {
 			gap := (i + 24) % 8 == 0
 			z := f64(i) * 2 + 1
-			panel := box(root, roofing, s * 2.084, 4.131, z, 4.199, .053, .913 if gap else 1.995, 0, 0, .051 * s)
+			panel := put(root, carving(.Short_Roofing if gap else .Roofing), roofing, {s * 2.084, 4.131, z}, {0, 0, .051 * s})
+			panel.scale = {4.199, .053, .913 if gap else 1.995}
 			if gap {
 				panel.position.z += .54
 			}

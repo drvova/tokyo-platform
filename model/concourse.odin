@@ -25,7 +25,7 @@ HEIGHT :: stairs.CEILING - .1 - stairs.FLOOR // Up to the panels under the platf
 
 // Tiled up to the ceiling. `x` and `z` are the middle of its face.
 wall :: proc(g: ^Node, tiles: ^Material, x, z, length, yaw: f64) {
-	TILES_WIDTH :: 2.1 // Of the whole picture.
+	TILES_WIDTH :: 2.1 // Of the whole picture, as in scripts/relief.js.
 	face := group(g, x, 0, z, yaw)
 	box(face, DARK, 0, HEIGHT / 2, -.08, length, HEIGHT, .15)
 	front := sheet(face, tiles, 0, HEIGHT / 2, 0, length, HEIGHT)
@@ -41,10 +41,11 @@ shell :: proc(g: ^Node) {
 	WIDTH :: CONCOURSE_HALF_WIDTH * 2
 	floor := concrete("concrete_floor", 0xbcd8ff, .55, .3, sculpt(.Trowel))
 	tiles := new_material({
-		color_map     = picture(.Stairwell_Tiles, repeats = true, anisotropy = 8),
-		normal_map    = picture(.Tile_Relief, srgb = false, repeats = true, anisotropy = 8),
-		relief        = .8,
-		roughness_map = picture(.Tile_Gloss, srgb = false, repeats = true, anisotropy = 8),
+		color_map     = File("wall-tiles"),
+		normal_map    = File("wall-tiles-normal"),
+		relief        = 1,
+		roughness_map = File("wall-tiles-depth"),
+		depth         = .012,
 		roughness     = 1,
 		scan          = scan(.Metal, 29),
 	})

@@ -4,7 +4,6 @@ package model
 Artwork :: enum {
 	Boarding_Arrow,
 	Boarding_Mark,
-	Stairwell_Tiles,
 	Exit,
 	Platform_End,
 	Return_Ticket, // Only floats through the station during the eclipse.
@@ -82,8 +81,6 @@ Artwork :: enum {
 	Leaf_Sprays,
 	Ticket_Gates,
 	To_Platforms,
-	Tile_Relief,
-	Tile_Gloss,
 	Ticket_Machine,
 }
 

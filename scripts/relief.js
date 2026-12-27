@@ -1,4 +1,4 @@
-// Sculpts the depth of the paving and of everything mineral, and saves its height as seen from
+// Sculpts the depth of the paving, of glazed tiles and of everything mineral, and saves its height as seen from
 // straight above. Run with Baku from the project root:
 //   ba script --root "$PWD" --timeout_ms 1200000 scripts/relief.js
 // scripts/textures.py packs what it saves in texture-sources/relief.
@@ -117,6 +117,16 @@ function glowing(name, build) {
 const height_of = (name, extra, lowest = LOWEST, highest = HIGHEST) => glowing(name, g =>
   g.times(g.math('SUBTRACT', extra ? g.add(g.z, extra(g)) : g.z, lowest), 1 / (highest - lowest)));
 
+// Which way a surface faces, with what `extra` adds as above.
+const normal_of = extra => glowing('Normal', g => {
+  const normal = extra ? g.node('Bump', {}, {'Distance': 1, 'Height': extra(g)}) : g.node('NewGeometry');
+  const half = g.node('VectorMath', {operation: 'SCALE'}, {'Vector': normal.outputs.get('Normal'), 'Scale': .5});
+  const sum = g.node('VectorMath', {operation: 'ADD'});
+  g.feed(sum.inputs[0], half.outputs[0]);
+  sum.inputs[1].default_value = [.5, .5, .5];
+  return sum.outputs[0];
+});
+
 function wear(material) {
   for (const o of D.objects) {
     if (o.type === 'MESH') {
@@ -156,38 +166,29 @@ function rough(o, size, strength) {
   m.strength = strength;
 }
 
-// Bevelled tiles in their joints, off level by less than a millimeter. Feet and trolleys have
-// broken pieces from their edges, and a few have cracked.
-async function tiles() {
-  seed = 41;
-  const [width, depth] = TILE.map(x => x * TILES);
-  await clear(width, depth, 2048);
-  const joint = .0045, thickness = .03;
+// Lays bevelled tiles, `half` as wide, with pieces broken from their edges. What follows is made once
+// for all of them.
+function tiler() {
   const cube = mesh_of(() => bpy.ops.mesh.primitive_cube_add({size: 1}));
   const ball = mesh_of(() => bpy.ops.mesh.primitive_ico_sphere_add({subdivisions: 4, radius: 1}));
   const sheet = mesh_of(() => bpy.ops.mesh.primitive_grid_add({x_subdivisions: 90, y_subdivisions: 4, size: 1}));
-  const floor = mesh_of(() => bpy.ops.mesh.primitive_plane_add({size: 3}));
-  link('Joints', floor, [0, 0, -.0062], [0, 0, 0], [1, 1, 1]);
-  for (let i = 0; i < TILES * TILES; i++) {
-    const x = (i % TILES + .5) * TILE[0] - width / 2, y = (Math.floor(i / TILES) + .5) * TILE[1] - depth / 2;
-    const half = TILE.map(size => size / 2 - joint);
+  return ({x, y, half, thickness, level, lean, round, chips, chip, is_cracked}) => {
     const block = cube.copy();
     for (const v of block.vertices) {
       const [u, w, h] = v.co.toArray();
       v.co = [u * half[0] * 2, w * half[1] * 2, h * thickness];
     }
-    const tile = link(`Tile ${i}`, block, [x, y, -thickness / 2 + between(-.0007, .0007)],
-      [between(-.004, .004), between(-.005, .005), 0], [1, 1, 1]);
+    const tile = link('Tile', block, [x, y, -thickness / 2 + level], [...lean, 0], [1, 1, 1]);
     const bevel = tile.modifiers.new('Bevel', 'BEVEL');
-    bevel.width = between(.0018, .0032);
+    bevel.width = round;
     bevel.segments = 4;
-    const broken = D.collections.new(`Broken ${i}`);
+    const broken = D.collections.new('Broken');
     const cut = (o) => {
       scene().collection.objects.unlink(o);
       broken.objects.link(o);
     };
-    const chips = 2 + Math.floor(random() ** 2 * 7);
-    for (let k = 0; k < chips; k++) {
+    const count = chips();
+    for (let k = 0; k < count; k++) {
       const at_corner = random() < .3;
       const side = random() < .5 ? 0 : 1, end = random() < .5 ? -1 : 1;
       const from = [between(-.95, .95) * half[0], between(-.95, .95) * half[1]];
@@ -195,13 +196,13 @@ async function tiles() {
       if (at_corner) {
         from[1 - side] = (random() < .5 ? -1 : 1) * half[1 - side];
       }
-      const size = .006 + .022 * random() ** 2.4 + (at_corner ? .006 : 0);
+      const size = (.006 + .022 * random() ** 2.4 + (at_corner ? .006 : 0)) * chip;
       const o = link('Chip', ball, [x + from[0], y + from[1], size * .22],
         [between(0, 3), between(0, 3), between(0, 3)], [size * between(.7, 1.5), size, size * between(.45, .7)]);
       rough(o, size * .45, size * 1.1);
       cut(o);
     }
-    if (i % 5 === 2) {
+    if (is_cracked) {
       const crack = link('Crack', sheet, [x + between(-.05, .05), y + between(-.1, .1), 0],
         [Math.PI / 2, 0, between(.2, 1.2)], [.7, .012, 1]);
       rough(crack, .05, .035);
@@ -215,6 +216,26 @@ async function tiles() {
     boolean.operand_type = 'COLLECTION';
     boolean.collection = broken;
     boolean.solver = 'EXACT';
+    return tile;
+  };
+}
+
+// The platform, off level by less than a millimeter. Feet and trolleys have broken pieces from its
+// tiles, and a few have cracked.
+async function tiles() {
+  seed = 41;
+  const [width, depth] = TILE.map(x => x * TILES);
+  await clear(width, depth, 2048);
+  const joint = .0045;
+  const lay = tiler();
+  link('Joints', mesh_of(() => bpy.ops.mesh.primitive_plane_add({size: 3})), [0, 0, -.0062], [0, 0, 0], [1, 1, 1]);
+  for (let i = 0; i < TILES * TILES; i++) {
+    lay({
+      x: (i % TILES + .5) * TILE[0] - width / 2, y: (Math.floor(i / TILES) + .5) * TILE[1] - depth / 2,
+      half: TILE.map(size => size / 2 - joint), thickness: .03,
+      level: between(-.0007, .0007), lean: [between(-.004, .004), between(-.005, .005)], round: between(.0018, .0032),
+      chips: () => 2 + Math.floor(random() ** 2 * 7), chip: 1, is_cracked: i % 5 === 2,
+    });
   }
   wear(height_of('Height', g => {
     const at = {'Vector': g.node('NewGeometry').outputs.get('Position')};
@@ -228,6 +249,79 @@ async function tiles() {
   await save('tiles', 12);
   wear(glowing('Openness', g => g.node('AmbientOcclusion', {samples: 8}, {'Distance': .022}).outputs.get('Color')));
   await save('tiles-open', 24);
+}
+
+// Glazed tiles on the walls of the concourse, as large as in model/concourse.odin. Hands have laid
+// them, so that each shines another way, and trolleys have broken a few down to the clay.
+async function wall_tiles() {
+  const WIDTH = 2.1, HEIGHT = 2.84, COLUMNS = 6, ROWS = 16;
+  const GLAZE = [.827, .812, .757], BAND = [.68, .33, .13], CLAY = [.66, .53, .42], GROUT = [.47, .45, .41];
+  seed = 77;
+  await clear(WIDTH, HEIGHT, 1024);
+  const lay = tiler(), clay = mesh_of(() => bpy.ops.mesh.primitive_cube_add({size: 1}));
+  const grout = link('Joints', mesh_of(() => bpy.ops.mesh.primitive_plane_add({size: 4})), [0, 0, -.0085], [0, 0, 0], [1, 1, 1]);
+  grout.color = [0, 0, 0, 0];
+  for (let row = 0; row < ROWS; row++) {
+    for (let column = 0; column < COLUMNS; column++) {
+      const is_low = row > ROWS - 6;
+      const tile = lay({
+        x: ((column + .5) / COLUMNS - .5) * WIDTH, y: (.5 - (row + .5) / ROWS) * HEIGHT,
+        half: [WIDTH / COLUMNS / 2 - .003, HEIGHT / ROWS / 2 - .003], thickness: .02,
+        level: between(-.0009, .0009), lean: [between(-.007, .007), between(-.004, .004)], round: between(.003, .0045),
+        chips: () => random() < (is_low ? .3 : .07) ? 1 + Math.floor(random() * 3) : 0, chip: 1.5, is_cracked: random() < .012,
+      });
+      // Which glaze, how light it is and how much it shines.
+      const color = [row === 6 || row === 7 ? 1 : .5, random(), random(), 1];
+      tile.color = color;
+      // Nothing breaks deeper than into its clay.
+      const [x, y] = tile.location.toArray();
+      link('Clay', clay, [x, y, -.0278], [0, 0, 0], [WIDTH / COLUMNS - .006, HEIGHT / ROWS - .006, .04]).color = color;
+    }
+  }
+  const parts = g => {
+    const split = g.node('SeparateColor', {}, {'Color': g.node('ObjectInfo').outputs.get('Color')});
+    const [glaze, light, shine] = [0, 1, 2].map(i => split.outputs[i]);
+    const at = {'Vector': g.node('NewGeometry').outputs.get('Position')};
+    const noise = (scale, detail) => g.node('TexNoise', {}, {...at, 'Scale': scale, 'Detail': detail, 'Roughness': .6}).outputs[0];
+    const is_tile = g.step(glaze, .25, .3);
+    return {is_tile, is_band: g.step(glaze, .7, .8), light, shine, noise, is_clay: g.times(is_tile, g.step(g.z, -.0052, -.0062))};
+  };
+  const uneven = g => {
+    const {is_clay, is_tile, noise} = parts(g);
+    const waves = g.math('SUBTRACT', noise(9, 1), .5), grain = g.math('SUBTRACT', noise(260, 3), .5);
+    const dull = g.math('MAXIMUM', is_clay, g.math('SUBTRACT', 1, is_tile));
+    return g.add(g.times(waves, .0011), g.times(g.times(grain, dull), .0022));
+  };
+  wear(height_of('Height', uneven));
+  await save('wall-tiles-height', 12);
+  wear(glowing('Roughness', g => {
+    const {is_clay, is_tile, shine, noise} = parts(g);
+    const glazed = g.add(.2, g.times(shine, .14), g.times(noise(6, 4), .16));
+    const is_dull = g.math('MAXIMUM', is_clay, g.math('SUBTRACT', 1, is_tile));
+    return g.add(g.times(glazed, g.math('SUBTRACT', 1, is_dull)), g.times(is_dull, .92));
+  }));
+  await save('wall-tiles-rough', 8);
+  scene().render.image_settings.color_mode = 'RGB';
+  wear(normal_of(uneven));
+  await save('wall-tiles-normal', 12);
+  wear(glowing('Color', g => {
+    const {is_tile, is_band, is_clay, light, noise} = parts(g);
+    const mix = (share, from, to) => {
+      const sum = g.node('VectorMath', {operation: 'ADD'});
+      [[g.math('SUBTRACT', 1, share), from], [share, to]].forEach(([scale, color], i) => {
+        const part = g.node('VectorMath', {operation: 'SCALE'}, {'Scale': scale});
+        g.feed(part.inputs[0], color);
+        g.feed(sum.inputs[i], part.outputs[0]);
+      });
+      return sum.outputs[0];
+    };
+    const color = mix(is_clay, mix(is_tile, GROUT, mix(is_band, GLAZE, BAND)), CLAY);
+    const open = g.node('AmbientOcclusion', {samples: 8}, {'Distance': .02}).outputs.get('AO');
+    const dirt = g.math('SUBTRACT', noise(5, 5), .5);
+    return g.node('VectorMath', {operation: 'SCALE'}, {'Vector': color,
+      'Scale': g.times(g.add(.96, g.times(light, .07), g.times(dirt, .14)), g.add(.55, g.times(open, .45)))}).outputs[0];
+  }));
+  await save('wall-tiles', 16);
 }
 
 // A plane that is larger than the picture, so that the edges of that are like all else.
@@ -288,13 +382,7 @@ async function ballast() {
   await save('ballast-height', 24);
   const image = scene().render.image_settings;
   image.color_mode = 'RGB';
-  wear(glowing('Normal', g => {
-    const half = g.node('VectorMath', {operation: 'SCALE'}, {'Vector': g.node('NewGeometry').outputs.get('Normal'), 'Scale': .5});
-    const sum = g.node('VectorMath', {operation: 'ADD'});
-    g.feed(sum.inputs[0], half.outputs[0]);
-    sum.inputs[1].default_value = [.5, .5, .5];
-    return sum.outputs[0];
-  }));
+  wear(normal_of());
   await save('ballast-normal', 24);
   // Gray stone, some of it brown or pale, dusted by the brakes, and dark between.
   scene().view_settings.view_transform = 'Standard';
@@ -428,7 +516,7 @@ const surfaces = {
   },
 };
 
-const whole = {tiles, ballast};
+const whole = {tiles, ballast, wall_tiles};
 const wanted = params.only ?? [...Object.keys(whole), ...Object.keys(surfaces)];
 for (const name of wanted) {
   if (whole[name]) {

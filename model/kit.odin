@@ -36,6 +36,15 @@ Carving :: enum {
 	Noodles,
 	Festival,
 	Fares,
+	// Corrugated sheets of the roof, for a box of the same scale.
+	Roofing,
+	Short_Roofing,
+	// Of the train, in meters and facing +z.
+	Car_Side, // From the floor of the car. The others are around their own middle, but for the nose.
+	Car_Door, // One leaf.
+	Door_Gasket,
+	Window_Gasket,
+	Nose,
 }
 
 STONES :: 8
