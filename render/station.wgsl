@@ -38,6 +38,9 @@ struct Frame {
   button_travel: f32,
   button_light: vec3f,
   button_per: vec2f, // One over its size from the middle, along the platform and up.
+  // The hinge of the flap that moves, and the sine and one minus the cosine of how far it is open.
+  flap: vec3f,
+  flap_turn: vec2f,
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<uniform> sun_projection: mat4x4f;

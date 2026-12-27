@@ -20,6 +20,7 @@ Variant :: enum i32 {
 	Decal, // Lies on another surface and wins against it.
 	Cut_Out,
 	Leaves,
+	Steel,
 	Glass,
 	Two_Sided_Glass,
 }
@@ -102,6 +103,7 @@ textured_init :: proc(t: ^Textured) {
 		#partial switch variant {
 		case .Cut_Out: fragment = "cut_out"
 		case .Leaves:  fragment = "leaves"
+		case .Steel:   fragment = "steel"
 		}
 		pipeline = create_pipeline(
 			STATION_SHADER + RUIN_SHADER + #load("leaves.wgsl", string) + #load("textured.wgsl", string),
@@ -164,7 +166,7 @@ textured_add :: proc(t: ^Textured, vertices: []Textured_Vertex, indices: []u32, 
 	switch material.variant {
 	case .Glass, .Two_Sided_Glass:
 		chunks = cull.whole(vertices, indices, 0)
-	case .Solid, .Decal, .Cut_Out, .Leaves:
+	case .Solid, .Decal, .Cut_Out, .Leaves, .Steel:
 		chunks = cull.chop(
 			vertices, indices, 0,
 			can_turn_away = material.variant != .Leaves && body != .Train,
@@ -190,8 +192,8 @@ textured_add :: proc(t: ^Textured, vertices: []Textured_Vertex, indices: []u32, 
 		body     = body,
 	}
 	switch material.variant {
-	case .Solid, .Decal, .Cut_Out, .Leaves: append(&t.opaque, mesh)
-	case .Glass, .Two_Sided_Glass:          append(&t.transparent, mesh)
+	case .Solid, .Decal, .Cut_Out, .Leaves, .Steel: append(&t.opaque, mesh)
+	case .Glass, .Two_Sided_Glass:                  append(&t.transparent, mesh)
 	}
 }
 

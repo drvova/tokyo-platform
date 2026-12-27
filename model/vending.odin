@@ -25,6 +25,8 @@ Art :: struct {
 	prices:                    [enum {Cold, Hot}]^Material,
 	ic, logo, advert, info:    ^Material,
 	labels, glass:             ^Material,
+	steel, flap, flap_edge:    ^Material,
+	tray:                      ^Geometry,
 	drinks:                    [vending.Drink]Drink,
 }
 
@@ -43,6 +45,10 @@ machine_art :: proc() -> Art {
 			metalness   = .26,
 			transparent = true,
 		}),
+		steel     = new_material({tint = {.56, .55, .53}, roughness = .3, metalness = 1, look = .Steel}),
+		flap      = new_material({tint = linear(0x8fa3a6), opacity = .16, roughness = .12, transparent = true}),
+		flap_edge = new_material({tint = linear(0x20292b), opacity = .93, roughness = .35, transparent = true}),
+		tray      = tray_geometry(),
 	}
 	art.labels.roughness = .28
 	for liquid, kind in vending.liquids {
@@ -172,7 +178,11 @@ machine :: proc(parent: ^Node, art: Art, m: vending.Machine) {
 	g := group(parent, at.x, at.y, at.z, m.side * math.PI * .5)
 	body := AQUA if m.is_blue else CHALK
 	slab(g, body, 0, .973, -.05, 1.224, 1.804, .643, .031)
-	slab(g, body, 0, .481, .336, 1.225, .819, .219, .019)
+	// Around the tray.
+	slab(g, body, -.57425, .481, .336, .0765, .819, .219, .019)
+	slab(g, body, .35125, .481, .336, .5225, .819, .219, .019)
+	box(g, body, -.223, .1955, .336, .66, .247, .219)
+	box(g, body, -.223, .6855, .411, .66, .409, .069)
 	box(g, TRIM, 0, .892, .35, 1.198, .009, .194)
 	slab(g, CHALK, 0, 1.793, .356, 1.224, .139, .207, .013)
 	sheet(g, art.logo, 0, 1.794, .46, .895, .124)
@@ -207,12 +217,18 @@ machine :: proc(parent: ^Node, art: Art, m: vending.Machine) {
 	box(g, SILVER, .353, .325, .481, .163, .052, .009, -.18)
 	rod(g, TRIM, .553, .424, .438, .553, .424, .462, .016)
 	box(g, DARK, .553, .424, .463, .004, .019, .006)
-	// Hinged dispensing door and illuminated return marker.
-	slab(g, SILVER, -.223, .392, .461, .689, .223, .043, .016)
-	slab(g, DARK, -.223, .392, .482, .641, .192, .026, .009)
-	box(g, TRIM, -.223, .421, .497, .612, .121, .014, -.11)
-	box(g, SILVER, -.223, .337, .495, .619, .014, .036)
-	box(g, GLOW, -.223, .472, .507, .556, .006, .006)
+	// Where drinks come out, behind a clear flap that the renderer swings.
+	put(g, art.tray, art.steel, 0)
+	slab(g, SILVER, -.223, .49075, .461, .689, .0255, .043, .006)
+	slab(g, SILVER, -.223, .30125, .461, .689, .0415, .043, .006)
+	for x in ([?]f64{-.55025, .10425}) {
+		slab(g, SILVER, x, .392, .461, .0345, .223, .043, .006)
+	}
+	box(g, GLOW, -.223, .476, .443, .6, .004, .008)
+	box(g, GLOW, -.223, .4905, .483, .556, .005, .003)
+	hinge := vending.FLAP_HINGE
+	box(g, art.flap, -.223, hinge.y - vending.FLAP_DROP / 2, hinge.x, .612, vending.FLAP_DROP, .003)
+	box(g, art.flap_edge, -.223, hinge.y - vending.FLAP_DROP + .005, hinge.x, .613, .01, .006)
 	sheet(g, art.advert, -.219, .687, .447, .653, .227)
 	for i in 0 ..< 6 {
 		box(g, TRIM, -.079, .128 + f64(i) * .019, .447, .918, .006, .004)

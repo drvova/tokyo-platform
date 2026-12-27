@@ -209,7 +209,7 @@ add_mesh :: proc(b: ^Builder, mesh: ^model.Mesh, body: Body) {
 	switch material.look {
 	case .Floor, .Edge:
 		return // pavings.odin draws these.
-	case .Plain, .Enamel:
+	case .Plain, .Enamel, .Steel:
 		if mesh.painted || material.colored_vertices {
 			paint_add(&r.paint, paint_vertices(mesh^), take_indices(mesh), body, material.two_sided)
 		} else {
@@ -322,6 +322,8 @@ textured_material :: proc(b: ^Builder, m: model.Material, body: Body) -> Texture
 	switch {
 	case m.transparent:
 		variant = .Two_Sided_Glass if m.two_sided else .Glass
+	case m.look == .Steel:
+		variant = .Steel
 	case m.look == .Crown:
 		variant = .Leaves
 	case m.cutoff > 0:

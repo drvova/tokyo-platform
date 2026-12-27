@@ -128,9 +128,9 @@ fn bottle(in: Varyings, @builtin(front_facing) is_front: bool) -> @location(0) v
   let passed = (seen(at, along) * through * left + added) * PLASTIC * (1 - scattered);
   let nv = dot(normal, normalize(frame.eye - in.position));
   let s = Surface(in.position, normal, normal, drink.color * scattered, .07, 0, vec3f());
-  let light = reflected(s, sunlight(in.position, in.position + normal * .008, in.clip.xy));
+  let light = sheltered(s, in.clip);
   if (in.position.y < frame.mirror_level) {
     discard;
   }
-  return vec4f(add_fog(eclipsed(s, light) + passed * (1 - fresnel(nv)), in.clip), 1);
+  return vec4f(add_fog(eclipsed(s, light) + s.color * tray_lamp(normal) + passed * (1 - fresnel(nv)), in.clip), 1);
 }

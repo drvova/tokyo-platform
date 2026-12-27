@@ -69,6 +69,8 @@ Output :: struct {
 	hands:                                        Hands,
 	drink_sounds:                                 bit_set[Drink_Sound],
 	button:                                       Maybe(Button),
+	flap:                                         Maybe(Flap),
+	knocks:                                       Knocks,
 	// Of the benches, and how far down on one the player is, from 0 to 1.
 	seat_offer:                                   benches.Offer,
 	seated:                                       f64,
@@ -310,14 +312,16 @@ world_update :: proc "contextless" (w: ^World, dt, time: f64) {
 	}
 	p.yaw = damp(p.yaw, p.aim, 26, dt)
 	p.pitch = damp(p.pitch, p.tilt, 25, dt)
-	p.crouch = damp(p.crouch, 1 if input.crouch && !streaming && w.sitting.stage == .None else 0, 10, dt)
+	wants_away := strafe != 0 || forward != 0
+	fetch_begin(w, wants_away)
+	p.crouch = damp(p.crouch, 1 if (input.crouch || bends_down(w.purchase)) && !streaming && w.sitting.stage == .None else 0, 4.5 if w.purchase.fetch.is_on else 10, dt)
 
 	out.surfaced = w.timeline.future && surface(p)
 	rotation, traveled: f64
-	if w.sitting.stage == .None {
-		rotation, traveled = walk(w, dt, strafe, forward)
-	} else {
-		rotation, traveled = sit(w, dt, strafe != 0 || forward != 0)
+	switch {
+	case w.sitting.stage != .None: rotation, traveled = sit(w, dt, wants_away)
+	case w.purchase.fetch.is_on:   rotation, traveled = fetch(w, dt, wants_away)
+	case:                          rotation, traveled = walk(w, dt, strafe, forward)
 	}
 	out.seated = math.smoothstep(0.0, 1.0, w.sitting.lowered)
 	speed := traveled / max(0.0001, dt)

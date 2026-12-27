@@ -40,6 +40,7 @@ Look :: enum {
 	Floor, // The renderer lays these two itself. They only cast shadows.
 	Edge,
 	Enamel,
+	Steel, // Brushed, inside a machine. See `tray_geometry`.
 	Crown,
 	Ground_Cover,
 	River_Grass,

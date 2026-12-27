@@ -94,8 +94,18 @@ Frame :: struct {
 	splats_high:      [3]f32,
 	_:                f32,
 	button:           Button_Frame,
+	flap:             Flap_Frame,
 }
-#assert(size_of(Frame) == 432)
+#assert(size_of(Frame) == 464)
+
+// The flap of a machine that moves. Zero is one that hangs still.
+@(private)
+Flap_Frame :: struct {
+	at:   [3]f32,
+	_:    f32,
+	turn: [2]f32, // The sine of how far it is open, towards +X, and one minus the cosine.
+	_:    [2]f32,
+}
 
 // The button of a machine that the player looks at or presses.
 @(private)
@@ -188,6 +198,7 @@ Renderer :: struct {
 	exhibit:        Exhibit,
 	purchase:       Purchase,
 	button:         Button_Frame,
+	flap:           Flap_Frame,
 	plants:         Plants,
 	drifters:       Drifters,
 	water:          Water,
@@ -602,6 +613,7 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		splats_low   = r.exhibit.low,
 		splats_high  = r.exhibit.high,
 		button       = r.button,
+		flap         = r.flap,
 	}, size_of(Frame))
 	train := Placement{origin = {model.TRAIN_X, 0, scene.train_nose}, is_train = true}
 	wgpu.QueueWriteBuffer(r.queue, r.placements[.Train], 0, &train, size_of(train))

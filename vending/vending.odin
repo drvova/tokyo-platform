@@ -137,8 +137,23 @@ SHELF_RISE   :: .268
 FRONT        :: .447 // The price tags.
 WIDTH        :: 1.225
 HEIGHT       :: 1.95
-// Where one reaches into the machine for what has dropped.
-TRAY :: [3]f64{-.223, .4, .53}
+
+// The hole that drinks drop into. It is as wide as `TRAY_ENDS`, along X, and `tray` is its outline
+// from the side, along Z and Y: down the front of the shaft, along the ceiling, down the flap,
+// back over the floor and the ramp, and up the back of the shaft.
+TRAY_ENDS :: [2]f64{-.533, .087}
+@(rodata)
+tray := [?][2]f64{
+	{.372, SHAFT_TOP}, {.372, .478}, {.452, .478}, {.452, .322}, {.405, .326}, {.285, .404}, {.285, SHAFT_TOP},
+}
+// The middle of its opening.
+TRAY       :: [3]f64{-.223, .4, .452}
+SHAFT_TOP  :: .56 // Farther up nobody sees it.
+// A clear flap hangs before it from here, along Z and Y, and swings out by at most this much, in
+// radians.
+FLAP_HINGE :: [2]f64{.458, .474}
+FLAP_DROP  :: .134
+FLAP_OPENS :: 1.2
 
 // In yen, by the column.
 @(rodata)

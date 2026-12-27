@@ -66,6 +66,25 @@ sit_stage :: proc "contextless" (s: ^Sitting, stage: type_of(Sitting{}.stage)) {
 	s.stage, s.age = stage, 0
 }
 
+// Go to a place close by without turning there. Returns how far it still is, and how far they got.
+@(private, require_results)
+walk_to :: proc "contextless" (w: ^World, place: [2]f64, dt: f64) -> (distance, traveled: f64) {
+	p := &w.player
+	to := place - p.position
+	distance = math.hypot(to.x, to.y)
+	// Slows down for the last steps.
+	speed := min(.8 * WALK_SPEED, 5 * distance)
+	p.velocity += (to * (speed / max(distance, 1e-9)) - p.velocity) * (1 - math.exp(-12 * dt))
+	last := p.position
+	p.position = constrain(w.obstacles[:], p.position + p.velocity * dt, p.height)
+	step := p.position - last
+	traveled = math.hypot(step.x, step.y)
+	if traveled > .00001 {
+		w.steps.direction = math.atan2(step.x, step.y) - (p.facing + math.PI)
+	}
+	return
+}
+
 // Walk to the seat and sit, or get up. Takes the place of `walk` and returns the same.
 @(private, require_results)
 sit :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotation, traveled: f64) {
@@ -85,18 +104,8 @@ sit :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotation, t
 			sit_stage(s, .None)
 			break
 		}
-		to := benches.front_of(s.seat) - p.position
-		distance := math.hypot(to.x, to.y)
-		// Slows down for the last steps.
-		speed := min(.8 * WALK_SPEED, 5 * distance)
-		p.velocity += (to * (speed / max(distance, 1e-9)) - p.velocity) * (1 - math.exp(-12 * dt))
-		last := p.position
-		p.position = constrain(w.obstacles[:], p.position + p.velocity * dt, p.height)
-		step := p.position - last
-		traveled = math.hypot(step.x, step.y)
-		if traveled > .00001 {
-			steps.direction = math.atan2(step.x, step.y) - (p.facing + math.PI)
-		}
+		distance: f64
+		distance, traveled = walk_to(w, benches.front_of(s.seat), dt)
 		turn = wrap_angle(facing - p.facing)
 		if distance < .02 && abs(turn) < .06 {
 			sit_stage(s, .Lowering)

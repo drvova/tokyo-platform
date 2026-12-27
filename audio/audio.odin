@@ -151,17 +151,41 @@ refuse :: proc() {
 	beep(330, .13, .2)
 }
 
-// A drink rolls off its shelf and drops into the tray.
-drop_drink :: proc() {
+// The rack of a vending machine lets go of a drink.
+release_drink :: proc() {
 	if s.master == 0 || s.is_muted {
 		return
 	}
-	for delay in ([?]f64{-.23, -.16, -.1}) {
-		impact(s.master, 1150, .25 + delay, .1, .05, 4)
+	impact(s.master, 900, 0, .16, .04, 4)
+	impact(s.master, 260, .05, .5, .09, 5)
+}
+
+// What is softer than this goes unheard, in meters per second.
+@(private="file")
+SOFTEST :: .16
+
+// A drink hits the tray at `speed`. A can rings, and a bottle thuds.
+knock_drink :: proc(speed: f64, is_can: bool) {
+	if s.master == 0 || s.is_muted || speed < SOFTEST {
+		return
 	}
-	impact(s.master, 190, .25, 1.9, .24, 5)
-	impact(s.master, 1480, .253, .42, .11, 7)
-	impact(s.master, 620, .37, .3, .13, 6)
+	hard := min(speed / 1.8, 1.2)
+	// The steel of the tray, and the drink itself.
+	impact(s.master, 190, 0, 1.7 * hard, .1 + .13 * hard, 5)
+	if is_can {
+		impact(s.master, 1480, .003, .5 * hard, .05 + .08 * hard, 8)
+		impact(s.master, 3300, .002, .2 * hard, .04 + .05 * hard, 9)
+	} else {
+		impact(s.master, 620, .003, .55 * hard, .05 + .06 * hard, 5)
+	}
+}
+
+// The flap falls shut at `speed`.
+knock_flap :: proc(speed: f64) {
+	if s.master == 0 || s.is_muted || speed < SOFTEST {
+		return
+	}
+	impact(s.master, 1050, 0, .35 * min(speed, 1.6), .06, 4)
 }
 
 // The ring of a can, or the seal of a bottle.

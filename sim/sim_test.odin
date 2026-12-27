@@ -294,11 +294,14 @@ a_drink_is_bought_once_and_drunk_once :: proc(t: ^testing.T) {
 	testing.expect_value(t, key_press(world, .Q), Action.Drink)
 	world_use(world)
 	world_use(world) // Impatient.
-	heard := wait(world, 1.2)
-	testing.expect_value(t, heard, #partial [Drink_Sound]int{.Paid = 1, .Dropped = 1, .Opened = 0, .Gulped = 0})
-	testing.expect(t, world.output.offer == nil && world.output.carried == nil)
+	heard := wait(world, .4)
+	testing.expect(t, world.output.carried == nil, "it is still in the rack")
+	heard += wait(world, .8)
+	testing.expect_value(t, heard, #partial [Drink_Sound]int{.Paid = 1, .Released = 1, .Opened = 0, .Gulped = 0})
+	testing.expect(t, world.output.offer == nil && !world.output.can_drink)
+	testing.expect_value(t, world.output.carried.?.loose, 1)
 	testing.expect_value(t, world.output.card, vending.FIRST_BALANCE - bought.price)
-	_ = wait(world, 1.3)
+	_ = wait(world, 2.3)
 	testing.expect_value(t, world.output.carried.?, Carried{drink = bought.drink, left = 1})
 	testing.expect_value(t, world.output.hands.raised, 1)
 	testing.expect(t, world.output.can_drink)
@@ -313,7 +316,7 @@ a_drink_is_bought_once_and_drunk_once :: proc(t: ^testing.T) {
 	for serving in 1 ..= SERVINGS {
 		world_drink(world)
 		heard = wait(world, 6.5)
-		testing.expect_value(t, heard, #partial [Drink_Sound]int{.Paid = 0, .Dropped = 0, .Opened = int(serving == 1), .Gulped = 3})
+		testing.expect_value(t, heard, #partial [Drink_Sound]int{.Paid = 0, .Released = 0, .Opened = int(serving == 1), .Gulped = 3})
 		if serving < SERVINGS {
 			c := world.output.carried.?
 			testing.expect(t, abs(c.left - (1 - f64(serving) / SERVINGS)) < 1e-9 && c.turned == 0 && c.uncapped == 0)
@@ -331,11 +334,12 @@ a_drink_waits_in_the_tray :: proc(t: ^testing.T) {
 	at := world.player.position
 	world.player.position.y += 5
 	heard := wait(world, 6)
-	testing.expect_value(t, heard[.Dropped], 1)
-	testing.expect(t, world.output.carried == nil)
+	testing.expect_value(t, heard[.Released], 1)
+	testing.expect_value(t, world.output.carried.?.loose, 1)
+	testing.expect_value(t, world.output.crouch, 0)
 	world.player.position = at
-	_ = wait(world, 1)
-	testing.expect(t, world.output.carried != nil)
+	_ = wait(world, 2.5)
+	testing.expect(t, world.output.can_drink)
 	world_restart(world)
 	_ = wait(world, .1)
 	testing.expect(t, world.output.carried == nil)
@@ -353,7 +357,8 @@ more_drinks_go_into_the_bag :: proc(t: ^testing.T) {
 		look_at(world, 0, {1, i})
 		drink = world.output.offer.?.drink
 		world_use(world)
-		_ = wait(world, 2.5)
+		_ = wait(world, 4)
+		testing.expect(t, world.output.can_drink)
 		testing.expect_value(t, world.output.carried.?.drink, drink)
 	}
 	card := world.output.card
@@ -422,8 +427,9 @@ streaming_players_can_buy_and_drink :: proc(t: ^testing.T) {
 	testing.expect(t, ok && offer.kind == .Sale)
 	testing.expect_value(t, key_press(world, .E), Action.Use)
 	world_use(world)
-	_ = wait(world, 2.5)
+	_ = wait(world, 3.5)
 	testing.expect_value(t, world.output.carried.?.drink, offer.drink)
+	testing.expect(t, world.output.can_drink)
 	world_drink(world)
 	testing.expect_value(t, wait(world, 6.5)[.Gulped], 3)
 }

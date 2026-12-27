@@ -54,6 +54,10 @@ Carried :: struct {
 	left:             f64,
 	turned, uncapped: f64,
 	lifted, torn:     f64,
+	// Where it lies in a tray, and from 1 for there to 0 for in the hand.
+	at:               [3]f64,
+	turn:             quaternion256,
+	loose:            f64,
 }
 
 // Matches `Drink` in drink.wgsl.
@@ -70,6 +74,9 @@ Drink_Uniform :: struct {
 	torn:     f32, // How far the mouth of a can is open.
 	mouth:    [4]f32, // `vending.CAN_MOUTH` and how high the lid is.
 	rings:    [len(vending.bottle)][4]f32, // How high and how wide.
+	open:     f32, // The share of the light around that gets to it.
+	lamp:     f32, // The light of the tray on it.
+	_:        [2]f32,
 }
 
 // Far from everything, for when there is none.
@@ -193,7 +200,7 @@ purchase_move :: proc(p: ^Purchase, a: ^Avatar, view: matrix[4, 4]f32, time: f32
 	p.time = time
 	p.shows_cap = false
 	if is_carried {
-		at := place_in_hand(a, a.pose.grip, .Right, view)
+		at := blend_places(place_in_hand(a, a.pose.grip, .Right, view), {linalg.array_cast(c.at, f32), quaternion128(c.turn), 1}, f32(c.loose))
 		p.place = matrix_of(at)
 		p.middle = (p.place * [4]f32{0, f32(drink_height(c.drink)) / 2, 0, 1}).xyz
 		p.motion = before * linalg.inverse(p.place) if was_seen else 1
@@ -214,6 +221,8 @@ purchase_move :: proc(p: ^Purchase, a: ^Avatar, view: matrix[4, 4]f32, time: f32
 			cloud    = f32(poured.cloud),
 			color    = linalg.array_cast(model.linear(model.Color(poured.color)), f32),
 			torn     = f32(c.torn),
+			open     = 1 - .62 * f32(c.loose),
+			lamp     = .3 * f32(c.loose),
 			mouth    = {expand_values(linalg.array_cast(vending.CAN_MOUTH, f32)), vending.CAN_LID},
 		}
 		for ring, i in vending.bottle {

@@ -397,14 +397,14 @@ walk :: proc(dt: f64) {
 		switch sound {
 		case .Paid:    audio.pay()
 		case .Refused: audio.refuse()
-		case .Dropped: audio.drop_drink()
+		case .Released: audio.release_drink()
 		case .Opened:  audio.open_drink(o.carried.?.drink in vending.CANS)
 		case .Gulped:  audio.gulp()
 		}
 	}
 	carried: Maybe(render.Carried)
 	if c, ok := o.carried.?; ok {
-		carried = render.Carried{c.drink, c.left, c.turned, c.uncapped, c.lifted, c.torn}
+		carried = render.Carried{c.drink, c.left, c.turned, c.uncapped, c.lifted, c.torn, c.at, c.turn, c.loose}
 	}
 	render.carry_drink(carried)
 	button: Maybe(render.Button)
@@ -412,6 +412,10 @@ walk :: proc(dt: f64) {
 		button = render.Button{b.at, b.out, b.is_wide, b.pressed, b.lit, b.is_refused}
 	}
 	render.light_button(button)
+	flap := o.flap.? or_else {}
+	render.swing_flap(flap.at, flap.out, flap.angle)
+	audio.knock_drink(o.knocks.drink, carried.?.drink in vending.CANS if carried != nil else false)
+	audio.knock_flap(o.knocks.flap)
 	audio.update(o.x, o.z, o.view_yaw, t.nose, t.seconds, t.age, t.night)
 	if !s.is_phone {
 		camera_update()
@@ -441,7 +445,7 @@ walk :: proc(dt: f64) {
 				tray     = o.hands.tray,
 				button   = o.hands.button,
 				above    = render.above_grip(carried),
-				has_drink = carried != nil,
+				has_drink = carried != nil && carried.?.loose < 1,
 				has_cap  = render.has_cap(carried),
 				inside   = 1 - o.opacity,
 				lens     = linalg.matrix4_from_trs_f64(lens, linalg.quaternion_from_euler_angles_f64(o.camera_yaw, o.camera_pitch, o.camera_roll, .YXZ), 1),

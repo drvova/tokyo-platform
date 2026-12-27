@@ -32,3 +32,9 @@ light_button :: proc(button: Maybe(Button)) {
 		per    = 1 / (WIDE if b.is_wide else SIZE),
 	}
 }
+
+// Show the flap that hangs from `at` as far open as `angle`, in radians, towards `out` along X.
+// Without one, all are closed.
+swing_flap :: proc(at: [3]f64, out, angle: f64) {
+	r.flap = {at = linalg.array_cast(at, f32), turn = {f32(out * math.sin(angle)), f32(1 - math.cos(angle))}}
+}

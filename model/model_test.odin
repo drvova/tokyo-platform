@@ -241,3 +241,30 @@ expect_seats_are_where_they_are_said_to_be :: proc(t: ^testing.T, root: ^Node) {
 		}
 	}
 }
+
+// The hole that drinks drop into is seen from inside, closed but for its front, and darker the
+// deeper it is.
+@(test)
+the_tray_is_a_hollow :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	g := tray_geometry()
+	middle := [3]f32{-.223, .4, .4}
+	for i := 0; i < len(g.indices); i += 3 {
+		a, b, c := g.positions[g.indices[i]], g.positions[g.indices[i + 1]], g.positions[g.indices[i + 2]]
+		normal := linalg.normalize(linalg.cross(b - a, c - a))
+		testing.expectf(t, linalg.dot(normal, g.normals[g.indices[i]]) > .99, "%v %v %v is inside out", a, b, c)
+		if max(a.y, b.y, c.y) < .478 {
+			testing.expect(t, linalg.dot(normal, middle - a) > 0)
+		}
+	}
+	deepest, shallowest: f32 = 1, 0
+	for uv, i in g.uvs {
+		testing.expectf(t, uv.x >= 0 && uv.x <= .8 && uv.y >= 0 && uv.y < 3, "%v at %v", uv, g.positions[i])
+		if g.positions[i].y > .55 {
+			deepest = min(deepest, uv.x)
+		} else if g.normals[i].y > .7 {
+			shallowest = max(shallowest, uv.x)
+		}
+	}
+	testing.expectf(t, deepest < .05 && shallowest > .4, "%v %v", deepest, shallowest)
+}

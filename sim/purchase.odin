@@ -16,9 +16,13 @@ PRESSED_AT, TOUCHED_FOR :: .3, .85
 // The button stays lit for longer than the finger covers it.
 @(private)
 LIT_FOR :: 1.3
-// Seconds after paying. A drink in hand goes into the bag first.
+// Seconds after paying. A drink in hand goes into the bag first. The clock stops before reaching
+// into the tray until the drink lies still.
 @(private)
-PUT_AWAY_AT, DROPS_AT, REACHES_FROM, TAKEN_AT, RAISED_AT :: .45, 1.0, 1.25, 1.75, 2.4
+PUT_AWAY_AT, RELEASED_AT, FETCHED_FROM, REACHES_FROM, TAKEN_AT, RAISED_AT :: .45, .5, .6, 1.25, 1.75, 2.4
+// While the hand closes around it.
+@(private)
+GRASPED :: [2]f64{TAKEN_AT - .12, TAKEN_AT + .1}
 
 // Drinking, in seconds after starting to open it. A bottle is closed again, and a can is emptied
 // at once.
@@ -67,6 +71,10 @@ Purchase :: struct {
 	age:        f64, // Of the stage, in seconds.
 	using held: Stock,
 	machine:    int,
+	slot:       vending.Slot,
+	drop:       Drop,
+	is_dropped: bool, // Until it is taken and the flap has come to rest.
+	fetch:      Fetch,
 	puts_away:  bool, // The last one in the bag was in hand when this one was paid for.
 	bag:        [4]Stock,
 	bagged:     int,
@@ -77,6 +85,16 @@ Purchase :: struct {
 Stock :: struct {
 	drink: vending.Drink,
 	left:  int, // Servings.
+}
+
+// How the player gets to the tray, unless they walk away.
+@(private)
+Fetch :: struct {
+	is_on:    bool,
+	is_there: bool,
+	is_quiet: bool, // As for `Sitting`.
+	age:      f64, // In seconds.
+	tilt:     f64, // How they looked before.
 }
 
 @(private)
@@ -111,6 +129,16 @@ Carried :: struct {
 	// How far the tab of a can is up, and how far its mouth is open.
 	lifted:   f64,
 	torn:     f64,
+	// Where it lies in the tray, and from 1 for there to 0 for in the hand.
+	using lying: Lying,
+	loose:    f64,
+}
+
+// The flap of a tray that moves: its hinge, which way along X it swings, and how far, in radians.
+Flap :: struct {
+	at:    [3]f64,
+	out:   f64,
+	angle: f64,
 }
 
 // What the hands do. Shares run from 0 to 1.
@@ -130,7 +158,7 @@ Hands :: struct {
 Drink_Sound :: enum {
 	Paid,
 	Refused,
-	Dropped,
+	Released, // From the rack.
 	Opened,
 	Gulped,
 }
@@ -144,6 +172,7 @@ purchase_init :: proc "contextless" (p: ^Purchase) {
 Aim :: struct {
 	offer:   vending.Offer,
 	machine: int, // In the list of its kind.
+	slot:    vending.Slot,
 	button:  Button_Place,
 }
 
@@ -157,12 +186,12 @@ purchase_aim :: proc "contextless" (w: ^World) -> (aim: Aim, ok: bool) {
 	from, direction := sight(w)
 	if machine, at, meets := vending.charger_at(from, direction); meets {
 		m := vending.ticket_machines[machine]
-		aim = {{kind = .Top_Up, price = vending.TOP_UP}, machine, {vending.place_of(m, vending.CHARGE_BUTTON), m.side, true}}
+		aim = {{kind = .Top_Up, price = vending.TOP_UP}, machine, {}, {vending.place_of(m, vending.CHARGE_BUTTON), m.side, true}}
 		return aim, is_near(w.player, at, REACH) && w.player.height == m.position.y && p.card + vending.TOP_UP <= vending.MOST_BALANCE
 	}
 	machine, slot, at := vending.aimed_at(from, direction) or_return
 	m := vending.machines[machine]
-	aim = {{.Sale, vending.stocked(m, slot), vending.price(slot)}, machine, {vending.place_of(m, vending.button(slot)), m.side, false}}
+	aim = {{.Sale, vending.stocked(m, slot), vending.price(slot)}, machine, slot, {vending.place_of(m, vending.button(slot)), m.side, false}}
 	if p.stage == .Held && p.bagged == len(p.bag) {
 		aim.offer.kind = .Bag_Full
 	} else if aim.offer.price > p.card {
@@ -231,7 +260,8 @@ world_use :: proc "contextless" (w: ^World) {
 		}
 		p.stage, p.age = .Paid, 0
 		p.held = {aim.offer.drink, 1 if aim.offer.drink in vending.CANS else SERVINGS}
-		p.machine = aim.machine
+		p.machine, p.slot = aim.machine, aim.slot
+		p.is_dropped, p.fetch = false, {}
 	}
 	p.touch = Touch{button = aim.button, is_refused = aim.offer.kind == .Too_Dear || aim.offer.kind == .Bag_Full}
 }
@@ -242,6 +272,54 @@ world_drink :: proc "contextless" (w: ^World) {
 	if p.stage == .Held && p.touch == nil {
 		p.stage, p.age = .Opened, 0
 	}
+}
+
+// Step up to the tray and bend down to it. Takes the place of `walk` while `Fetch.is_on`, and
+// returns the same.
+@(private, require_results)
+fetch :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotation, traveled: f64) {
+	// From the middle of the machine, and how far the right hand is beside the player's middle.
+	AWAY, ASIDE :: .75, .16
+	LONGEST_WAY :: 2
+	DOWN :: -.95
+	p, player := &w.purchase, &w.player
+	f := &p.fetch
+	m := vending.machines[p.machine]
+	f.age += dt
+	facing := m.side * math.PI / 2
+	place := vending.place_of(m, {p.drop.at.x - ASIDE, 0, AWAY})
+	distance: f64
+	distance, traveled = walk_to(w, place.xz, dt)
+	turn := wrap_angle(facing - player.facing)
+	rotation = steps_steer(&w.steps, dt, turn)
+	player.facing += rotation
+	f.is_there ||= distance < .04 && abs(turn) < .1 || f.age > LONGEST_WAY
+	if w.chase.mode == .First_Person {
+		player.aim += wrap_angle(facing - player.aim) * (1 - math.exp(-4 * dt))
+		player.tilt = damp(player.tilt, DOWN if p.age < TAKEN_AT else f.tilt, 5, dt)
+	}
+	is_reaching := p.age > REACHES_FROM && p.age < TAKEN_AT
+	if p.stage != .Paid || wants_away && !is_reaching {
+		f.is_on, f.is_quiet = false, false
+	}
+	return
+}
+
+// Start with that once the drink is on its way. In a stream the lens stays on the face.
+@(private)
+fetch_begin :: proc "contextless" (w: ^World, wants_away: bool) {
+	p := &w.purchase
+	f := &p.fetch
+	f.is_quiet ||= !wants_away
+	if f.is_on || !f.is_quiet || wants_away || p.age < FETCHED_FROM || w.sitting.stage != .None || w.chase.mode == .Stream || !is_at_tray(w) {
+		return
+	}
+	f^ = {is_on = true, is_quiet = true, tilt = w.player.tilt}
+}
+
+@(private, require_results)
+bends_down :: proc "contextless" (p: Purchase) -> bool {
+	return p.fetch.is_on && p.age < TAKEN_AT
 }
 
 // The hand is free for the next one from the bag.
@@ -317,6 +395,8 @@ purchase_update :: proc "contextless" (w: ^World, dt: f64) {
 	out.drink_sounds = {}
 	out.button = nil
 	out.carried = nil
+	out.flap = nil
+	out.knocks = {}
 	hands: Hands
 	if touch, ok := &p.touch.?; ok {
 		before := touch.age
@@ -341,19 +421,29 @@ purchase_update :: proc "contextless" (w: ^World, dt: f64) {
 			draw_next(p) // This one is lost in the wreck.
 			break
 		}
-		if now(before, p.age, DROPS_AT) {
-			out.drink_sounds += {.Dropped}
+		m := vending.machines[p.machine]
+		if now(before, p.age, RELEASED_AT) {
+			out.drink_sounds += {.Released}
+			p.drop, p.is_dropped = drop_from(p.slot, p.drink), true
 		}
 		if p.puts_away && p.age < PUT_AWAY_AT {
 			out.carried = closed(p.bag[p.bagged - 1])
 			hands.raised = 1 - math.smoothstep(0.0, PUT_AWAY_AT, p.age)
 		}
-		hands.tray = vending.place_of(vending.machines[p.machine], vending.TRAY)
-		if before <= REACHES_FROM && !is_at_tray(w) {
+		is_ready := is_still(p.drop) && is_at_tray(w) && (p.fetch.is_there && p.fetch.is_on || w.chase.mode == .Stream)
+		if before <= REACHES_FROM && !is_ready {
 			p.age = min(p.age, REACHES_FROM)
 		}
+		if p.is_dropped {
+			hands.tray = vending.place_of(m, p.drop.at)
+			carried := closed(p.held)
+			carried.loose = 1 - within(GRASPED, p.age)
+			if carried.loose > 0 {
+				carried.lying = lying(m, p.drop)
+			}
+			out.carried = carried
+		}
 		if p.age >= TAKEN_AT {
-			out.carried = closed(p.held)
 			hands.raised = math.smoothstep(TAKEN_AT, RAISED_AT, p.age)
 			hands.reaching = 1 - hands.raised
 		} else if p.age > REACHES_FROM {
@@ -409,6 +499,18 @@ purchase_update :: proc "contextless" (w: ^World, dt: f64) {
 			unscrew(&hands, &carried, p.age, !is_last)
 		}
 		out.carried = carried
+	}
+	if w.timeline.age > 0 {
+		p.is_dropped = false
+	}
+	if p.is_dropped {
+		// The hand is at the flap for the last part of its way.
+		is_there := p.stage == .Paid && p.age < GRASPED[0]
+		out.knocks = drop_update(&p.drop, dt, within({.55, .9}, hands.reaching), is_there)
+		m := vending.machines[p.machine]
+		hinge := vending.FLAP_HINGE
+		out.flap = Flap{vending.place_of(m, {vending.TRAY.x, hinge.y, hinge.x}), m.side, p.drop.flap}
+		p.is_dropped = p.stage == .Paid || !flap_rests(p.drop)
 	}
 	out.hands = hands
 	out.card = p.card

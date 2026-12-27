@@ -14,6 +14,8 @@ struct Drink {
   torn: f32,
   mouth: vec4f,
   rings: array<vec4f, RINGS>,
+  open: f32,
+  lamp: f32,
 }
 @group(1) @binding(0) var<uniform> drink: Drink;
 @group(1) @binding(1) var labels: texture_2d<f32>;
@@ -37,6 +39,17 @@ fn vertex(@builtin(instance_index) copy: u32, @location(0) position: vec3f, @loc
   let world = (drink.places[copy] * vec4f(position, 1)).xyz;
   let turned = (drink.places[copy] * vec4f(normal.xyz, 0)).xyz;
   return Varyings(project(world), world, turned, uv, paint, normal.w, position, normal.xyz, copy);
+}
+
+// What gets to the drink in the tray of a machine, or anywhere else.
+fn sheltered(s: Surface, clip: vec4f) -> Lit {
+  var light = reflected(s, sunlight(s.position, s.position + s.normal * .008, clip.xy));
+  light.bounce *= drink.open;
+  return light;
+}
+
+fn tray_lamp(normal: vec3f) -> f32 {
+  return drink.lamp * (.35 + .65 * saturate(normal.y));
 }
 
 // How high a point is above the liquid.
@@ -118,5 +131,6 @@ fn fragment(in: Varyings, @builtin(front_facing) is_front: bool) -> @location(0)
       metalness = inside.metalness;
     }
   }
-  return vec4f(shade(Surface(in.position, normal, normal, color, roughness, metalness, vec3f()), in.clip), 1);
+  let s = Surface(in.position, normal, normal, color, roughness, metalness, color * tray_lamp(normal));
+  return vec4f(leaving(s, sheltered(s, in.clip), in.clip), 1);
 }
