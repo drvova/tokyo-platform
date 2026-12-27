@@ -111,7 +111,7 @@ plants_add :: proc(
 	rgba: []byte,
 	size: [2]i32,
 ) {
-	SWAY :: .07 // Meters, farther than sway.wgsl bends anything.
+	SWAY :: .3 // Meters, farther than sway.wgsl bends anything.
 	chunks := cull.chop(vertices, indices, SWAY, can_turn_away = false)
 	cells, far := plants_fill(vertices, indices, chunks, rgba, size, finish.cutoff)
 	defer delete(cells)

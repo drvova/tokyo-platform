@@ -97,8 +97,12 @@ Frame :: struct {
 	flap:             Flap_Frame,
 	fog_glow:         [3]f32,
 	fog_fall:         f32,
+	feet:             [3]f32,
+	_:                f32,
+	wake:             [3]f32,
+	_:                f32,
 }
-#assert(size_of(Frame) == 480)
+#assert(size_of(Frame) == 512)
 
 // The flap of a machine that moves. Zero is one that hangs still.
 @(private)
@@ -201,6 +205,7 @@ Renderer :: struct {
 	purchase:       Purchase,
 	button:         Button_Frame,
 	flap:           Flap_Frame,
+	feet, wake:     [3]f32, // Set by `walk_to`.
 	plants:         Plants,
 	drifters:       Drifters,
 	water:          Water,
@@ -229,6 +234,7 @@ r: Renderer
 init :: proc(limits: Limits, host: Host) {
 	r.limits = limits
 	r.host = host
+	r.feet, r.wake = FAR_BELOW, FAR_BELOW
 	r.instance = wgpu.CreateInstance()
 	r.surface = wgpu.InstanceCreateSurface(r.instance, &{
 		nextInChain = &wgpu.SurfaceSourceCanvasHTMLSelector{
@@ -567,6 +573,18 @@ set_eclipse :: proc(seconds, night, disk, crossing_z: f32) {
 	r.eclipse = {seconds, night, disk, crossing_z}
 }
 
+// Let the plants of every later frame make way for a player at `feet`, `dt` seconds after the last
+// time. They take a moment to rise again.
+walk_to :: proc(feet: [3]f32, dt: f32) {
+	RISE :: 2.4 // Per second.
+	STRIDE :: 1 // The player did not walk here from farther away.
+	if linalg.distance(r.feet, feet) > STRIDE {
+		r.wake = feet
+	}
+	r.wake = feet + (r.wake - feet) * math.exp(-RISE * dt)
+	r.feet = feet
+}
+
 // A view of the station.
 @(private)
 Scene :: struct {
@@ -622,6 +640,8 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		flap         = r.flap,
 		fog_glow     = daylight.fog_glow * (1 - eclipse.night),
 		fog_fall     = 1 / daylight.fog_height,
+		feet         = r.feet,
+		wake         = r.wake,
 	}, size_of(Frame))
 	train := Placement{origin = {model.TRAIN_X, 0, scene.train_nose}, is_train = true}
 	wgpu.QueueWriteBuffer(r.queue, r.placements[.Train], 0, &train, size_of(train))

@@ -31,6 +31,11 @@ fn vertex(@location(0) position: vec3f, @location(1) normal: vec4f, @location(2)
     world = stream(position, uv.y, frame.time);
   } else {
     world = flutter(position, uv.y, frame.time);
+    if (finish.kind == GROUND_COVER) {
+      let now = make_way(position, uv.y, frame.feet);
+      let before = make_way(position, uv.y, frame.wake) * .7;
+      world += select(before, now, dot(now, now) > dot(before, before));
+    }
   }
   return Varyings(project(world), world, normal.xyz, uv, color);
 }

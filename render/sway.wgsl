@@ -11,6 +11,21 @@ fn flutter(position: vec3f, v: f32, time: f32) -> vec3f {
     .012 * cos(position.x + position.z + time * 2));
 }
 
+// How far a plant bends away from who stands in it at `feet`, and down. `v` is as in `flutter`.
+fn make_way(position: vec3f, v: f32, feet: vec3f) -> vec3f {
+  const WIDTH = .52;
+  const HEIGHT = 1.1; // Up to the hips.
+  let away = position - feet;
+  let apart = length(away.xz);
+  if (apart > WIDTH || away.y < -.1 || away.y > HEIGHT) {
+    return vec3f();
+  }
+  let near = 1 - apart / WIDTH;
+  let push = fract(v * 2) * near * (2 - near) * (1 - smoothstep(.6, HEIGHT, away.y));
+  let aside = away.xz / max(apart, .02) * .26 * push;
+  return vec3f(aside.x, -max(away.y, 0.) * .55 * push, aside.y);
+}
+
 // Pondweed in the current, bending along the track with its root held.
 fn stream(position: vec3f, v: f32, time: f32) -> vec3f {
   let phase = position.z * 2.1 + time * 1.66 + position.x * .71;

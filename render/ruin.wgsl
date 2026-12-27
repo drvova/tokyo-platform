@@ -51,10 +51,21 @@ fn embossed(normal: vec3f, position: vec3f, height: f32) -> vec3f {
   return normalize(normal - sign(area) * (a * dpdx(height) + b * dpdy(height)) / max(abs(area), .000001));
 }
 
+// A repeating photograph without its repeats: patches of it are taken from different places and
+// blend into each other. After Quilez.
+fn scattered(map: texture_2d<f32>, at: vec2f) -> vec4f {
+  let patch_at = speckle(at * .8) * 8;
+  let i = floor(patch_at);
+  let across = dpdx(at);
+  let along = dpdy(at);
+  return mix(textureSampleGrad(map, repeating, at + sin(vec2f(3, 7) * i), across, along),
+    textureSampleGrad(map, repeating, at + sin(vec2f(3, 7) * (i + 1)), across, along), smoothstep(.2, .8, patch_at - i));
+}
+
 fn overgrown(s: Surface) -> Surface {
   let at = s.position.xz;
   let d = decay(at, s.metalness);
-  let earth = textureSample(mud, repeating, at * .77);
+  let earth = scattered(mud, at * .77);
   let edge = abs(at.x);
   let gutters = 1 - smoothstep(.21, 1.23, min(edge, abs(edge - 3.86)));
   let margin = puddle_margin(at);

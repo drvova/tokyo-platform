@@ -44,6 +44,9 @@ struct Frame {
   // What the haze adds to its color towards the sun, and how fast it thins out with height.
   fog_glow: vec3f,
   fog_fall: f32,
+  // What plants make way for: where the player stands, and a point that comes after.
+  feet: vec3f,
+  wake: vec3f,
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<uniform> sun_projection: mat4x4f;
@@ -495,7 +498,12 @@ fn reflected(s: Surface, arriving: vec3f) -> Lit {
 fn reflected_with(s: Surface, arriving: vec3f, shine: f32) -> Lit {
   let bend = (frame.view * vec4f(s.geometry_normal, 0)).xyz;
   let curvature = max(abs(dpdx(bend)), abs(dpdy(bend)));
-  let roughness = min(max(s.roughness, .045) + max(curvature.x, max(curvature.y, curvature.z)), 1.);
+  let rounded = min(max(s.roughness, .045) + max(curvature.x, max(curvature.y, curvature.z)), 1.);
+  // Bumps finer than a pixel spread its highlight instead of sparkling. After Tokuyoshi and Kaplanyan.
+  let across = dpdx(s.normal);
+  let along = dpdy(s.normal);
+  let spread = min(.5 * (dot(across, across) + dot(along, along)), .18);
+  let roughness = sqrt(sqrt(min(pow(rounded, 4.) + spread, 1.)));
   let diffuse = s.color * (1 - s.metalness);
   let f0 = mix(vec3f(DIELECTRIC), s.color, s.metalness);
 
