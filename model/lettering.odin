@@ -150,7 +150,9 @@ cast_letters :: proc(prints: []Print, size: [2]i32, low, high: [2]f32, below: ^G
 		em := print.em / pixels / (high - low)
 		origin := ([2]f64{print.at.x, pixels.y - print.at.y} / pixels - low) / (high - low) - .5
 		middle := origin + {letter.advance / 2, .38} * em
-		if max(abs(middle.x), abs(middle.y)) > .5 {
+		// Small ones cost as much as large ones and hardly stand out.
+		SMALLEST :: .045
+		if max(abs(middle.x), abs(middle.y)) > .5 || em.y * height < SMALLEST {
 			continue
 		}
 		base := 0.0

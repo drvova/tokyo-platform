@@ -345,7 +345,8 @@ function letter(font, character) {
     curve.font = font;
     curve.body = body;
     curve.size = size;
-    curve.resolution_u = 2;
+    // The bends of kanji are short, and there are many of them.
+    curve.resolution_u = /\p{Script=Han}/u.test(body) ? 1 : 2;
     const o = D.objects.new('Letter', curve);
     C.scene.collection.objects.link(o);
     return o;
