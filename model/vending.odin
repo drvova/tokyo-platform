@@ -67,7 +67,7 @@ machine_art :: proc() -> Art {
 // The label of a drink, bent around it, out of the picture with all twelve.
 labeled :: proc(kind: vending.Drink, sides: int) -> ^Geometry {
 	i := int(kind)
-	bottle := cylinder_geometry(.032, .032, .11, sides, open = true, start = -math.PI)
+	bottle := cylinder_geometry(vending.DRINK_RADIUS, vending.DRINK_RADIUS, .11, sides, open = true, start = -math.PI)
 	for &uv in bottle.uvs {
 		u := (f64(i % 4) + .004 + f64(uv.x) * .992) / 4
 		v := (f64(2 - i / 4) + .004 + f64(uv.y) * .992) / 3

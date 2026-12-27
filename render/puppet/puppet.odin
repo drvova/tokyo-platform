@@ -7,6 +7,7 @@ package puppet
 import "core:math"
 import "core:math/linalg"
 
+import "../../vending"
 import "../vrm"
 
 // How the player moves.
@@ -61,6 +62,7 @@ Puppet :: struct {
 	front:             f64, // Along Z.
 	eyes, throat:      vrm.Vector, // From the head and the neck.
 	stance:            Stance,
+	grasps:            [vrm.Side]Grasp, // Of a drink in the right hand, and of its cap in the left.
 	limbs:             [vrm.Side]Limb,
 	is_cut:            bool, // Whether the avatar has jumped here. Set it whenever it does.
 	previous_head:     vrm.Matrix,
@@ -102,6 +104,10 @@ puppet_init :: proc(p: ^Puppet, m: ^vrm.Model) {
 	}
 	p.eyes.z = front * max(.065 / m.scale, front * p.eyes.z)
 	p.stance = stance_of(p, m)
+	p.grasps = {
+		.Left  = grasp_of(p, m, .Left, CAP_RADIUS / m.scale),
+		.Right = grasp_of(p, m, .Right, vending.DRINK_RADIUS / m.scale),
+	}
 	for &limb, side in p.limbs {
 		limb = limb_init(m, side)
 	}

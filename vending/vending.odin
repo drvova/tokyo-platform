@@ -28,6 +28,8 @@ CANS :: bit_set[Drink]{.Black_Coffee, .Coffee}
 // Of what is sold, which stands on its own Y = 0.
 BOTTLE_HEIGHT :: .201
 CAN_HEIGHT    :: .14
+// Where a hand holds it.
+DRINK_RADIUS  :: .032
 
 Machine :: struct {
 	position: [3]f64, // On the floor, below its middle.

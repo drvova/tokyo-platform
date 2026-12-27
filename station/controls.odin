@@ -424,6 +424,7 @@ walk :: proc(dt: f64) {
 				tray     = o.hands.tray,
 				button   = o.hands.button,
 				above    = render.above_grip(carried),
+				has_cap  = render.has_cap(carried),
 				inside   = 1 - o.opacity,
 				lens     = linalg.matrix4_from_trs_f64(lens, linalg.quaternion_from_euler_angles_f64(o.camera_yaw, o.camera_pitch, o.camera_roll, .YXZ), 1),
 				side     = render.held_aside(),

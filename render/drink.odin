@@ -105,6 +105,12 @@ above_grip :: proc(carried: Maybe(Carried)) -> f64 {
 	return drink_height(c.drink) - puppet.GRIP
 }
 
+@(require_results)
+has_cap :: proc(carried: Maybe(Carried)) -> bool {
+	c := carried.? or_else {}
+	return c.drink not_in vending.CANS
+}
+
 // How far to the side of the player's view something in their hand is still in the picture.
 @(require_results)
 held_aside :: proc() -> f64 {
