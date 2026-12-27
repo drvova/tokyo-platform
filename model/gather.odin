@@ -158,7 +158,7 @@ sides :: proc(axes: matrix[3, 3]f64) -> [3]f64 {
 // How many meters of the edges of a box are cut off, where one comes near enough to see it.
 @(private="file", require_results)
 bevel_of :: proc(part: Part) -> f64 {
-	MOST, LEAST_SIDE :: .009, .012
+	MOST, LEAST_SIDE :: .009, .035
 	at := part.placement.origin
 	if part.node.geometry.shape != .Box || abs(at.x) > 12 || abs(at.z) > 75 {
 		return 0
