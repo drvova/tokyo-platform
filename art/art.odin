@@ -21,7 +21,6 @@ Picture :: struct {
 pictures := [model.Artwork]Picture{
 	.Boarding_Arrow          = {128, 128, boarding_arrow},
 	.Boarding_Mark           = {768, 224, boarding_mark},
-	.Stairwell_Tiles         = {512, 1024, stairwell_tiles},
 	.Exit                    = {1024, 256, exit},
 	.Platform_End            = {512, 256, platform_end},
 	.Return_Ticket           = {640, 320, return_ticket},
@@ -99,19 +98,29 @@ pictures := [model.Artwork]Picture{
 	.Leaf_Sprays             = {1536, 1536, leaf_sprays},
 	.Ticket_Gates            = {1280, 256, ticket_gates},
 	.To_Platforms            = {1536, 320, to_platforms},
-	.Tile_Relief             = {512, 1024, tile_relief},
-	.Tile_Gloss              = {256, 512, tile_gloss},
 	.Ticket_Machine          = {640, 480, ticket_machine},
 }
 
+// The large letters of these are made of solid material too.
+@(private="file")
+RAISED :: bit_set[model.Artwork; u128]{
+	.Exit, .Platform_End, .Koenji_Local, .Local_Line, .Name_West, .Name_East, .Line_To_Tachikawa, .Line_To_Tokyo,
+	.Way_Out, .Column_Name, .Emergency_Stop, .Clock_Dial, .Ticket_Gates, .To_Platforms,
+	.Poster_Journey, .Poster_Noodles, .Poster_Festival, .Poster_Fares,
+	.Billboards, .Projecting_Signs, .Arch_Koenji, .Arch_Junjo,
+}
+
 // For the model to draw with.
-PAINTER :: model.Painter{paint, new_sheet, place}
+PAINTER :: model.Painter{paint, new_sheet, place, raised_letters}
 
 // Draw on a new canvas, continuing with the generator of the parts around the picture.
 @(require_results)
 paint :: proc(artwork: model.Artwork, seed: ^model.Random) -> (id: model.Picture_Id, size: [2]i32) {
 	picture := pictures[artwork]
 	c := new_canvas(picture.width, picture.height)
+	if artwork in RAISED {
+		prints[c] = {}
+	}
 	picture.draw(c, seed)
 	return c, {picture.width, picture.height}
 }
@@ -129,6 +138,11 @@ forget :: proc() {
 	}
 	delete(contexts)
 	contexts = nil
+	for _, letters in prints {
+		delete(letters)
+	}
+	delete(prints)
+	prints = nil
 }
 
 @(private="file")

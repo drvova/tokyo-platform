@@ -25,12 +25,13 @@ HEIGHT :: stairs.CEILING - .1 - stairs.FLOOR // Up to the panels under the platf
 
 // Tiled up to the ceiling. `x` and `z` are the middle of its face.
 wall :: proc(g: ^Node, tiles: ^Material, x, z, length, yaw: f64) {
-	TILES_WIDTH :: 2.1 // Of the whole picture.
+	TILES_WIDTH :: 2.1 // Of the whole picture, as in scripts/relief.js.
 	face := group(g, x, 0, z, yaw)
 	box(face, DARK, 0, HEIGHT / 2, -.08, length, HEIGHT, .15)
 	front := sheet(face, tiles, 0, HEIGHT / 2, 0, length, HEIGHT)
 	for &uv in front.geometry.uvs {
-		uv.x *= f32(length / TILES_WIDTH)
+		// The shader makes the tiles of each picture differ, and so those of each wall.
+		uv.x = uv.x * f32(length / TILES_WIDTH) + f32(math.mod(math.floor(abs(x * 31 + z * 17 + yaw * 7)), 64))
 	}
 	box(face, DARK, 0, .06, .012, length, .12, .03)
 }
@@ -41,10 +42,12 @@ shell :: proc(g: ^Node) {
 	WIDTH :: CONCOURSE_HALF_WIDTH * 2
 	floor := concrete("concrete_floor", 0xbcd8ff, .55, .3, sculpt(.Trowel))
 	tiles := new_material({
-		color_map     = picture(.Stairwell_Tiles, repeats = true, anisotropy = 8),
-		normal_map    = picture(.Tile_Relief, srgb = false, repeats = true, anisotropy = 8),
-		relief        = .8,
-		roughness_map = picture(.Tile_Gloss, srgb = false, repeats = true, anisotropy = 8),
+		color_map     = File("wall-tiles"),
+		normal_map    = File("wall-tiles-normal"),
+		relief        = 1,
+		roughness_map = File("wall-tiles-depth"),
+		depth         = .012,
+		cells         = {6, 16},
 		roughness     = 1,
 		scan          = scan(.Metal, 29),
 	})
@@ -136,7 +139,7 @@ hanging :: proc(g: ^Node, front, back: ^Material, z, width, height: f64) {
 	y := HEIGHT - .12 - height / 2
 	slab(g, DARK, 0, y, z, width + .06, height + .06, .12, .012)
 	for s in ([?]f64{-1, 1}) {
-		sheet(g, front if s > 0 else back, 0, y, z + s * .063, width, height, 0 if s > 0 else math.PI)
+		raise(sheet(g, front if s > 0 else back, 0, y, z + s * .063, width, height, 0 if s > 0 else math.PI))
 		rod(g, STEEL, s * width * .35, y + height / 2, z, s * width * .35, HEIGHT, z, .016)
 	}
 }
@@ -225,7 +228,7 @@ build_concourse :: proc(scene: ^Node, posters: [4]^Material) -> ^Node {
 		z := -24.2 - f64(i) * 1.35
 		x := CONCOURSE_HALF_WIDTH - .03
 		box(g, STEEL, x, 1.5, z, .04, 1.38, 1.02)
-		sheet(g, poster, x - .022, 1.5, z, .93, 1.28, -math.PI / 2)
+		relief(g, Carving(int(Carving.Journey) + i), poster, x - .022, 1.5, z, .93, 1.28, -math.PI / 2)
 	}
 	// Only the half that tells the way to either exit.
 	box(g, DARK, 0, 1.9, BACK + .06, 2.06, .86, .1)
@@ -233,5 +236,6 @@ build_concourse :: proc(scene: ^Node, posters: [4]^Material) -> ^Node {
 	for &uv in ways.geometry.uvs {
 		uv.x = .51 + uv.x * .49
 	}
+	raise(ways)
 	return g
 }

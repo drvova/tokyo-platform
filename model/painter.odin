@@ -4,7 +4,6 @@ package model
 Artwork :: enum {
 	Boarding_Arrow,
 	Boarding_Mark,
-	Stairwell_Tiles,
 	Exit,
 	Platform_End,
 	Return_Ticket, // Only floats through the station during the eclipse.
@@ -82,8 +81,6 @@ Artwork :: enum {
 	Leaf_Sprays,
 	Ticket_Gates,
 	To_Platforms,
-	Tile_Relief,
-	Tile_Gloss,
 	Ticket_Machine,
 }
 
@@ -93,6 +90,8 @@ Painter :: struct {
 	new_sheet: proc(size: [2]i32) -> Picture_Id,
 	// Copy a picture to `at` on a sheet, and repeat its border around it.
 	place:     proc(sheet, picture: Picture_Id, at, size: [2]i32, margin: i32),
+	// Which letters of a picture stand out of it.
+	prints:    proc(picture: Picture_Id) -> []Print,
 }
 
 // Set these before building anything.

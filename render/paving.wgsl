@@ -22,12 +22,17 @@ fn tile_random(cell: vec2f) -> f32 {
   return fract(fract(dot(cell, vec2f(.06711, .5306))) * 52.982);
 }
 
-// The sculpt at `grid`, which counts tiles. Each place has one of them, and always the same.
+// The sculpt at `grid`, which counts tiles. Each place has one of them, always the same, and mirrored
+// and pressed into its bed in its own way.
 fn tile_at(grid: vec2f, dx: vec2f, dy: vec2f) -> vec2f {
   let cell = floor(grid);
-  let pick = floor(tile_random(cell) * TILE_SIDE * TILE_SIDE);
+  let own = seeded(cell);
+  let pick = floor(own.x * TILE_SIDE * TILE_SIDE);
   let corner = vec2f(pick % TILE_SIDE, floor(pick / TILE_SIDE));
-  return textureSampleGrad(tiles, repeating, (corner + grid - cell) / TILE_SIDE, dx / TILE_SIDE, dy / TILE_SIDE).rg;
+  let turn = sign(own.yz - .5);
+  let inside = (grid - cell - .5) * turn + .5;
+  return textureSampleGrad(tiles, repeating, (corner + inside) / TILE_SIDE, dx * turn / TILE_SIDE, dy * turn / TILE_SIDE).rg
+    * vec2f(mix(.94, 1., own.w), 1);
 }
 
 struct Varyings {
@@ -81,13 +86,16 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let grid = ground / finish.tile;
   let sculpt = tile_at(grid, grid_dx, grid_dy);
   let moved = (ground - flat_ground) / finish.span;
-  let uv = in.uv + vec2f(moved.x, -moved.y);
+  // Each tile was cast from another part of the concrete. The joints hide where they meet.
+  let cell = floor(grid);
+  let cast_from = seeded(cell).zw;
+  let uv = in.uv + vec2f(moved.x, -moved.y) + cast_from;
   let base = textureSampleGrad(color_map, repeating, uv, uv_dx, uv_dy);
-  let pits = textureSample(asphalt, repeating, flat_ground * .525).g;
+  let pits = textureSampleGrad(asphalt, repeating, flat_ground * .525 + cast_from, dpdx(flat_ground) * .525, dpdy(flat_ground) * .525).g;
   let dirt = textureSample(asphalt, repeating, flat_ground * .089).g;
   let scuffs = textureSample(abrasions, repeating, flat_ground * .126).r;
 
-  let random = tile_random(floor(grid));
+  let random = tile_random(cell);
   let blur = min(abs(grid_dx) + abs(grid_dy), vec2f(.28));
   let from_center = fract(grid) - .5;
   let to_edge = .5 - abs(from_center);

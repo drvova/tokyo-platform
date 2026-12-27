@@ -41,48 +41,6 @@ boarding_mark :: proc(c: Canvas, rand: ^Random) {
 }
 
 @(private)
-stairwell_tiles :: proc(c: Canvas, _: ^Random) {
-	rect(c, 0x827c71ff, 0, 0, 512, 1024)
-	for y in 0 ..< 16 {
-		for x in 0 ..< 4 {
-			color: Color = 0xae5421ff if y == 6 || y == 7 else 0xd3cfc1ff
-			rect(c, color, f64(x * 128 + 1), f64(y * 64 + 1), 126, 62)
-		}
-	}
-}
-
-// Which way the glaze of `stairwell_tiles` faces, in red and green. It is rounded towards
-// the joints.
-@(private)
-tile_relief :: proc(c: Canvas, _: ^Random) {
-	FLAT :: 0x8080ffff
-	EDGE :: 4
-	rect(c, FLAT, 0, 0, 512, 1024)
-	for y in 0 ..< 16 {
-		for x in 0 ..< 4 {
-			left, top := f64(x * 128 + 1), f64(y * 64 + 1)
-			rect(c, 0x80dadaff, left, top, 126, EDGE)
-			rect(c, 0x8026daff, left, top + 62 - EDGE, 126, EDGE)
-			rect(c, 0x2680daff, left, top + EDGE, EDGE, 62 - 2 * EDGE)
-			rect(c, 0xda80daff, left + 126 - EDGE, top + EDGE, EDGE, 62 - 2 * EDGE)
-		}
-	}
-}
-
-// Roughness in green: glazed tiles, no two quite alike, between dull joints.
-@(private)
-tile_gloss :: proc(c: Canvas, _: ^Random) {
-	rand := Random(6120)
-	rect(c, 0x00f000ff, 0, 0, 256, 512)
-	for y in 0 ..< 16 {
-		for x in 0 ..< 4 {
-			gloss := Color(0x38 + random(&rand) * 0x30)
-			rect(c, gloss << 16 | 0xff, f64(x * 64) + .5, f64(y * 32) + .5, 63, 31)
-		}
-	}
-}
-
-@(private)
 ticket_machine :: proc(c: Canvas, _: ^Random) {
 	WHITE :: 0xffffffff
 	rect(c, 0x0d3f63ff, 0, 0, 640, 480)

@@ -5,6 +5,7 @@ import "base:runtime"
 import "core:fmt"
 import "core:math/linalg"
 import "core:reflect"
+import "core:slice"
 import "core:strings"
 import "core:testing"
 
@@ -174,6 +175,10 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 			return Picture_Id(pictures)
 		},
 		place = proc(sheet, picture: Picture_Id, at, size: [2]i32, margin: i32) {},
+		prints = proc(picture: Picture_Id) -> []Print {
+			letter, _ := find_letter('高', true)
+			return slice.clone([]Print{{letter, {40, 80}, {60, 70}}})
+		},
 	}
 	scene := Scene{root = new_node()}
 	for step in station {
@@ -181,6 +186,8 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 	}
 	expect_sound(t, scene.root, 60)
 	expect_bevels_leave_no_gap(t)
+	expect_letters_stand_on_their_print(t)
+	expect_depth_to_vary(t)
 	expect_every_scan(t, scene.root)
 	testing.expect(t, len(obstacles) > 0)
 	expect_stairs_lead_somewhere(t)
@@ -346,4 +353,81 @@ expect_bevels_leave_no_gap :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, linalg.length(sum) < 1e-6, "The box is open")
 	testing.expect(t, volume < .028 && volume > .0275)
+}
+
+// Each place has its own depth, but the same whenever it is built.
+@(private = "file")
+expect_depth_to_vary :: proc(t: ^testing.T) {
+	root := new_node()
+	print := label(.Exit)
+	depths: [12]f64
+	for &depth, i in depths {
+		sign := sheet(root, print, f64(i) * .3, 0, 0, 2, .5)
+		raise(sign)
+		depth = sign.children[0].scale.z
+		for other in depths[:i] {
+			testing.expect(t, depth != other, "Two signs are as deep")
+		}
+	}
+	again := sheet(root, print, 0, 0, 0, 2, .5)
+	raise(again)
+	testing.expect_value(t, again.children[0].scale.z, depths[0])
+	testing.expect(t, slice.max(depths[:]) > 1.25 * slice.min(depths[:]), "The depths hardly differ")
+}
+
+// Both on a sheet and on a poster that is not flat, with its triangles turned the right way and their
+// paint from the place of the picture that they are over.
+@(private = "file")
+expect_letters_stand_on_their_print :: proc(t: ^testing.T) {
+	for serif in ([?]bool{false, true}) {
+		kanji, ok := find_letter('高', serif)
+		testing.expect(t, ok && abs(kanji.advance - 1) < .001, "An em is not the width of a kanji")
+		// The print is the front of the letter and nothing between its strokes.
+		inside :: proc(letter: ^Letter, p: [2]f64) -> bool {
+			for c in letter.front {
+				sides := [3]f64{linalg.cross(c[1] - c[0], p - c[0]), linalg.cross(c[2] - c[1], p - c[1]), linalg.cross(c[0] - c[2], p - c[2])}
+				if min(sides[0], sides[1], sides[2]) >= 0 {
+					return true
+				}
+			}
+			return false
+		}
+		yen, _ := find_letter('円', serif)
+		testing.expect(t, inside(yen, {.5, .6}) && !inside(yen, {.5, .1}) && !inside(yen, {.3, .6}))
+	}
+	WIDTH, HEIGHT :: 2, .5
+	print := label(.Exit)
+	root := new_node()
+	signs := [2]^Node{sheet(root, print, 0, 0, 0, WIDTH, HEIGHT), relief(root, .Festival, print, 0, 0, 0, WIDTH, HEIGHT)}
+	raise(signs[0])
+	for sign in signs {
+		testing.expect_value(t, len(sign.children), 1)
+		letters := sign.children[0]
+		g := letters.geometry
+		at := placement(letters)
+		highest, front, turned: f64
+		for i := 0; i < len(g.indices); i += 3 {
+			p: [3][3]f64
+			for &corner, k in p {
+				index := g.indices[i + k]
+				corner = at.axes * widen(g.positions[index]) + at.origin
+				highest = max(highest, corner.z)
+				place := widen(g.positions[index]).xy + .5
+				uv := [2]f64{f64(g.uvs[index].x), f64(g.uvs[index].y)}
+				testing.expect(t, linalg.length(uv - place) < .02, "The paint is from elsewhere")
+			}
+			face := linalg.cross(p[1] - p[0], p[2] - p[0]) / 2
+			front += face.z
+			normal := linalg.transpose(linalg.inverse(at.axes)) * widen(g.normals[g.indices[i]])
+			if linalg.dot(face, normal) < 0 {
+				turned += linalg.length(face)
+			}
+		}
+		// Letters of 70 pixels are about .07 of that deep, on top of a poster that may be flatter than usual.
+		depth := HEIGHT * 70 * .07 / f64(print.color_map.(Picture).size.y)
+		on_flat := highest > .549 * depth && highest < 1.001 * depth
+		testing.expectf(t, on_flat if sign == signs[0] else highest > .75 * depth, "%v high, not %v", highest, depth)
+		// Slivers in the narrowest corners are.
+		testing.expectf(t, front > .001 && turned < front * .01, "%v of %v is turned around", turned, front)
+	}
 }

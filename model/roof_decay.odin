@@ -29,7 +29,7 @@ damage_roof :: proc(root: ^Node) {
 			continue
 		}
 		s := mesh.scale
-		if y > 4.1 && mesh.geometry.shape == .Box && s.x > 4.19 && s.y < .06 {
+		if y > 4.1 && s.x > 4.19 && s.y < .06 {
 			if missing(x, z) || random(&rng) < .19 {
 				mesh.hidden = true
 			} else if random(&rng) < .31 {

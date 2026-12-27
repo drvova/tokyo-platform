@@ -36,8 +36,9 @@ tactile :: proc(root: ^Node) {
 		box(root, tile, x, .002, z, .298, .01, .298)
 		for a in -2 ..= 2 {
 			for b in -2 ..= 2 {
-				at := narrow({x + f64(a) * .054, .0097, z + f64(b) * .054})
-				append(&studs.copies, linalg.matrix4_translate_f32(at))
+				at := [3]f64{x + f64(a) * .054, .0097, z + f64(b) * .054}
+				at.y -= seeded(at, 0, .0018) // Worn down.
+				append(&studs.copies, linalg.matrix4_translate_f32(narrow(at)))
 			}
 		}
 	}
@@ -141,8 +142,8 @@ stairwell :: proc(root: ^Node) {
 	block(0, stairs.OPENING_END - 17.2, 8.4, 34.4, -.01 - stairs.CEILING, stairs.CEILING)
 	exit := label(.Exit, .38)
 	box(root, BLACK, 0, 2.68, -11.79, 2.1, .55, .16)
-	box(root, exit, 0, 2.68, -11.701, 2.05, .515, .012)
-	box(root, exit, 0, -1.456, -19.315, 1.821, .466, .067)
+	raise(box(root, exit, 0, 2.68, -11.701, 2.05, .515, .012))
+	raise(box(root, exit, 0, -1.456, -19.315, 1.821, .466, .067))
 	for s in ([?]f64{-1, 1}) {
 		rod(root, STEEL, .72 * s, 2.9, -11.79, .72 * s, 4, -11.79, .021)
 	}
@@ -163,7 +164,7 @@ ends :: proc(root: ^Node) {
 			rod(root, STEEL, f64(j) * .125, .14, z, f64(j) * .125, 1.22, z, .012, 6)
 		}
 		for x in ([?]f64{-2.5, .5, 2.5}) {
-			box(root, stop, x, .858, z, .68, .34, .12)
+			raise(box(root, stop, x, .858, z, .68, .34, .12), back = s > 0)
 		}
 	}
 }

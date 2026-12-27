@@ -173,7 +173,7 @@ shopping_street :: proc(scene: ^Node) {
 	letters :: proc(g: ^Node, name: Artwork, width, height, y: f64) {
 		material := label(name, .13)
 		material.cutoff = .42
-		put(g, plane_geometry(width, height), material, {0, y, .62})
+		raise(sheet(g, material, 0, y, .62, width, height))
 	}
 	letters(g, .Arch_Koenji, 2.14, .76, 1.67)
 	letters(g, .Arch_Junjo, 4.57, .82, .82)

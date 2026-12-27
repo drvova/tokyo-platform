@@ -2,6 +2,7 @@
 package model
 
 import "core:math"
+import "core:slice"
 
 IRON :: Paint{0x77766b, .63, .42, 0}
 GALVANIZED :: Paint{0x8c9190, .37, .69, 0}
@@ -160,9 +161,16 @@ cables :: proc(root: ^Node) {
 @(private="package")
 build_canopy :: proc(root: ^Node) {
 	band := label(.Column_Band)
-	roofing := concrete("corrugated_iron", 0x929589, 1, .72, scan(.Mineral, 0x929589))
-	roofing.metalness = .24
+	roofing := new_material({
+		tint          = linear(0x929589),
+		roughness     = 1,
+		metalness     = .24,
+		color_map     = File("corrugated_iron"),
+		roughness_map = File("corrugated_iron"),
+		scan          = scan(.Mineral, 0x929589),
+	})
 	plate := label(.Column_Number)
+	rnd := Random(4131)
 	for z: f64 = -48; z <= 48; z += 8 {
 		frame(root, z, true)
 		if z != -16 {
@@ -183,7 +191,16 @@ build_canopy :: proc(root: ^Node) {
 		for i in -25 ..< 25 {
 			gap := (i + 24) % 8 == 0
 			z := f64(i) * 2 + 1
-			panel := box(root, roofing, s * 2.084, 4.131, z, 4.199, .053, .913 if gap else 1.995, 0, 0, .051 * s)
+			sheet := new_clone(carving(.Short_Roofing if gap else .Roofing)^)
+			sheet.uvs = slice.clone(sheet.uvs)
+			// Each is stained by other rain.
+			stain := [2]f32{f32(pick(&rnd, 15)) / 15, f32(random(&rnd))}
+			for &uv in sheet.uvs {
+				uv += stain
+			}
+			panel := put(root, sheet, roofing,
+				{s * 2.084, 4.131 + random(&rnd) * .006, z}, {(random(&rnd) - .5) * .008, 0, .051 * s + (random(&rnd) - .5) * .004})
+			panel.scale = {4.199, .053, .913 if gap else 1.995}
 			if gap {
 				panel.position.z += .54
 			}
@@ -257,7 +274,7 @@ opposite :: proc(root: ^Node) -> ^Node {
 		}
 		if math.mod(z, 16) != 0 {
 			box(local, IRON, 1.7, 2.74, z, .23, .739, 2.24)
-			box(local, local_line, 1.823, 2.74, z, 2.17, .678, .014, 0, math.PI / 2)
+			raise(box(local, local_line, 1.823, 2.74, z, 2.17, .678, .014, 0, math.PI / 2))
 			for t in ([?]f64{-1, 1}) {
 				rod(local, IRON, 1.7, 2.98, z + t * .908, 1.7, 3.906, z + t * .908, .024)
 			}

@@ -159,14 +159,18 @@ def inputs():
         key = path.name.split('_diff_')[0]
         mask = path.with_name(path.name.replace('_diff_', '_rough_'))
         yield key, path, mask if mask.exists() else HEIGHTS.get(key)
-        if mask.exists():
-            yield key+'-normal', path.with_name(path.name.replace('_diff_', '_nor_gl_')), None
+        normals = path.with_name(path.name.replace('_diff_', '_nor_gl_'))
+        if normals.exists():
+            yield key+'-normal', normals, None
     # Height, and roughness where there is a map of it.
     yield 'bark_brown_02-depth', source/'surfaces/bark_brown_02_disp_1k.png', source/'surfaces/bark_brown_02_rough_1k.jpg'
     # Made by scripts/relief.js.
     yield 'ballast', source/'relief/ballast.png', None
     yield 'ballast-normal', source/'relief/ballast-normal.png', None
     yield 'ballast-depth', source/'relief/ballast-height.png', None
+    yield 'wall-tiles', source/'relief/wall-tiles.png', None
+    yield 'wall-tiles-normal', source/'relief/wall-tiles-normal.png', None
+    yield 'wall-tiles-depth', source/'relief/wall-tiles-height.png', source/'relief/wall-tiles-rough.png'
     # The height of the tiles, and how open to the sky they are.
     yield 'tiles', source/'relief/tiles.png', source/'relief/tiles-open.png'
     # Made by scripts/wear.py.

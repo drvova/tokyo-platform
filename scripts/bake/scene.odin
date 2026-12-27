@@ -26,6 +26,7 @@ source_files := [?][2]string{
 	{"corrugated_iron", "surfaces/corrugated_iron_diff_1k.jpg"},
 	{"bark_brown_02", "surfaces/bark_brown_02_diff_1k.jpg"},
 	{"ballast", "relief/ballast.png"},
+	{"wall-tiles", "relief/wall-tiles.png"},
 }
 
 @(private)

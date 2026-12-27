@@ -26,7 +26,7 @@ fn decay(at: vec2f, metalness: f32) -> Decay {
   let seam = textureSample(erosion, tiled, at * .151).g;
   let grain = textureSample(asphalt, repeating, at * .7).r;
   let velvet = vec3f(.098, .233, .019) * (.26 + detail.r * .85 + grain * 2.24);
-  let growth = mix(textureSample(moss, repeating, at * .39).rgb * vec3f(1.08, 1.77, .94), velvet, .43);
+  let growth = mix(scattered(moss, at * .39).rgb * vec3f(1.08, 1.77, .94), velvet, .43);
   let damage = stain * .58 + detail.r * .35 + runs * .26 + detail.b * .076 + .052 + grain * .63;
   let paint_loss = smoothstep(.77, 1.08, damage + smoothstep(.08, .52, metalness) * .078);
   return Decay(stain, detail, runs, grain, seam, damage, paint_loss, growth);
@@ -56,10 +56,18 @@ fn embossed(normal: vec3f, position: vec3f, height: f32) -> vec3f {
 fn scattered(map: texture_2d<f32>, at: vec2f) -> vec4f {
   let patch_at = speckle(at * .8) * 8;
   let i = floor(patch_at);
+  let first = i + SEED;
   let across = dpdx(at);
   let along = dpdy(at);
-  return mix(textureSampleGrad(map, repeating, at + sin(vec2f(3, 7) * i), across, along),
-    textureSampleGrad(map, repeating, at + sin(vec2f(3, 7) * (i + 1)), across, along), smoothstep(.2, .8, patch_at - i));
+  let share = smoothstep(.3, .7, patch_at - i);
+  var color = vec4f();
+  if (share < 1) {
+    color += (1 - share) * textureSampleGrad(map, repeating, at + sin(vec2f(3, 7) * first), across, along);
+  }
+  if (share > 0) {
+    color += share * textureSampleGrad(map, repeating, at + sin(vec2f(3, 7) * (first + 1)), across, along);
+  }
+  return color;
 }
 
 fn overgrown(s: Surface) -> Surface {
@@ -98,7 +106,7 @@ fn ruined(s: Surface, wear: u32) -> Surface {
   let wall = select(s.position.xy, s.position.zy, facing.x > .7) * vec2f(1, -1);
   let at = select(wall, s.position.xz, facing.y > .68);
   var d = decay(at, s.metalness);
-  let oxide = textureSample(rust, repeating, at * vec2f(.445, .42)).rgb;
+  let oxide = scattered(rust, at * vec2f(.445, .42)).rgb;
   let solid = smoothstep(.08, .52, s.metalness);
   let worn = smoothstep(.47, .99, d.damage);
 
@@ -117,7 +125,7 @@ fn ruined(s: Surface, wear: u32) -> Surface {
   var flaked = d.paint_loss * .94;
   var height = flakes(d);
   if (wear == RUINED_PLASTER) {
-    let left = textureSample(moss, repeating, at * .4).a + (.5 - d.stain) * .5;
+    let left = scattered(moss, at * .4).a + (.5 - d.stain) * .5;
     let fallen = 1 - smoothstep(.6, .72, left);
     flaked = max(flaked, fallen * .85);
     height -= fallen * .02;

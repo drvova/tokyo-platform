@@ -38,7 +38,7 @@ display :: proc(parent: ^Node, z: f64, papers: [4]^Material, index: int) {
 		for dir in ([?]f64{-1, 1}) {
 			paper := (index + (0 if side > 0 else 2) + (0 if dir < 0 else 1)) % len(papers)
 			cx := dir * .449
-			sheet(face, papers[paper], cx, .006, .024, .856, 1.205, 0, 0, .003 * side * dir)
+			relief(face, Carving(int(Carving.Journey) + paper), papers[paper], cx, .006, .024, .856, 1.205, 0, 0, .003 * side * dir)
 			for corner in ([?]f64{-1, 1}) {
 				rod(face, METAL, cx + corner * .375, .578, .024, cx + corner * .375, .578, .03, .009, 6)
 			}

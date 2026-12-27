@@ -26,6 +26,10 @@ torn :: proc(mesh: ^Node, left: f64, right: f64, rand: ^Random, curl := .016) {
 	if !is_shape(mesh, .Plane) {
 		return
 	}
+	// What stood out of it has come off. The print is still there.
+	for letters in mesh.children {
+		letters.hidden = true
+	}
 	w, h := expand_values(mesh.geometry.size)
 	n := max(8, int(nearest(33 * w)))
 	m := new_mold()

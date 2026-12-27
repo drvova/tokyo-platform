@@ -4,6 +4,7 @@ import "../model"
 import "../web"
 import "core:fmt"
 import "core:math"
+import "core:strings"
 
 // A canvas of the page, by number.
 Canvas :: model.Picture_Id
@@ -185,15 +186,108 @@ clip :: proc(c: Canvas) {web.call(contexts[c], "clip")}
 @(private)
 font :: proc(c: Canvas, weight: i32, size: f64, family: string) {
 	web.set(contexts[c], "font", fmt.tprintf("%d %vpx %s", weight, size, family))
+	pen = {weight, size, strings.contains(family, "Mincho")}
 }
 @(private)
 align :: proc(c: Canvas, align: Align, baseline: Baseline) {
 	web.set(contexts[c], "textAlign", "center" if align == .Center else "start")
 	web.set(contexts[c], "textBaseline", "middle" if baseline == .Middle else "alphabetic")
 }
+// What the last font was.
+@(private="file")
+pen: struct {
+	weight: i32,
+	size:   f64,
+	serif:  bool,
+}
+
+// The letters that stand out of each picture that has any.
+@(private)
+prints: map[Canvas][dynamic]model.Print
+
+@(private, require_results)
+raised_letters :: proc(picture: model.Picture_Id) -> []model.Print {
+	return prints[picture][:]
+}
+
+// Write with the letters of the model, if it has all of them.
+@(private="file", require_results)
+carve :: proc(c: Canvas, words: string, x, y, most: f64) -> bool {
+	LIGHTEST :: 600
+	if c not_in prints || pen.weight < LIGHTEST {
+		return false
+	}
+	space :: proc(character: rune) -> (width: f64, ok: bool) {
+		switch character {
+		case ' ': return .28, true
+		case '　': return 1, true
+		}
+		return
+	}
+	width: f64
+	for character in words {
+		blank, is_blank := space(character)
+		if letter, ok := model.find_letter(character, pen.serif); ok {
+			width += letter.advance
+		} else if is_blank {
+			width += blank
+		} else {
+			return false
+		}
+	}
+	context_2d := contexts[c]
+	em := [2]f64{min(pen.size, most / width), pen.size}
+	at := [2]f64{x, y}
+	if web.get_text(context_2d, "textAlign") == "center" {
+		at.x -= width * em.x / 2
+	}
+	if web.get_text(context_2d, "textBaseline") == "middle" {
+		at.y += .38 * em.y
+	}
+	// None of the pictures turns its letters.
+	transform := web.ask(context_2d, "getTransform")
+	scale := [2]f64{web.get_number(transform, "a"), web.get_number(transform, "d")}
+	origin := [2]f64{web.get_number(transform, "e"), web.get_number(transform, "f")}
+	// A little beyond the fronts, or the background would show through at the edges of the solid
+	// letters, whose base is that much wider than their front.
+	BASE :: .03
+	save(c)
+	web.set(context_2d, "strokeStyle", web.get_text(context_2d, "fillStyle"))
+	web.set(context_2d, "lineJoin", "round")
+	line_width(c, BASE * em.x + 2)
+	for character in words {
+		letter, ok := model.find_letter(character, pen.serif)
+		if !ok {
+			blank, _ := space(character)
+			at.x += blank * em.x
+			continue
+		}
+		begin_path(c)
+		for corners in letter.front {
+			for p, i in corners {
+				if i == 0 {
+					move_to(c, at.x + p.x * em.x, at.y - p.y * em.y)
+				} else {
+					line_to(c, at.x + p.x * em.x, at.y - p.y * em.y)
+				}
+			}
+			close_path(c)
+		}
+		fill(c)
+		stroke(c)
+		append(&prints[c], model.Print{letter, at * scale + origin, em * scale})
+		at.x += letter.advance * em.x
+	}
+	restore(c)
+	return true
+}
+
 // Squeezed to `most` pixels if it is wider.
 @(private)
 text :: proc(c: Canvas, words: string, x, y: f64, most := max(f64)) {
+	if carve(c, words, x, y, most) {
+		return
+	}
 	web.call(contexts[c], "fillText", words, x, y, most)
 }
 
