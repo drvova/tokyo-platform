@@ -140,6 +140,7 @@ seating :: proc(parent: ^Node, z: f64, count: int, seat: ^Geometry, tint: Paint)
 
 newspaper :: proc(g: ^Node) {
 	print := label(.Newspaper)
+	print.normal_map, print.relief, print.aging = File("paper-normal"), .7, 2
 	box(g, Paint{0xaf9d7e, .65, .1, 0}, .374, .449, -3.97, .22, .012, .165, 0, .17, .142)
 	sheet(g, print, .374, .458, -3.97, .165, .22, math.PI / 2 + .17, -math.PI / 2 - .142)
 }

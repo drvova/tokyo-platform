@@ -49,8 +49,8 @@ machine_art :: proc() -> Art {
 		steel     = new_material({tint = {.56, .55, .53}, roughness = .3, metalness = 1, look = .Steel}),
 		flap      = new_material({tint = linear(0x8fa3a6), opacity = .16, roughness = .12, transparent = true}),
 		flap_edge = new_material({tint = linear(0x20292b), opacity = .93, roughness = .35, transparent = true}),
-		dust      = marks(0xd8d2c4, .3),
-		scuffs    = marks(0x37322b, .34),
+		dust      = marks(0xd8d2c4, .15),
+		scuffs    = marks(0x37322b, .25),
 		tray      = tray_geometry(),
 	}
 	art.labels.roughness = .28
@@ -67,7 +67,7 @@ marks :: proc(color: Color, opacity: f64) -> ^Material {
 		opacity     = opacity,
 		roughness   = .8,
 		color_map   = File("marks"),
-		aging       = 2.6,
+		aging       = 4,
 		transparent = true,
 	})
 }
@@ -266,7 +266,7 @@ machine :: proc(parent: ^Node, art: Art, m: vending.Machine) {
 	rod(g, DARK, -.5, .049, -.411, .59, .033, -.415, .019)
 }
 
-recycle :: proc(g: ^Node, kinds, mark: ^Material, z, sign: f64) {
+recycle :: proc(g: ^Node, kinds, mark, dust: ^Material, z, sign: f64) {
 	block(.258 * sign, z, .577, .655, 1.1)
 	body := group(g, .258 * sign, 0, z, sign * math.PI / 2)
 	slab(body, TRIM, 0, .552, 0, .65, 1.043, .554, .028)
@@ -278,6 +278,7 @@ recycle :: proc(g: ^Node, kinds, mark: ^Material, z, sign: f64) {
 	sheet(body, mark, -.326, .711, .03, .241, .248, -math.PI * .5)
 	for x in ([?]f64{-.326, .326}) {
 		box(body, DARK, x, .153, 0, .004, .006, .496)
+		sheet(body, dust, x * 1.009, .55, 0, .5, .95, math.PI / 2 if x > 0 else -math.PI / 2)
 		box(body, DARK, x, .99, 0, .004, .007, .496)
 		for j in -1 ..= 1 {
 			box(body, DARK, x, .231 + f64(j) * .022, 0, .004, .007, .28)
@@ -300,8 +301,8 @@ install_vending :: proc(g, concourse: ^Node) {
 		}
 	}
 	kinds, mark := label(.Recycling_Kinds), label(.Recycling_Mark, .058)
-	recycle(g, kinds, mark, 5.57, 1)
-	recycle(g, kinds, mark, -29.38, -1)
+	recycle(g, kinds, mark, art.dust, 5.57, 1)
+	recycle(g, kinds, mark, art.dust, -29.38, -1)
 	// A crushed can near the waste bin.
 	can := put(g, art.drinks[.Coffee].bottle, art.labels, {.501, .029, 5.17}, {.17, .4, 1.58})
 	can.scale = {.89, .72, .92}

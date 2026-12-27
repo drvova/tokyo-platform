@@ -268,3 +268,16 @@ the_tray_is_a_hollow :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, deepest < .05 && shallowest > .4, "%v %v", deepest, shallowest)
 }
+
+// What ages does so once, however many parts share it.
+@(test)
+paper_ages_once :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	print := new_material({opacity = .2, relief = .5, aging = 3, transparent = true})
+	root := new_node()
+	for _ in 0 ..< 3 {
+		sheet(root, print, 0, 0, 0, 1, 1)
+	}
+	switch_off(root)
+	testing.expectf(t, abs(print.opacity - .6) < 1e-9 && abs(print.relief - 1.5) < 1e-9, "%v %v", print.opacity, print.relief)
+}

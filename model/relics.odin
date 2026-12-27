@@ -222,6 +222,13 @@ door :: proc(g: ^Node, body: Finish, rand: ^Random) {
 	}
 }
 
+// Dust and scuffs. They are no print that tears, and go with what they are on.
+@(private="file", require_results)
+is_film :: proc(part: ^Node) -> bool {
+	material, ok := part.finish.(^Material)
+	return ok && material.transparent && material.aging > 0
+}
+
 @(private="package")
 derelict_vendor :: proc(g: ^Node, rand: ^Random) {
 	wreck := g.position.z == 4.55
@@ -234,6 +241,9 @@ derelict_vendor :: proc(g: ^Node, rand: ^Random) {
 			continue
 		}
 		x, y, z := expand_values(part.position)
+		if wreck && is_film(part) {
+			part.hidden = true
+		}
 		if part.geometry.shape == .Plane && abs(x) > .6 {
 			if y < 1 || wreck {
 				part.hidden = true
@@ -293,7 +303,9 @@ derelict_bin :: proc(bin: ^Node, rand: ^Random) {
 			continue
 		}
 		x, y, _ := expand_values(child.position)
-		if child.geometry.shape == .Plane {
+		if is_film(child) {
+			child.hidden = true
+		} else if child.geometry.shape == .Plane {
 			torn(child, .78 if near else .24, .12, rand, .009)
 		} else if y == .376 || y == .598 {
 			child.position -= lip.position

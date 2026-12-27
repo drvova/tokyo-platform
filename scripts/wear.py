@@ -1,7 +1,8 @@
-"""Blend scans of dust and paper into texture-sources/wear, which scripts/textures.py packs.
+"""Make texture-sources/wear, which scripts/textures.py packs, from https://textureholic.com: marks
+and folds, blended from four scans, and the tiles of the art wall, one for each texture.
 
-Run from the project root with a folder of originals from https://textureholic.com, named as on
-its server. Its license lets projects use them, but not pass the originals on: keep them out of
+Run from the project root with a folder of the originals of those four, and of a preview of every
+texture in textureholic.txt, named as on its server. Its license lets projects use them, but not pass the originals on: keep them out of
 the repository."""
 from pathlib import Path
 import sys
@@ -28,10 +29,17 @@ def smoothstep(a, b, x):
     x = np.clip((x-a)/(b-a), 0, 1)
     return x*x*(3-2*x)
 
+def normals(right, down, steepest):
+    """Up in the picture is up, as in the other normal maps."""
+    normal = np.stack([-right, down, np.zeros_like(right)], -1)/steepest*.5
+    normal *= np.minimum(1, .7/np.maximum(np.hypot(normal[:, :, 0], normal[:, :, 1]), 1e-6))[:, :, None]
+    normal[:, :, 2] = np.sqrt(1-(normal**2).sum(-1))
+    return np.rint((normal*.5+.5)*255).astype('uint8')
+
 def slopes(shading):
     """What a sheet that is lit flat from the top left has to look like: brightness is the slope
     towards the light, which gives the height, and that the slope in every direction."""
-    v, u = np.meshgrid(np.fft.fftfreq(SIZE), np.fft.fftfreq(SIZE), indexing='ij')
+    v, u = np.meshgrid(*map(np.fft.fftfreq, shading.shape), indexing='ij')
     towards = (-u-v)*np.sqrt(.5)
     # Folds along the light say nothing, and would only streak.
     height = np.fft.fft2(shading)*-1j*towards/(towards**2+.02*(u**2+v**2)+1e-9)
@@ -48,13 +56,33 @@ def marks():
 
 def paper():
     x, y = np.add(slopes(scan(FOLDED, (0, 300, 2972, 4400))), np.multiply(.3, slopes(scan(CRUMPLED, (0, 0, 4000, 4000)))))
-    steepest = np.percentile(np.hypot(x, y), 99.5)
-    # Up in the picture is up, as in the other normal maps.
-    normal = np.stack([-x, y, np.zeros_like(x)], -1)/steepest*.5
-    normal *= np.minimum(1, .7/np.maximum(np.hypot(normal[:, :, 0], normal[:, :, 1]), 1e-6))[:, :, None]
-    normal[:, :, 2] = np.sqrt(1-(normal**2).sum(-1))
-    return Image.fromarray(np.rint((normal*.5+.5)*255).astype('uint8'))
+    return Image.fromarray(normals(x, y, np.percentile(np.hypot(x, y), 99.5)))
+
+def tiles():
+    """In a grid that model/concourse.odin knows, from the top left. The relief is half as large."""
+    COLUMNS, ROWS = 10, 11
+    colors = Image.new('RGB', (2*SIZE, 2*SIZE))
+    relief = Image.new('RGB', (SIZE, SIZE), (128, 128, 255))
+    for i, line in enumerate((output/'textureholic.txt').read_text().split('\n')[:-1]):
+        name, *raised = line.split()
+        tile = Image.open(originals/(name+'.webp')).convert('RGB')
+        # Many are of dust on black film, which would be black tiles.
+        brightest = np.percentile(np.asarray(tile.convert('L')), 99)
+        gain = np.clip(170/max(brightest, 1), 1, 6)
+        tile = tile.point(lambda value: min(255, round(value*gain)))
+        for sheet in (colors, relief) if raised else (colors,):
+            left, right = (round((i%COLUMNS+k)*sheet.width/COLUMNS) for k in (0, 1))
+            top, bottom = (round((i//COLUMNS+k)*sheet.height/ROWS) for k in (0, 1))
+            part = tile.resize((right-left, bottom-top), Image.LANCZOS)
+            if sheet is relief:
+                x, y = slopes(np.asarray(part.convert('L'), 'float32')/255)
+                part = Image.fromarray(normals(x, y, np.percentile(np.hypot(x, y), 99)))
+            sheet.paste(part, (left, top))
+    return colors, relief
 
 output.mkdir(exist_ok=True)
 marks().save(output/'marks.png', optimize=True)
 paper().save(output/'paper-normal.png', optimize=True)
+colors, relief = tiles()
+colors.save(output/'tiles.jpg', quality=93, subsampling=0)
+relief.save(output/'tiles-normal.png', optimize=True)

@@ -197,6 +197,28 @@ exits :: proc(g: ^Node) {
 	}
 }
 
+// Glazed tiles across from the ticket machines, one for each texture that scripts/wear.py got.
+art_wall :: proc(g: ^Node, z: f64) {
+	COLUMNS, ROWS :: 13, 8
+	STRIDE :: 37 // Shares no factor with their number, so each comes once, away from those like it.
+	SIZE, JOINT :: .26, .008
+	WIDTH, TALL :: COLUMNS * SIZE, ROWS * SIZE
+	glaze := new_material({
+		color_map  = File("tiles"),
+		normal_map = File("tiles-normal"),
+		relief     = .8,
+		roughness  = .3,
+	})
+	panel := group(g, -CONCOURSE_HALF_WIDTH, 1.42, z, math.PI / 2)
+	slab(panel, STEEL, 0, 0, .012, WIDTH + .07, TALL + .07, .03, .006)
+	box(panel, DARK, 0, 0, .027, WIDTH + JOINT, TALL + JOINT, .004)
+	for i in 0 ..< COLUMNS * ROWS {
+		x := (f64(i % COLUMNS) - (COLUMNS - 1) / 2.) * SIZE
+		y := ((ROWS - 1) / 2. - f64(i / COLUMNS)) * SIZE
+		face(panel, glaze, x, y, .031, SIZE - JOINT, SIZE - JOINT, i * STRIDE % (COLUMNS * ROWS), 10, 11)
+	}
+}
+
 // Returns the group at the height of its floor. `posters` line one of the walls.
 @(private="package", require_results)
 build_concourse :: proc(scene: ^Node, posters: [4]^Material) -> ^Node {
@@ -219,6 +241,7 @@ build_concourse :: proc(scene: ^Node, posters: [4]^Material) -> ^Node {
 		box(g, STEEL, x, 1.5, z, .04, 1.38, 1.02)
 		sheet(g, poster, x - .022, 1.5, z, .93, 1.28, -math.PI / 2)
 	}
+	art_wall(g, -28.7)
 	// Only the half that tells the way to either exit.
 	box(g, DARK, 0, 1.9, BACK + .06, 2.06, .86, .1)
 	ways := sheet(g, tickets, 0, 1.9, BACK + .113, 2, .8)
