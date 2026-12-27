@@ -65,7 +65,7 @@ Avatar_Pose :: struct {
 	head:        [3]f32, // Its middle.
 	_:           f32,
 	head_motion: matrix[4, 4]f32, // From where the head is to where it was.
-	grip:        puppet.Grip, // Of the right hand.
+	grip, cap:   puppet.Grip, // Of the drink, and of the bottle whose cap the left hand has.
 	joints:      []vrm.Joint, // As last written.
 }
 
@@ -442,6 +442,7 @@ move_avatar :: proc(motion: puppet.Motion, opacity: f32, is_cut: bool, blend: f6
 		head        = linalg.array_cast(view.head, f32),
 		head_motion = vrm.Joint(view.head_motion),
 		grip        = view.grip,
+		cap         = view.cap,
 		joints      = a.pose.joints,
 	}
 	for &sleeve, side in a.sleeves {

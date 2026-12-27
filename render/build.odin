@@ -122,8 +122,11 @@ stock_drinks :: proc(b: ^Builder) {
 	indices: [dynamic]u32
 	labels: Texture_Id
 	for batches, drink in model.goods {
-		first := u32(len(indices))
-		for batch in batches {
+		for batch, part in batches {
+			first := u32(len(indices))
+			if len(batch.parts) == 0 {
+				continue
+			}
 			mesh := model.combine(batch)
 			defer model.delete_mesh(mesh)
 			base := u32(len(vertices))
@@ -145,9 +148,17 @@ stock_drinks :: proc(b: ^Builder) {
 					append(&vertices, Drink_Vertex{position, {n.x, n.y, n.z, snorm(f32(mesh.material.metalness))}, mesh.uvs[i], finish})
 				}
 			}
+			added := u32(len(indices)) - first
+			switch part {
+			case .Label: r.purchase.runs[drink] = {first, added}
+			case .Rest:  r.purchase.runs[drink].count += added // Right after it.
+			case .Cap:   r.purchase.caps[drink] = {first, added}
+			}
 		}
-		r.purchase.runs[drink] = {first, u32(len(indices)) - first}
 	}
+	first := u32(len(indices))
+	bottle_mesh(&vertices, &indices)
+	r.purchase.bottle = {first, u32(len(indices)) - first}
 	purchase_print(&r.purchase, vertices[:], indices[:], labels)
 }
 

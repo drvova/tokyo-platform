@@ -16,11 +16,34 @@ PRESSED_AT, TOUCHED_FOR :: .3, .85
 // Seconds after paying. A drink in hand goes into the bag first.
 @(private)
 PUT_AWAY_AT, DROPS_AT, REACHES_FROM, TAKEN_AT, RAISED_AT :: .45, 1.0, 1.25, 1.75, 2.4
-// Seconds after starting to open it.
+
+// Drinking, in seconds after starting to open it. A bottle is closed again, and a can is emptied
+// at once.
 @(private)
-OPENS_AT, FINISHED_AT :: .5, 3.6
-@(private, rodata)
-gulps := [?]f64{1.6, 2.0, 2.4}
+Sips :: struct {
+	opens:         f64, // It gives way.
+	rises, sinks:  [2]f64, // To the mouth and back.
+	gulps:         [3]f64,
+	thrown:        [2]f64, // Out of the hand, when it is empty.
+}
+@(private)
+CAN_SIPS    :: Sips{.5, {.95, 1.5}, {2.6, 3.1}, {1.6, 2.0, 2.4}, {3.0, 3.6}}
+@(private)
+BOTTLE_SIPS :: Sips{.5, {2.0, 2.55}, {3.7, 4.25}, {2.7, 3.1, 3.5}, {4.25, 4.8}}
+// The left hand turns the cap from `UNSCREWS_AT` on, has it off by `CAP_OFF`, and takes it along
+// in `LEAVES`. It is back in `RETURNS`, and turns the cap again once it is on by `CAP_ON`.
+@(private)
+UNSCREWS_AT, CAP_OFF, CAP_ON, CLOSED_AT :: .42, [2]f64{1.76, 1.88}, [2]f64{4.5, 4.62}, 6.4
+@(private)
+LEAVES, RETURNS :: [2]f64{1.85, 2.3}, [2]f64{4.1, 4.5}
+// A turn of the wrist, and the same with letting go and going back for the next.
+@(private)
+TWIST_TIME, TURN_TIME :: .3, .52
+@(private)
+UNSCREW_TIME :: (vending.CAP_TURNS - 1) * TURN_TIME + TWIST_TIME
+
+// How often one can drink from a bottle.
+SERVINGS :: 3
 @(private)
 DRAWN_AT :: .5
 
@@ -32,15 +55,21 @@ Purchase :: struct {
 		Paid, // Until it is taken from the tray.
 		Drawn, // From the bag.
 		Held,
-		Opened, // Until it is empty and thrown away.
+		Opened, // Until it is closed again, or empty and thrown away.
 	},
 	age:        f64, // Of the stage, in seconds.
-	drink:      vending.Drink,
+	using held: Stock,
 	machine:    int,
 	puts_away:  bool, // The last one in the bag was in hand when this one was paid for.
-	bag:        [4]vending.Drink,
+	bag:        [4]Stock,
 	bagged:     int,
 	touch:      Maybe(Touch),
+}
+
+@(private)
+Stock :: struct {
+	drink: vending.Drink,
+	left:  int, // Servings.
 }
 
 @(private)
@@ -50,8 +79,11 @@ Touch :: struct {
 }
 
 Carried :: struct {
-	drink:   vending.Drink,
-	is_open: bool,
+	drink:    vending.Drink,
+	left:     f64, // Of what was in it.
+	// How far the cap is unscrewed, and how far it is from the bottle to the left hand.
+	turned:   f64,
+	uncapped: f64,
 }
 
 // What the hands do. Shares run from 0 to 1.
@@ -62,6 +94,9 @@ Hands :: struct {
 	// The left one, to `button` and to the top of the drink.
 	touching, opening:         f64,
 	button:                    [3]f64,
+	// What the left one does at the top: how far its wrist is turned, from -1 to 1 where the cap
+	// comes off, and how far its fingers are closed.
+	twist, gripping:           f64,
 }
 
 Drink_Sound :: enum {
@@ -145,11 +180,12 @@ world_use :: proc "contextless" (w: ^World) {
 		p.card -= aim.offer.price
 		p.puts_away = p.stage == .Held
 		if p.puts_away {
-			p.bag[p.bagged] = p.drink
+			p.bag[p.bagged] = p.held
 			p.bagged += 1
 		}
 		p.stage, p.age = .Paid, 0
-		p.drink, p.machine = aim.offer.drink, aim.machine
+		p.held = {aim.offer.drink, 1 if aim.offer.drink in vending.CANS else SERVINGS}
+		p.machine = aim.machine
 	}
 	p.touch = Touch{at = aim.button}
 }
@@ -168,7 +204,47 @@ draw_next :: proc "contextless" (p: ^Purchase) {
 	p.stage, p.age = .None, 0
 	if p.bagged > 0 {
 		p.bagged -= 1
-		p.stage, p.drink = .Drawn, p.bag[p.bagged]
+		p.stage, p.held = .Drawn, p.bag[p.bagged]
+	}
+}
+
+@(private, require_results)
+closed :: proc "contextless" (s: Stock) -> Carried {
+	return {drink = s.drink, left = f64(s.left) / (1 if s.drink in vending.CANS else SERVINGS)}
+}
+
+@(private, require_results)
+within :: proc "contextless" (span: [2]f64, age: f64) -> f64 {
+	return math.smoothstep(span[0], span[1], age)
+}
+
+// The left hand and the cap `age` seconds after starting to open a bottle. Unless it `closes`,
+// the hand stays away.
+@(private)
+unscrew :: proc "contextless" (hands: ^Hands, carried: ^Carried, age: f64, closes: bool) {
+	// The way back on is the way off, backwards.
+	SCREWED_AT :: CAP_ON[1] + UNSCREW_TIME
+	is_closing := closes && age > RETURNS[0]
+	t := SCREWED_AT - age if is_closing else age - UNSCREWS_AT
+	turn := clamp(math.floor(t / TURN_TIME), 0, vending.CAP_TURNS - 1)
+	since := t - turn * TURN_TIME
+	forward := within({0, TWIST_TIME}, since)
+	hands.twist = 2 * forward - 1
+	hands.gripping = 1
+	if turn < vending.CAP_TURNS - 1 {
+		LOOSENS, LOOSE :: .08, .5
+		hands.twist -= 2 * within({TWIST_TIME, TURN_TIME}, since)
+		hands.gripping -= LOOSE * (within({TWIST_TIME, TWIST_TIME + LOOSENS}, since) - within({TURN_TIME - LOOSENS, TURN_TIME}, since))
+	}
+	// It comes to the cap and leaves it with open fingers.
+	hands.gripping *= within({-.1, 0}, t)
+	carried.turned = (turn + forward) / vending.CAP_TURNS
+
+	hands.opening = within({0, .35}, age) - within(LEAVES, age)
+	carried.uncapped = within(CAP_OFF, age)
+	if closes {
+		hands.opening += within(RETURNS, age) - within({SCREWED_AT + .06, CLOSED_AT}, age)
+		carried.uncapped -= within(CAP_ON, age)
 	}
 }
 
@@ -207,7 +283,7 @@ purchase_update :: proc "contextless" (w: ^World, dt: f64) {
 			out.drink_sounds += {.Dropped}
 		}
 		if p.puts_away && p.age < PUT_AWAY_AT {
-			out.carried = Carried{p.bag[p.bagged - 1], false}
+			out.carried = closed(p.bag[p.bagged - 1])
 			hands.raised = 1 - math.smoothstep(0.0, PUT_AWAY_AT, p.age)
 		}
 		// It waits for whoever has walked away.
@@ -216,7 +292,7 @@ purchase_update :: proc "contextless" (w: ^World, dt: f64) {
 			p.age = min(p.age, REACHES_FROM)
 		}
 		if p.age >= TAKEN_AT {
-			out.carried = Carried{p.drink, false}
+			out.carried = closed(p.held)
 			hands.raised = math.smoothstep(TAKEN_AT, RAISED_AT, p.age)
 			hands.reaching = 1 - hands.raised
 		} else if p.age > REACHES_FROM {
@@ -226,31 +302,50 @@ purchase_update :: proc "contextless" (w: ^World, dt: f64) {
 			p.stage, p.age = .Held, 0
 		}
 	case .Drawn:
-		out.carried = Carried{p.drink, false}
+		out.carried = closed(p.held)
 		hands.raised = math.smoothstep(0.0, DRAWN_AT, p.age)
 		if p.age >= DRAWN_AT {
 			p.stage, p.age = .Held, 0
 		}
 	case .Held:
-		out.carried = Carried{p.drink, false}
+		out.carried = closed(p.held)
 		hands.raised = 1
 	case .Opened:
-		if now(before, p.age, OPENS_AT) {
-			out.drink_sounds += {.Opened}
+		is_can := p.drink in vending.CANS
+		sips := CAN_SIPS if is_can else BOTTLE_SIPS
+		is_last := p.left == 1
+		is_new := is_can || p.left == SERVINGS
+		if is_new && now(before, p.age, sips.opens) {
+			out.drink_sounds += {.Opened} // Later there is no seal to break.
 		}
-		for gulp in gulps {
+		for gulp in sips.gulps {
 			if now(before, p.age, gulp) {
 				out.drink_sounds += {.Gulped}
 			}
 		}
-		if p.age >= FINISHED_AT {
+		if is_last && p.age >= sips.thrown[1] {
 			draw_next(p)
 			break
 		}
-		out.carried = Carried{p.drink, p.age > OPENS_AT}
-		hands.raised = 1 - math.smoothstep(3.0, FINISHED_AT, p.age)
-		hands.sipping = math.smoothstep(.95, 1.5, p.age) - math.smoothstep(2.6, 3.1, p.age)
-		hands.opening = math.smoothstep(0.0, .35, p.age) - math.smoothstep(.65, 1.0, p.age)
+		if p.age >= CLOSED_AT {
+			p.left -= 1
+			p.stage, p.age = .Held, 0
+			out.carried = closed(p.held)
+			hands.raised = 1
+			break
+		}
+		carried := closed(p.held)
+		swallowed := (p.age - sips.gulps[0]) / (sips.gulps[2] + .2 - sips.gulps[0])
+		carried.left -= clamp(swallowed, 0, 1) / (1 if is_can else SERVINGS)
+		hands.raised = 1 - (within(sips.thrown, p.age) if is_last else 0)
+		hands.sipping = within(sips.rises, p.age) - within(sips.sinks, p.age)
+		if is_can {
+			hands.opening = within({0, .35}, p.age) - within({.65, 1}, p.age)
+			hands.gripping = math.smoothstep(.9, 1.0, hands.opening)
+		} else {
+			unscrew(&hands, &carried, p.age, !is_last)
+		}
+		out.carried = carried
 	}
 	out.hands = hands
 	out.card = p.card

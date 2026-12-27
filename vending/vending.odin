@@ -31,6 +31,44 @@ CAN_HEIGHT    :: .14
 // Where a hand holds it.
 DRINK_RADIUS  :: .032
 
+// The outside of a bottle without its cap, from the ground up: how high and how wide it is.
+@(rodata)
+bottle := [?][2]f64{
+	{0, .0265}, {.0015, .029}, {.005, .0308}, {.012, .0316}, {.024, .0318},
+	{.134, .0318}, {.140, .0316}, {.146, .0310}, {.152, .0297}, {.158, .0275},
+	{.164, .0243}, {.170, .0205}, {.175, .0172}, {.180, .0146}, {.186, .0134}, {.199, .0130},
+}
+// Where the label of a bottle starts and ends. What is in it shows above and below.
+LABEL :: [2]f64{.046, .114}
+// Up to where a new bottle is full.
+BRIM  :: .160
+
+// Turns of the wrist that a cap takes, and how far it turns with each, in radians.
+CAP_TURNS :: 3
+CAP_TWIST :: 1.6
+
+Liquid :: struct {
+	color: int, // Of a bottle full of it, from far away.
+	clear: int, // What is left of white light that has crossed the bottle.
+	cloud: f64, // How much of the light it scatters on the way, from 0 to 1.
+}
+
+@(rodata)
+liquids := [Drink]Liquid{
+	.Water        = {0xb3dbed, 0xf6fcff, 0},
+	.Green_Tea    = {0xb1a12e, 0xd9cf62, .12},
+	.Strong_Tea   = {0x9e8b1d, 0xb5a52a, .2},
+	.Soda         = {0x9de1ff, 0xc4efff, 0},
+	.Black_Coffee = {0x1b1611, 0x1b1611, 0},
+	.Latte        = {0xbf7d38, 0xbf7d38, .98},
+	.Apple        = {0xff9915, 0xffbb40, .1},
+	.Lemon        = {0xffd839, 0xffee94, .45},
+	.Coffee       = {0x312113, 0x312113, 0},
+	.Cola         = {0x2a1511, 0x5e2812, 0},
+	.Sport        = {0xb2dcdf, 0xe6f1ee, .3},
+	.Black_Tea    = {0xd87b23, 0xd8762a, 0},
+}
+
 Machine :: struct {
 	position: [3]f64, // On the floor, below its middle.
 	side:     f64, // Where along X its front faces: 1 or -1.

@@ -12,7 +12,7 @@
     "wasm": "npm run station && npm run tracking",
     "sim:test": "odin test sim -vet -strict-style -out:sim/sim-test",
     "model:test": "odin test model -o:speed -vet -strict-style -out:model/model-test",
-    "render:test": "odin test render/cull -vet -strict-style -o:speed -out:render/render-test && odin test render/zstd -vet -strict-style -out:render/render-test && odin test render/ktx2 -vet -strict-style -out:render/render-test && odin test render/vrm -vet -strict-style -out:render/render-test && odin test render/puppet -vet -strict-style -out:render/render-test && odin test render/webcam -vet -strict-style -out:render/render-test && odin test render/perf -vet -strict-style -out:render/render-test && odin test render/screen -vet -strict-style -out:render/render-test",
+    "render:test": "odin test render/cull -vet -strict-style -o:speed -out:render/render-test && odin test render/liquid -vet -strict-style -out:render/render-test && odin test render/zstd -vet -strict-style -out:render/render-test && odin test render/ktx2 -vet -strict-style -out:render/render-test && odin test render/vrm -vet -strict-style -out:render/render-test && odin test render/puppet -vet -strict-style -out:render/render-test && odin test render/webcam -vet -strict-style -out:render/render-test && odin test render/perf -vet -strict-style -out:render/render-test && odin test render/screen -vet -strict-style -out:render/render-test",
     "audio:test": "odin test audio -vet -strict-style -out:audio/audio-test",
     "ui:test": "odin test ui -vet -strict-style -out:ui/ui-test",
     "shapes:test": "odin test shapes -vet -strict-style -out:shapes/shapes-test",

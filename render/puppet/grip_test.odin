@@ -79,13 +79,15 @@ hands_stay_out_of_the_drink :: proc(t: ^testing.T) {
 	}
 	WIDE :: vending.DRINK_RADIUS
 	drinks := [?]Drink{
-		{{{0, .027}, {.024, WIDE}, {.134, WIDE}, {.146, .031}, {.158, .0275}, {.17, .0205}, {.18, .0145}, {.201, .0152}}, vending.BOTTLE_HEIGHT, true},
+		{vending.bottle[:], vending.BOTTLE_HEIGHT, true},
 		{{{0, .025}, {.024, WIDE}, {.134, WIDE}, {.14, .028}}, vending.CAN_HEIGHT, false},
 	}
 	// All of taking it, opening it and drinking, a step at a time.
 	Gesture :: enum {
 		Take,
 		Open,
+		Twist,
+		Leave, // With the cap.
 		Drink,
 		Put_Away,
 	}
@@ -104,7 +106,15 @@ hands_stay_out_of_the_drink :: proc(t: ^testing.T) {
 					case .Take:
 						hold.raised, hold.reaching = share, 1 - share
 					case .Open:
-						hold.opening = share
+						hold.opening, hold.gripping = share, 1 if share == 1 else 0
+						hold.twist = -1 if drink.has_cap else 0
+					case .Twist:
+						// Off and on again, with loose fingers on the way back.
+						hold.opening, hold.gripping = 1, .75 + .25 * math.cos(4 * math.PI * share)
+						hold.twist = math.cos(2 * math.PI * share)
+					case .Leave:
+						hold.opening, hold.twist = 1 - share, 1
+						hold.gripping, hold.keeps_cap = 1, drink.has_cap
 					case .Drink:
 						hold.sipping = share
 					case .Put_Away:
@@ -126,6 +136,11 @@ hands_stay_out_of_the_drink :: proc(t: ^testing.T) {
 						middle := vrm.transform_point(to_drink * vrm.bone_world(m, .Left_Hand, m.base), {p.front * REACH_OF_PALM * size, -p.grasps[.Left].depth, 0})
 						top := vrm.Vector{0, GRIP + above_top(hold), 0}
 						testing.expectf(t, linalg.length(middle - top) < .01, "seen from %v, the other hand opens %v rather than %v", inside, middle, top)
+						// What it has unscrewed is where the cap was.
+						if hold.has_cap {
+							cap := vrm.transform_point(to_drink, view.cap.position)
+							testing.expectf(t, linalg.length(cap) < .02, "seen from %v, the cap is off by %v", inside, cap)
+						}
 					}
 				}
 			}

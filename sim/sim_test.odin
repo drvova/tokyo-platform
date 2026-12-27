@@ -298,7 +298,7 @@ a_drink_is_bought_once_and_drunk_once :: proc(t: ^testing.T) {
 	testing.expect(t, world.output.offer == nil && world.output.carried == nil)
 	testing.expect_value(t, world.output.card, vending.FIRST_BALANCE - bought.price)
 	_ = wait(world, 1.3)
-	testing.expect_value(t, world.output.carried.?, Carried{bought.drink, false})
+	testing.expect_value(t, world.output.carried.?, Carried{drink = bought.drink, left = 1})
 	testing.expect_value(t, world.output.hands.raised, 1)
 	testing.expect(t, world.output.can_drink)
 
@@ -307,9 +307,18 @@ a_drink_is_bought_once_and_drunk_once :: proc(t: ^testing.T) {
 	world.timeline.age, world.timeline.future = 1, true
 	_ = wait(world, 1)
 	testing.expect(t, world.output.can_drink)
-	world_drink(world)
-	heard = wait(world, 4)
-	testing.expect_value(t, heard, [Drink_Sound]int{.Paid = 0, .Dropped = 0, .Opened = 1, .Gulped = 3})
+	// The seal of a bottle breaks once, and its cap goes back on until it is empty.
+	testing.expect(t, bought.drink not_in vending.CANS)
+	for serving in 1 ..= SERVINGS {
+		world_drink(world)
+		heard = wait(world, 6.5)
+		testing.expect_value(t, heard, [Drink_Sound]int{.Paid = 0, .Dropped = 0, .Opened = int(serving == 1), .Gulped = 3})
+		if serving < SERVINGS {
+			c := world.output.carried.?
+			testing.expect(t, abs(c.left - (1 - f64(serving) / SERVINGS)) < 1e-9 && c.turned == 0 && c.uncapped == 0)
+			testing.expect(t, world.output.can_drink)
+		}
+	}
 	testing.expect(t, world.output.carried == nil && !world.output.can_drink)
 }
 
@@ -353,8 +362,11 @@ more_drinks_go_into_the_bag :: proc(t: ^testing.T) {
 	testing.expect_value(t, world.output.card, card)
 	#reverse for drink in bought {
 		testing.expect_value(t, world.output.carried.?.drink, drink)
-		world_drink(world)
-		_ = wait(world, 4.2)
+		for world.output.carried != nil && world.output.carried.?.drink == drink {
+			world_drink(world)
+			_ = wait(world, 1)
+		}
+		_ = wait(world, .6)
 	}
 	testing.expect(t, world.output.carried == nil)
 }
@@ -404,7 +416,7 @@ streaming_players_can_buy_and_drink :: proc(t: ^testing.T) {
 	_ = wait(world, 2.5)
 	testing.expect_value(t, world.output.carried.?.drink, offer.drink)
 	world_drink(world)
-	testing.expect_value(t, wait(world, 4)[.Gulped], 3)
+	testing.expect_value(t, wait(world, 6.5)[.Gulped], 3)
 }
 
 // Shares must not jump from one frame to the next, or the hands would.
@@ -414,8 +426,9 @@ hands_move_smoothly :: proc(t: ^testing.T) {
 	defer free(world)
 	world_use(world)
 	last: Hands
+	last_carried: Maybe(Carried)
 	emptied := 0
-	for frame in 0 ..< 60 * 13 {
+	for frame in 0 ..< 60 * 45 {
 		if world.purchase.stage == .Held {
 			if emptied == 0 && world.purchase.bagged == 0 {
 				world_use(world)
@@ -437,7 +450,18 @@ hands_move_smoothly :: proc(t: ^testing.T) {
 		}) {
 			testing.expectf(t, abs(change) < .09, "%v to %v at %v", last, now, frame)
 		}
-		last = now
+		testing.expectf(t, abs(now.twist - last.twist) < .3 || max(now.opening, last.opening) < .06, "%v to %v at %v", last, now, frame)
+		if c, ok := world.output.carried.?; ok {
+			if l, was := last_carried.?; was && l.drink == c.drink && c.left <= l.left {
+				testing.expectf(t, l.left - c.left < .02 && abs(c.turned - l.turned) < .1 && abs(c.uncapped - l.uncapped) < .25, "%v to %v", l, c)
+			}
+			// It only turns in closed fingers, and never comes off before it is all unscrewed.
+			testing.expect(t, c.uncapped == 0 || c.turned == 1)
+			if l, was := last_carried.?; was && l.turned != c.turned {
+				testing.expectf(t, max(now.gripping, last.gripping) > .9 && now.opening > .99, "%v turns %v", now, c)
+			}
+		}
+		last, last_carried = now, world.output.carried
 	}
 	testing.expect(t, emptied >= 2 && world.purchase.stage == .None)
 }
