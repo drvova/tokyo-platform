@@ -8,8 +8,9 @@ import "core:testing"
 import "../vrm"
 
 // A figure with the bones that a VRM must have, each a node of its own.
+// One that faces back is turned around in its own space, as in VRM 0.
 @(private = "file")
-stick_figure :: proc(m: ^vrm.Model) {
+stick_figure :: proc(m: ^vrm.Model, faces_back := false) {
 	context.allocator = context.temp_allocator
 	Joint :: struct {
 		bone, above: vrm.Bone,
@@ -51,6 +52,16 @@ stick_figure :: proc(m: ^vrm.Model) {
 		}
 	}
 	vrm.humanoid_init(m)
+	if faces_back {
+		m.faces_back = true
+		for &rest in m.rests {
+			rest.xz *= -1
+		}
+		for &local in m.locals {
+			local.position.xz *= -1
+		}
+		m.hips.xz *= -1
+	}
 }
 
 @(test)
@@ -125,16 +136,7 @@ a_drink_reaches_the_mouth :: proc(t: ^testing.T) {
 	TOP :: .2
 	for turned in ([?]bool{false, true}) {
 		m: vrm.Model
-		stick_figure(&m)
-		m.faces_back = turned
-		if turned {
-			for &rest in m.rests {
-				rest.xz *= -1
-			}
-			for &local in m.locals {
-				local.position.xz *= -1
-			}
-		}
+		stick_figure(&m, turned)
 		p: Puppet
 		puppet_init(&p, &m)
 		ahead := vrm.Vector{0, 0, p.front}
@@ -154,5 +156,36 @@ a_drink_reaches_the_mouth :: proc(t: ^testing.T) {
 			testing.expectf(t, linalg.length(top - drunk.eyes - {0, -.062, 0}) < .08, "%v away from the eyes", top - drunk.eyes)
 			testing.expectf(t, up.y < 0 && linalg.dot(up, ahead) < -.8, "drunk along %v", up)
 		}
+	}
+}
+
+// Whatever the body does and wherever it faces, the hands are where the player looks.
+@(test)
+the_player_sees_their_hands :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	for turned in ([?]bool{false, true}) {
+		m: vrm.Model
+		stick_figure(&m, turned)
+		p: Puppet
+		puppet_init(&p, &m)
+		for frame in 0 ..< 120 {
+			angle := f64(frame) * .1
+			lens := vrm.transform_matrix({{3, 1.5, -7}, vrm.turn(0, 2.1 * angle, 0) * vrm.turn(.4 * math.sin(angle), 0, 0), 1})
+			ahead := vrm.transform_point(lens, {.1, 0, -.45})
+			motion := Motion{
+				time = f64(frame) / 60, dt = 1. / 60, position = {3, 0, -7}, yaw = angle,
+				steps = {cycle = angle, stride = .7, weight = 1, forward = 1},
+				hold = {raised = 1, touching = 1, button = ahead, above = .11, inside = 1, lens = lens, side = .2},
+			}
+			view := advance(&p, &m, motion, nil)
+			drink := vrm.transform_point(view.sleeves[.Right].to_lens, view.grip.position)
+			testing.expectf(t, linalg.length(drink - {.2, -.29, -.46}) < .03, "holds it at %v", drink)
+			hand := view.sleeves[.Left].to_lens * vrm.bone_world(&m, .Left_Hand, m.base)
+			tip := vrm.transform_point(hand, {p.front * (REACH_OF_PALM + REACH_OF_TIP), 0, 0})
+			testing.expectf(t, linalg.length(tip - {.1, 0, -.45}) < .02, "touches %v", tip)
+			testing.expect(t, view.sleeves[.Left].is_shown && view.sleeves[.Right].is_shown)
+		}
+		view := advance(&p, &m, {dt = 1. / 60, steps = {forward = 1}}, nil)
+		testing.expect(t, !view.sleeves[.Left].is_shown && !view.sleeves[.Right].is_shown)
 	}
 }

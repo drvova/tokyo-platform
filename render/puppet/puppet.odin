@@ -54,11 +54,13 @@ View :: struct {
 	eyes, neck, head: vrm.Vector,
 	head_motion:      vrm.Matrix, // From where the head is to where it was.
 	grip:             Grip,
+	sleeves:          [vrm.Side]Sleeve,
 }
 
 Puppet :: struct {
 	front:             f64, // Along Z.
 	eyes, throat:      vrm.Vector, // From the head and the neck.
+	stance:            Stance,
 	limbs:             [vrm.Side]Limb,
 	is_cut:            bool, // Whether the avatar has jumped here. Set it whenever it does.
 	previous_head:     vrm.Matrix,
@@ -99,6 +101,7 @@ puppet_init :: proc(p: ^Puppet, m: ^vrm.Model) {
 		p.eyes = (m.rests[.Left_Eye] + m.rests[.Right_Eye]) / 2
 	}
 	p.eyes.z = front * max(.065 / m.scale, front * p.eyes.z)
+	p.stance = stance_of(p, m)
 	for &limb, side in p.limbs {
 		limb = limb_init(m, side)
 	}
@@ -122,7 +125,6 @@ advance :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, stream: ^Stream) -> (
 	player := vrm.transform_matrix({motion.position, vrm.turn(0, motion.yaw, 0), 1})
 	base := player * m.scene
 	gait(p, m, motion, 0 if stream == nil else stream.blend)
-	hold(p, m, motion.hold)
 	if stream != nil {
 		perform(p, m, stream^, base, motion.dt, motion.steps.weight)
 	} else if p.is_active {
@@ -132,6 +134,7 @@ advance :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, stream: ^Stream) -> (
 		}
 		performance_init(&p.performance)
 	}
+	hold(p, m, motion.hold, base)
 	vrm.animate(m, player, motion.dt, p.is_cut)
 
 	head := vrm.bone_world(m, .Head, base)
@@ -143,6 +146,7 @@ advance :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, stream: ^Stream) -> (
 	view.head = math.lerp(vrm.position_of(head), view.eyes, .4)
 	view.head_motion = 1 if p.is_cut else p.previous_head * linalg.matrix4_inverse(head)
 	view.grip = grip_of(p, m, base)
+	view.sleeves = sleeves_of(p, m, motion.hold, base)
 	p.previous_head = head
 	p.is_cut = false
 	return

@@ -2,7 +2,7 @@
 
 ## Avatar
 
-`AvatarSample_L.vrm` by pixiv VRoid Project. See the model's embedded usage terms and [VRM Public License 1.0](https://vrm.dev/licenses/1.0/).
+`AvatarSample_L.vrm` by pixiv VRoid Project. See the model's embedded usage terms and [VRM Public License 1.0](https://vrm.dev/licenses/1.0/). `arms.vrm`, which phones load instead, is its arms with smaller pictures, made by `scripts/arms.py`.
 
 ## Webcam tracking
 

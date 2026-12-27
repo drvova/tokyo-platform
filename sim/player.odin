@@ -8,6 +8,7 @@ package sim
 import "core:math"
 
 import "../stairs"
+import "../vending"
 
 SENSITIVITY :: 0.00192
 
@@ -60,8 +61,11 @@ Output :: struct {
 	footfall:                                     bool,
 	foot_x, foot_z, foot_side, foot_speed:        f64,
 	// Of the vending machines.
-	offer:                                        Maybe(Offer),
+	offer:                                        Maybe(vending.Offer),
+	card:                                         int, // Yen left on it.
+	can_drink:                                    bool, // What is `carried`.
 	carried:                                      Maybe(Carried),
+	hands:                                        Hands,
 	drink_sounds:                                 bit_set[Drink_Sound],
 }
 
@@ -93,6 +97,7 @@ world_init :: proc "contextless" (w: ^World) {
 	place_player(&w.player)
 	steps_init(&w.steps)
 	chase_init(&w.chase)
+	purchase_init(&w.purchase)
 	publish_mode(w)
 }
 
@@ -102,7 +107,7 @@ world_restart :: proc "contextless" (w: ^World) {
 	steps_reset(&w.steps)
 	timeline_restart(&w.timeline)
 	w.controls.crouch_toggle = false
-	w.purchase = {}
+	purchase_init(&w.purchase)
 	player_halt(w)
 }
 

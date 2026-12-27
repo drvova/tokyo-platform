@@ -80,10 +80,11 @@
     #avatarStatus:empty,#dropHint{display:none}
     #dropHint{top:45%;border-color:#ffce91;color:#ffce91;font-weight:600}
     .dropping #dropHint{display:block}
-    #offer{position:fixed;top:calc(50% + 12vh);left:50%;transform:translateX(-50%);display:flex;align-items:center;padding:10px 16px;background:#101713e6;border:1px solid #ffce9190;border-radius:7px;box-shadow:0 2px 20px #0003;color:#ffce91;font-size:14px;font-weight:600;letter-spacing:.05em;white-space:nowrap;touch-action:manipulation}
-    #offer[hidden],body:not(.ready) #offer,.mobile #offer kbd{display:none}
-    #offer.aimed:before{content:"";position:absolute;left:50%;top:-12vh;width:6px;height:6px;margin:-3px;border-radius:50%;background:#ffce91;box-shadow:0 0 0 1.5px #101713b0;pointer-events:none}
-    #offer:hover{background:#ffce91;color:#22170e}
+    #goods{position:fixed;top:calc(50% + 12vh);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 32px)}
+    #goods button{display:flex;align-items:center;padding:10px 16px;background:#101713e6;border:1px solid #ffce9190;border-radius:7px;box-shadow:0 2px 20px #0003;color:#ffce91;font-size:14px;font-weight:600;letter-spacing:.05em;text-wrap:balance;touch-action:manipulation}
+    #goods button[hidden],body:not(.ready) #goods,.mobile #goods kbd{display:none}
+    .aiming #goods:before{content:"";position:absolute;left:50%;top:-12vh;width:6px;height:6px;margin:-3px;border-radius:50%;background:#ffce91;box-shadow:0 0 0 1.5px #101713b0;pointer-events:none}
+    #goods button:hover{background:#ffce91;color:#22170e}
     .dropping canvas{outline:3px solid #ffce91;outline-offset:-6px}
     #date{position:fixed;top:max(28px,calc(12px + env(safe-area-inset-top)));left:50%;display:flex;align-items:center;gap:15px;color:#fff9eb;filter:drop-shadow(0 2px 5px #000b);pointer-events:none;opacity:0;transform:translate(-50%,-5px);transition:opacity .62s,transform .75s}
     #year{font:500 28px Consolas,monospace;letter-spacing:.13em}
@@ -210,7 +211,8 @@
     <span><kbd>WASD</kbd><span lang="ja">移動</span><span lang="en">Move</span></span>
     <span><kbd>Shift</kbd><span lang="ja">走る</span><span lang="en">Run</span></span>
     <span class="walkOnly"><kbd>C</kbd><span lang="ja">かがむ</span><span lang="en">Crouch</span></span>
-    <span class="walkOnly"><kbd>E</kbd><span lang="ja">自販機で買う・飲む</span><span lang="en">Buy &amp; drink</span></span>
+    <span><kbd>E</kbd><span lang="ja">買う・チャージ</span><span lang="en">Buy &amp; top up</span></span>
+    <span><kbd>Q</kbd><span lang="ja">飲む</span><span lang="en">Drink</span></span>
     <span class="zoomHint"><kbd lang="ja">ホイール</kbd><kbd lang="en">Wheel</kbd><span lang="ja">ズーム</span><span lang="en">Zoom</span></span>
     <span><kbd>VRM</kbd><span lang="ja">ドロップで変更</span><span lang="en">Drop to change</span></span>
     <span><kbd>PLY</kbd><span lang="ja">ドロップで配置</span><span lang="en">Drop to place</span></span>
@@ -219,7 +221,7 @@
     <button id="toggleStats" aria-controls="perf" aria-keyshortcuts="P"><kbd>P</kbd><span lang="ja">負荷・画質</span><span lang="en">Stats &amp; quality</span></button>
     <span><kbd>H</kbd><span lang="ja">操作表示</span><span lang="en">Controls</span></span>
   </div>
-  <button id="offer" type="button" aria-keyshortcuts="E" hidden><kbd>E</kbd><span id="offerText" role="status"></span></button>
+  <div id="goods"><button id="offer" type="button" aria-keyshortcuts="E" hidden><kbd>E</kbd><span id="offerText" role="status"></span></button><button id="drink" type="button" aria-keyshortcuts="Q" hidden><kbd>Q</kbd><span id="drinkText" role="status"></span></button></div>
   <div id="dropHint"><span lang="ja">VRM でアバターを変更、PLY で立体を配置</span><span lang="en">Drop a VRM to change avatar, or a PLY to place it</span></div>
   <div id="avatarStatus" role="status"></div>
   <button id="returnHint" aria-keyshortcuts="T">

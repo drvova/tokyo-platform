@@ -20,8 +20,9 @@ struct Post {
   opacity: f32, // Of the avatar.
   head_motion: mat4x4f, // From where the avatar's head is to where it was.
   head: vec3f, // Its middle.
-  drink_motion: mat4x4f, // The same of what the player carries, or far below without.
+  drink_motion: mat4x4f, // The same of what the player holds, or far below without.
   drink: vec3f,
+  drink_radius: f32,
 }
 
 @group(1) @binding(0) var<uniform> post: Post;
@@ -102,7 +103,7 @@ fn previous_clip(position: vec3f) -> vec4f {
     && now.z < frame.train_nose && now.z > frame.train_nose - TRAIN_LENGTH) {
     world.z -= post.train_speed * post.elapsed;
   }
-  if (distance(now, post.drink) < .115) {
+  if (distance(now, post.drink) < post.drink_radius) {
     world = (post.drink_motion * vec4f(now, 1)).xyz;
   }
   return post.previous * vec4f(world, 1);

@@ -21,13 +21,15 @@ Ui :: struct {
 	knows_way:   bool, // Has once travelled by hand.
 	travels_to:  f64, // Seconds.
 	camera:      Maybe(Camera), // Nil until there is one.
-	offer:       Maybe(Offer),
+	using goods: Goods,
 }
 
-// A drink that the visitor can buy for `price` yen, or that is in hand already.
-Offer :: struct {
-	drink: vending.Drink,
-	price: Maybe(int),
+// What the visitor can do about drinks.
+Goods :: struct {
+	offer:    Maybe(vending.Offer),
+	card:     int, // What is left on it, in yen.
+	drink:    Maybe(vending.Drink), // In hand, to drink.
+	is_aimed: bool, // The middle of the picture chooses what is offered.
 }
 
 // What only shows at times.
@@ -37,7 +39,8 @@ Show :: enum {
 	Return_Hint,
 	Date,
 	Offer,
-	Aim, // The middle of the picture, which chooses the drink.
+	Aim, // The middle of the picture.
+	Drink,
 }
 Shows :: bit_set[Show]
 
@@ -82,14 +85,17 @@ shows :: proc(u: Ui, seconds: f64) -> (s: Shows) {
 	if seconds < u.travels_to {
 		s += {.Date}
 	}
-	if offer, ok := u.offer.?; ok {
-		s += {.Offer, .Aim} if offer.price != nil else {.Offer}
+	if u.offer != nil {
+		s += {.Offer, .Aim} if u.is_aimed else {.Offer}
+	}
+	if u.drink != nil {
+		s += {.Drink}
 	}
 	return
 }
 
 // Room for the texts with numbers or names in them.
-BUFFER_SIZE :: 128
+BUFFER_SIZE :: 320
 
 // All but that of the avatar, which passes. Some are in `buffer`, of `BUFFER_SIZE`.
 @(require_results)
@@ -113,11 +119,16 @@ texts :: proc(u: Ui, buffer: []byte) -> (t: [Place]string) {
 	}
 	if offer, ok := u.offer.?; ok {
 		name := drinks[offer.drink][l]
-		if price, is_sold := offer.price.?; is_sold {
-			t[.Offer] = fmt.bprintf(buffer[8:], buying[l], name, price)
-		} else {
-			t[.Offer] = fmt.bprintf(buffer[8:], drinking[l], name)
+		room := buffer[8:200]
+		switch offer.kind {
+		case .Sale:     t[.Offer] = fmt.bprintf(room, buying[l], name, offer.price, u.card)
+		case .Too_Dear: t[.Offer] = fmt.bprintf(room, too_dear[l], name, offer.price, u.card)
+		case .Bag_Full: t[.Offer] = bag_full[l]
+		case .Top_Up:   t[.Offer] = fmt.bprintf(room, topping_up[l], offer.price, u.card)
 		}
+	}
+	if drink, ok := u.drink.?; ok {
+		t[.Drink] = fmt.bprintf(buffer[200:], drinking[l], drinks[drink][l])
 	}
 	return
 }

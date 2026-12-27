@@ -3,6 +3,7 @@
 package model
 
 import "../stairs"
+import "../vending"
 import "core:math"
 
 ORANGE :: Paint{0xc4602a, .36, .05, 0}
@@ -160,11 +161,10 @@ fittings :: proc(g: ^Node) {
 }
 
 ticket_machines :: proc(g: ^Node) {
-	WIDTH :: .92
+	WIDTH :: vending.TICKET_FRONT.x
 	screen := label(.Ticket_Machine, .9)
-	face := group(g, CONCOURSE_HALF_WIDTH, 0, -30.05, -math.PI / 2)
-	for i in 0 ..< 2 {
-		m := group(face, (f64(i) - .5) * (WIDTH + .02), 0, 0)
+	for machine in vending.ticket_machines {
+		m := group(g, machine.position.x, 0, machine.position.z, machine.side * math.PI / 2)
 		slab(m, PANEL, 0, .98, .2, WIDTH, 1.8, .4, .02)
 		box(m, DARK, 0, .04, .19, WIDTH - .06, .08, .36)
 		slab(m, STEEL, 0, 1.02, .43, WIDTH - .04, .05, .14, .015)

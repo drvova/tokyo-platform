@@ -458,7 +458,8 @@ draw_frame :: proc(x, y, z, yaw, pitch, roll, time, walking, train_nose, train_s
 		train_speed = train_speed,
 		age         = age,
 	}
-	purchase_move(&r.purchase, shot.view, t.size.x / t.size.y)
+	purchase_move(&r.purchase, &r.avatar, shot.view)
+	sleeves_move(&r.avatar, shot.view)
 	presence := avatar_presence(r.avatar)
 	is_fading := presence == .Seen && r.avatar.pose.opacity < 1
 	is_crossing := age > 0 && age < 1
@@ -495,7 +496,7 @@ draw_frame :: proc(x, y, z, yaw, pitch, roll, time, walking, train_nose, train_s
 			age        = age,
 			dust_time  = dust_time if era == .Present else time,
 		}
-		needs_cast := presence != .Absent
+		needs_cast := presence != .Absent && !r.avatar.is_sleeves
 		if era == .Future && r.uses_mirrors {
 			below := scene
 			below.projection = shot.projection
@@ -647,6 +648,10 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 	}
 	if scene.avatar == .Seen {
 		avatar_draw(&r.avatar, pass, scene.era, false)
+		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
+	}
+	if !is_reflected && sleeves_seen(&r.avatar) {
+		sleeves_draw(&r.avatar, pass, scene.era)
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
 	}
 	exhibit_draw_mesh(&r.exhibit, pass)

@@ -30,7 +30,7 @@ Post_Frame :: struct {
 	_:                             f32,
 	drink_motion:                  matrix[4, 4]f32,
 	drink:                         [3]f32,
-	_:                             f32,
+	drink_radius:                  f32,
 }
 #assert(size_of(Post_Frame) == 432)
 
@@ -362,6 +362,7 @@ write_post_frame :: proc(p: ^Post, era: Era, shot: Shot, is_first: bool) {
 		head              = r.avatar.pose.head,
 		drink_motion      = r.purchase.motion,
 		drink             = r.purchase.middle,
+		drink_radius      = r.purchase.radius,
 	}, size_of(Post_Frame))
 }
 

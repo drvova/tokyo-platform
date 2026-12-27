@@ -23,7 +23,11 @@ Avatar :: struct {
 avatar_init :: proc() {
 	s.avatar.is_cut = true
 	s.avatar.request = 1
-	web.load("AvatarSample_L.vrm", rawptr(uintptr(1)), on_file, on_failed)
+	// Phones never show more of the avatar than its arms.
+	web.load("arms.vrm" if s.is_phone else "AvatarSample_L.vrm", rawptr(uintptr(1)), on_file, on_failed)
+	if s.is_phone {
+		return
+	}
 	camera_init()
 
 	web.listen(web.global, "dragover", proc(_: rawptr, event: web.Value) {
@@ -86,7 +90,7 @@ on_file :: proc(request: rawptr, file: web.Value) {
 		return
 	}
 	s.avatar.opened = s.avatar.request
-	render.load_avatar(web.bytes(file), proc(problem: string) {
+	render.load_avatar(web.bytes(file), s.is_phone, proc(problem: string) {
 		if s.avatar.opened != s.avatar.request {
 			return // The visitor has dropped another in the meantime.
 		}

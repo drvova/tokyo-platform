@@ -24,6 +24,7 @@ Avatar :: struct {
 	surfaces:                                             []Avatar_Surface, // By shape.
 	toons:                                                []Toon_Bindings, // By material.
 	parts:                                                []Avatar_Part, // In drawing order.
+	sleeves:                                              [vrm.Side]Sleeve,
 	joints:                                               wgpu.Buffer,
 	joint_bindings:                                       wgpu.BindGroup,
 	shadow:                                               wgpu.TextureView,
@@ -48,6 +49,8 @@ Avatar_File :: struct {
 	model: ^vrm.Model, // Nil without an avatar.
 	bytes: []byte,
 	done:  proc(problem: string),
+	// Has no more than arms, and so no shadow.
+	is_sleeves: bool,
 }
 
 // How the avatar moved since the last frame.
@@ -63,7 +66,21 @@ Avatar_Pose :: struct {
 	_:           f32,
 	head_motion: matrix[4, 4]f32, // From where the head is to where it was.
 	grip:        puppet.Grip, // Of the right hand.
+	joints:      []vrm.Joint, // As last written.
 }
+
+// One of the player's own arms, as they see it in first person.
+@(private)
+Sleeve :: struct {
+	using now: puppet.Sleeve,
+	joints:    wgpu.Buffer,
+	bindings:  wgpu.BindGroup,
+}
+
+// The arms are drawn at half their distance and half their size, which looks the same but
+// stays out of the walls that the player faces.
+@(private)
+SLEEVE_SIZE :: .5
 
 // The end of `Frame`.
 @(private)
@@ -133,12 +150,20 @@ Avatar_Layer :: struct {
 @(private)
 Avatar_Part :: struct {
 	using part:  vrm.Part,
-	buffer:      wgpu.Buffer, // Of `indices`.
+	whole:       Run,
+	arms:        [vrm.Side]Run,
 	is_veil:     bool,
 	casts:       bool,
 	two_sided:   bool,
 	// The back, the front and the outline, as far as it has them.
 	layers:      [dynamic; 3]wgpu.RenderPipeline,
+}
+
+// Some of the triangles of a part. Without a buffer if there are none.
+@(private)
+Run :: struct {
+	buffer: wgpu.Buffer,
+	count:  u32,
 }
 
 @(private)
@@ -308,8 +333,8 @@ avatar_layer :: proc(a: ^Avatar, layer: Avatar_Layer) -> wgpu.RenderPipeline {
 
 // Replace the avatar with the one in a VRM file, which is freed. `done` hears what is wrong
 // with it, if anything, or nothing if another file came first. The new one appears with its
-// first move.
-load_avatar :: proc(file: []byte, done: proc(problem: string)) {
+// first move. `is_sleeves` tells that there is nothing to it but its arms.
+load_avatar :: proc(file: []byte, is_sleeves: bool, done: proc(problem: string)) {
 	next := &r.avatar.next
 	avatar_close(next)
 	r.avatar.opened += 1
@@ -319,7 +344,7 @@ load_avatar :: proc(file: []byte, done: proc(problem: string)) {
 		done(avatar_errors[err])
 		return
 	}
-	next^ = {model, file, done}
+	next^ = {model, file, done, is_sleeves}
 
 	options := web.construct("Object")
 	web.set(options, "premultiplyAlpha", "none")
@@ -367,6 +392,11 @@ avatar_show :: proc(images: web.Value) {
 	size := u64(m.joint_count) * size_of(vrm.Joint)
 	a.joints = wgpu.DeviceCreateBuffer(r.device, &{usage = {.Storage, .CopyDst}, size = size})
 	a.joint_bindings = bind_group(a.joint_layout, {{buffer = a.joints, size = size}})
+	a.pose.joints = make([]vrm.Joint, m.joint_count)
+	for &sleeve in a.sleeves {
+		sleeve.joints = wgpu.DeviceCreateBuffer(r.device, &{usage = {.Storage, .CopyDst}, size = size})
+		sleeve.bindings = bind_group(a.joint_layout, {{buffer = sleeve.joints, size = size}})
+	}
 	a.surfaces = make([]Avatar_Surface, len(m.shapes))
 	for &surface, i in a.surfaces {
 		shape := m.shapes[i]
@@ -412,9 +442,13 @@ move_avatar :: proc(motion: puppet.Motion, opacity: f32, is_cut: bool, blend: f6
 		head        = linalg.array_cast(view.head, f32),
 		head_motion = vrm.Joint(view.head_motion),
 		grip        = view.grip,
+		joints      = a.pose.joints,
+	}
+	for &sleeve, side in a.sleeves {
+		sleeve.now = view.sleeves[side]
 	}
 
-	joints := make([]vrm.Joint, a.model.joint_count, context.temp_allocator)
+	joints := a.pose.joints
 	vrm.write_joints(a.model, joints)
 	wgpu.QueueWriteBuffer(r.queue, a.joints, 0, raw_data(joints), uint(len(joints) * size_of(vrm.Joint)))
 	for toon, i in a.toons {
@@ -425,6 +459,37 @@ move_avatar :: proc(motion: puppet.Motion, opacity: f32, is_cut: bool, blend: f6
 		shape := a.model.shapes[i]
 		avatar_morph(&surface, shape, a.model.weights[shape.weights])
 	}
+}
+
+// Place the arms that the player sees for a camera with `view`.
+@(private)
+sleeves_move :: proc(a: ^Avatar, view: matrix[4, 4]f32) {
+	if !sleeves_seen(a) {
+		return
+	}
+	joints := make([]vrm.Joint, len(a.pose.joints), context.temp_allocator)
+	for sleeve, side in a.sleeves {
+		if !sleeve.is_shown {
+			continue
+		}
+		place := sleeve_place(a, side, view)
+		for &joint, i in joints {
+			joint = place * a.pose.joints[i]
+		}
+		wgpu.QueueWriteBuffer(r.queue, sleeve.joints, 0, raw_data(joints), uint(slice.size(joints)))
+	}
+}
+
+// The avatar itself has to be out of sight.
+@(private, require_results)
+sleeves_seen :: proc(a: ^Avatar) -> bool {
+	return a.model != nil && a.pose.opacity == 0 && (a.sleeves[.Left].is_shown || a.sleeves[.Right].is_shown)
+}
+
+// From where an arm is to where the player sees it.
+@(private, require_results)
+sleeve_place :: proc(a: ^Avatar, side: vrm.Side, view: matrix[4, 4]f32) -> matrix[4, 4]f32 {
+	return linalg.inverse(view) * linalg.matrix4_scale_f32(SLEEVE_SIZE) * vrm.Joint(a.sleeves[side].to_lens)
 }
 
 @(private)
@@ -455,8 +520,19 @@ avatar_clear :: proc(a: ^Avatar) {
 		release(toon.uniform)
 	}
 	for part in a.parts {
-		release(part.buffer)
+		release(part.whole.buffer)
+		for arm in part.arms {
+			if arm.buffer != nil {
+				release(arm.buffer)
+			}
+		}
 	}
+	for sleeve in a.sleeves {
+		wgpu.BindGroupRelease(sleeve.bindings)
+		release(sleeve.joints)
+	}
+	a.sleeves = {}
+	delete(a.pose.joints)
 	for picture in a.pictures {
 		picture_discard(picture)
 	}
@@ -467,7 +543,7 @@ avatar_clear :: proc(a: ^Avatar) {
 	delete(a.parts)
 	delete(a.pictures)
 	avatar_close(&a.current)
-	a.pose.opacity = 0
+	a.pose.opacity, a.pose.joints = 0, nil
 }
 
 // The uniform is filled with each move.
@@ -549,10 +625,13 @@ avatar_part :: proc(a: ^Avatar, source: vrm.Part) -> Avatar_Part {
 	veil, two_sided := material.veil, material.is_two_sided
 	part := Avatar_Part{
 		part      = source,
-		buffer    = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Index}}, source.indices),
+		whole     = run_of(source.indices),
 		is_veil   = veil != .None,
 		casts     = veil != .Sheer || material.cutoff > 0,
 		two_sided = two_sided,
+	}
+	for &arm, side in part.arms {
+		arm = run_of(arm_triangles(a.model, source, side))
 	}
 	if veil == .None {
 		append(&part.layers, avatar_layer(a, {cull = .None if two_sided else .Back}))
@@ -566,6 +645,40 @@ avatar_part :: proc(a: ^Avatar, source: vrm.Part) -> Avatar_Part {
 		append(&part.layers, avatar_layer(a, {veil = veil, cull = .Front, is_outline = true}))
 	}
 	return part
+}
+
+@(private, require_results)
+run_of :: proc(indices: []u32) -> Run {
+	if len(indices) == 0 {
+		return {}
+	}
+	return {wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Index}}, indices), u32(len(indices))}
+}
+
+// The triangles that only the arm on `side` moves. In the temporary allocator.
+@(private, require_results)
+arm_triangles :: proc(m: ^vrm.Model, part: vrm.Part, side: vrm.Side) -> []u32 {
+	arm := m.bone_nodes[vrm.sided(.Left_Upper_Arm, side)]
+	in_arm := make([]bool, m.joint_count, context.temp_allocator)
+	for skin in m.skins {
+		for node, i in skin.nodes {
+			in_arm[skin.first + i] = node >= arm && node < m.ends[arm]
+		}
+	}
+	skinning := m.shapes[part.shape].skinning
+	triangles := make([dynamic]u32, context.temp_allocator)
+	search: for first := 0; first + 3 <= len(part.indices); first += 3 {
+		corners := part.indices[first:][:3]
+		for corner in corners {
+			for joint, i in skinning[corner].joints {
+				if skinning[corner].weights[i] > .001 && !in_arm[joint] {
+					continue search
+				}
+			}
+		}
+		append(&triangles, ..corners)
+	}
+	return triangles[:]
 }
 
 @(private)
@@ -633,7 +746,7 @@ avatar_cast :: proc(a: ^Avatar, encoder: wgpu.CommandEncoder) {
 	wgpu.RenderPassEncoderSetBindGroup(pass, 1, a.joint_bindings)
 	for part in a.parts {
 		if part.casts {
-			part_draw(a, part, pass, {a.casters[int(part.two_sided)]})
+			part_draw(a, part, part.whole, pass, {a.casters[int(part.two_sided)]})
 		}
 	}
 	wgpu.RenderPassEncoderEnd(pass)
@@ -646,7 +759,23 @@ avatar_draw :: proc(a: ^Avatar, pass: wgpu.RenderPassEncoder, era: Era, veils: b
 	wgpu.RenderPassEncoderSetBindGroup(pass, 1, a.joint_bindings)
 	for &part in a.parts {
 		if part.is_veil == veils {
-			part_draw(a, part, pass, part.layers[:])
+			part_draw(a, part, part.whole, pass, part.layers[:])
+		}
+	}
+}
+
+@(private)
+sleeves_draw :: proc(a: ^Avatar, pass: wgpu.RenderPassEncoder, era: Era) {
+	wgpu.RenderPassEncoderSetBindGroup(pass, 0, a.frame_bindings[era])
+	for sleeve, side in a.sleeves {
+		if !sleeve.is_shown {
+			continue
+		}
+		wgpu.RenderPassEncoderSetBindGroup(pass, 1, sleeve.bindings)
+		for &part in a.parts {
+			if part.arms[side].count > 0 {
+				part_draw(a, part, part.arms[side], pass, part.layers[:])
+			}
 		}
 	}
 }
@@ -671,14 +800,14 @@ avatar_draw_over :: proc(a: ^Avatar, encoder: wgpu.CommandEncoder, color, depth:
 }
 
 @(private)
-part_draw :: proc(a: ^Avatar, part: Avatar_Part, pass: wgpu.RenderPassEncoder, layers: []wgpu.RenderPipeline) {
+part_draw :: proc(a: ^Avatar, part: Avatar_Part, run: Run, pass: wgpu.RenderPassEncoder, layers: []wgpu.RenderPipeline) {
 	surface := a.surfaces[part.shape]
 	wgpu.RenderPassEncoderSetBindGroup(pass, 2, a.toons[part.material].bindings)
 	wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, surface.vertices, 0, wgpu.BufferGetSize(surface.vertices))
 	wgpu.RenderPassEncoderSetVertexBuffer(pass, 1, surface.skinning, 0, wgpu.BufferGetSize(surface.skinning))
-	wgpu.RenderPassEncoderSetIndexBuffer(pass, part.buffer, .Uint32, 0, wgpu.BufferGetSize(part.buffer))
+	wgpu.RenderPassEncoderSetIndexBuffer(pass, run.buffer, .Uint32, 0, wgpu.BufferGetSize(run.buffer))
 	for layer in layers {
 		wgpu.RenderPassEncoderSetPipeline(pass, layer)
-		draw_indexed(pass, u32(len(part.indices)), 1)
+		draw_indexed(pass, run.count, 1)
 	}
 }

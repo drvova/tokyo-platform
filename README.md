@@ -10,7 +10,7 @@ Mobile devices run in first person without loading VRM avatars to reduce memory 
 
 On desktop, click to start in first person. Press **V** or click the view button to cycle through **FPS → TPS → Stream → FPS**. Look around with the **mouse** and use the **wheel** to zoom in third-person or stream mode. Use **WASD** to move relative to the camera, hold **Shift** to run or **C** to crouch, and press **T** to switch years.
 
-Walk up to one of the vending machines of 2026, on the platform or by the ticket gates, and look at a drink. Press **E** to buy it and **E** again to drink it, or tap the button that names it. In third person the avatar holds it. It comes along to 2126, where the machines are wrecks.
+Walk up to one of the vending machines of 2026, on the platform or by the ticket gates, and look at a drink. Press **E** to buy it and **Q** to drink it, or tap the buttons that say so. A prepaid card with ¥1,000 pays; the ticket machines by the gates top it up. Buying another puts the one in hand into a bag, which holds four. You see the avatar's own hands in first person, and the same moves in third person and in stream mode. Drinks come along to 2126, where the machines are wrecks.
 
 The initial avatar is `public/AvatarSample_L.vrm`. Press **Esc** to release the mouse, then drop a self-contained `.vrm` file anywhere on the page to replace it. Dropped models stay in the browser. **R** restarts the walk with the current avatar. Reload the page to restore the default.
 

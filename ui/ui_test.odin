@@ -51,7 +51,7 @@ nothing_is_left_untranslated :: proc(t: ^testing.T) {
 					ui_init(&u, language, has_touch, false, false)
 					travel(&u, 0, age, age > 0)
 					u.camera = status
-					u.offer = Offer{.Cola, 130}
+					u.offer, u.drink = vending.Offer{.Sale, .Cola, 130}, .Cola
 					said[language] = texts(u, buffer[:])
 				}
 				for place in Place {
@@ -75,18 +75,27 @@ offers_name_the_drink_and_its_price :: proc(t: ^testing.T) {
 	u: Ui
 	ui_init(&u, .English, has_touch = false, in_future = false, knows_way = false)
 	testing.expect_value(t, texts(u, buffer[:])[.Offer], "")
-	u.offer = Offer{.Green_Tea, 160}
-	testing.expect_value(t, texts(u, buffer[:])[.Offer], "Buy green tea · ¥160")
+	testing.expect_value(t, shows(u, 5), Shows{})
+	u.goods = {offer = vending.Offer{.Sale, .Green_Tea, 160}, card = 1000, is_aimed = true}
+	testing.expect_value(t, texts(u, buffer[:])[.Offer], "Buy green tea · ¥160 (card ¥1000)")
 	testing.expect_value(t, shows(u, 5), Shows{.Offer, .Aim})
-	u.offer = Offer{.Green_Tea, nil}
-	testing.expect_value(t, texts(u, buffer[:])[.Offer], "Drink the green tea")
-	testing.expect_value(t, shows(u, 5), Shows{.Offer})
-	// Every one of them fits.
+	u.drink = .Black_Tea
+	said := texts(u, buffer[:])
+	testing.expect_value(t, said[.Offer], "Buy green tea · ¥160 (card ¥1000)")
+	testing.expect_value(t, said[.Drink], "Drink the black tea")
+	testing.expect_value(t, shows(u, 5), Shows{.Offer, .Aim, .Drink})
+	u.offer = vending.Offer{kind = .Top_Up, price = 1000}
+	testing.expect_value(t, texts(u, buffer[:])[.Offer], "Top up ¥1000 (card ¥1000)")
+	u.offer, u.is_aimed = nil, false
+	testing.expect_value(t, shows(u, 5), Shows{.Drink})
+	// Every one of them fits: whole letters only, and all of the template after the last number.
 	for drink in vending.Drink {
-		for language in Language {
-			u.language = language
-			u.offer = Offer{drink, 160}
-			testing.expect(t, strings.has_suffix(texts(u, buffer[:])[.Offer], "¥160"))
+		for words, language in too_dear {
+			u.language, u.card, u.drink = language, 20000, drink
+			u.offer = vending.Offer{.Too_Dear, drink, 160}
+			said = texts(u, buffer[:])
+			testing.expect(t, strings.has_suffix(said[.Offer], words[strings.last_index(words, "%d") + 2:]))
+			testing.expect(t, strings.contains(said[.Drink], drinks[drink][language]))
 		}
 	}
 }

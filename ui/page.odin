@@ -25,6 +25,7 @@ places := [Place]struct {
 	.Camera             = {"#cameraStatus", false},
 	.Avatar             = {"#avatarStatus", false},
 	.Offer              = {"#offerText", false},
+	.Drink              = {"#drinkText", false},
 }
 
 @(private)
@@ -65,9 +66,9 @@ speak :: proc(language: Language) {
 }
 
 // For each frame. Returns what to show.
-display :: proc(seconds, age: f64, future: bool, offer: Maybe(Offer)) -> Shows {
-	has_changed := u.offer != offer
-	u.offer = offer
+display :: proc(seconds, age: f64, future: bool, goods: Goods) -> Shows {
+	has_changed := u.goods != goods
+	u.goods = goods
 	if travel(&u, seconds, age, future) || has_changed {
 		write_all()
 	}

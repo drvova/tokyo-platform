@@ -1,5 +1,6 @@
-// The vending machines: where they stand, in meters, and what they sell. The model is built
-// and painted by it, the player buys by it, and what they bought is drawn by it.
+// The vending machines: where they stand, in meters, and what they sell, and the machines that
+// top up the card. The model is built and painted by it, the player buys by it, and what they
+// bought is drawn by it.
 package vending
 
 import "core:math"
@@ -43,6 +44,34 @@ machines := [?]Machine{
 	{{-3.25, stairs.FLOOR, -24.72}, 1, false},
 }
 
+// Those by the gates, which top up the card that pays for the drinks.
+@(rodata)
+ticket_machines := [?]Machine{
+	{{3.7, stairs.FLOOR, -30.52}, -1, false},
+	{{3.7, stairs.FLOOR, -29.58}, -1, false},
+}
+// How wide, how high and how far before its middle the front of one is.
+TICKET_FRONT  :: [3]f64{.92, 1.88, .418}
+// On its screen.
+CHARGE_BUTTON :: [3]f64{-.228, 1.234, .42}
+
+// In yen.
+FIRST_BALANCE :: 1000
+TOP_UP        :: 1000
+MOST_BALANCE  :: 20000
+
+// What a machine does for whoever looks at it.
+Offer :: struct {
+	kind:  enum {
+		Sale,
+		Too_Dear, // For what is left on the card.
+		Bag_Full,
+		Top_Up,
+	},
+	drink: Drink, // Unless it is a top-up.
+	price: int, // Or by how much to top up.
+}
+
 // A drink in a machine, from the lowest row and from the left as one stands before it.
 Slot :: struct {
 	row, column: int,
@@ -83,6 +112,12 @@ stocked :: proc "contextless" (machine: Machine, slot: Slot) -> Drink {
 	return Drink((slot.column + slot.row * 3 + int(machine.is_blue)) % len(Drink))
 }
 
+// Of the button below a drink.
+@(require_results)
+button :: proc "contextless" (slot: Slot) -> [3]f64 {
+	return {(f64(slot.column) - (COLUMNS - 1) / 2.) * PITCH, SHELF_BOTTOM + f64(slot.row) * SHELF_RISE - .047, .466}
+}
+
 // From a place in the machine, as above, to one in the station.
 @(require_results)
 place_of :: proc "contextless" (machine: Machine, at: [3]f64) -> [3]f64 {
@@ -94,22 +129,46 @@ place_of :: proc "contextless" (machine: Machine, at: [3]f64) -> [3]f64 {
 aimed_at :: proc "contextless" (from, direction: [3]f64) -> (machine: int, slot: Slot, at: [3]f64, ok: bool) {
 	nearest := math.INF_F64
 	for m, i in machines {
-		if direction.x * m.side >= 0 {
-			continue // From behind, or past it.
-		}
-		distance := (place_of(m, {0, 0, FRONT}).x - from.x) / direction.x
-		hit := from + direction * distance
-		across, up := (m.position.z - hit.z) * m.side, hit.y - m.position.y
-		if distance < 0 || distance >= nearest || abs(across) > WIDTH / 2 || up < 0 || up > HEIGHT {
-			continue
-		}
-		nearest = distance
-		machine, at, ok = i, hit, true
+		hit := meet(m, {WIDTH, HEIGHT, FRONT}, from, direction, nearest) or_continue
+		nearest = hit.distance
+		machine, at, ok = i, hit.at, true
 		slot = {
 			// The button and the price are below each bottle.
-			row    = clamp(int(math.floor((up - SHELF_BOTTOM) / SHELF_RISE + .25)), 0, ROWS - 1),
-			column = clamp(int(math.floor(across / PITCH + COLUMNS / 2)), 0, COLUMNS - 1),
+			row    = clamp(int(math.floor((hit.up - SHELF_BOTTOM) / SHELF_RISE + .25)), 0, ROWS - 1),
+			column = clamp(int(math.floor(hit.across / PITCH + COLUMNS / 2)), 0, COLUMNS - 1),
 		}
 	}
+	return
+}
+
+// The ticket machine whose front a ray meets first.
+@(require_results)
+charger_at :: proc "contextless" (from, direction: [3]f64) -> (machine: int, at: [3]f64, ok: bool) {
+	nearest := math.INF_F64
+	for m, i in ticket_machines {
+		hit := meet(m, TICKET_FRONT, from, direction, nearest) or_continue
+		nearest = hit.distance
+		machine, at, ok = i, hit.at, true
+	}
+	return
+}
+
+@(private)
+Hit :: struct {
+	distance:   f64,
+	at:         [3]f64, // In the station.
+	across, up: f64, // On the machine, from the middle of its foot.
+}
+
+// `front` is how wide, how high and how far before its middle the front of a machine is.
+@(private, require_results)
+meet :: proc "contextless" (m: Machine, front, from, direction: [3]f64, nearest: f64) -> (hit: Hit, ok: bool) {
+	if direction.x * m.side >= 0 {
+		return // From behind, or past it.
+	}
+	hit.distance = (place_of(m, {0, 0, front.z}).x - from.x) / direction.x
+	hit.at = from + direction * hit.distance
+	hit.across, hit.up = (m.position.z - hit.at.z) * m.side, hit.at.y - m.position.y
+	ok = hit.distance >= 0 && hit.distance < nearest && abs(hit.across) <= front.x / 2 && hit.up >= 0 && hit.up <= front.y
 	return
 }

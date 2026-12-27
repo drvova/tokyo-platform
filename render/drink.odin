@@ -11,14 +11,17 @@ import "vendor:wgpu"
 Purchase :: struct {
 	layout:           wgpu.BindGroupLayout,
 	pipeline:         wgpu.RenderPipeline,
-	uniform:          wgpu.Buffer, // Its `place`.
+	uniform:          wgpu.Buffer, // `Drink_Uniform`.
 	bindings:         wgpu.BindGroup, // Set by `purchase_print`.
 	vertices, order:  wgpu.Buffer,
 	runs:             [vending.Drink]Drink_Run,
 	carried:          Maybe(Carried),
-	place:            matrix[4, 4]f32, // From the drink, standing on its origin, into the station.
-	motion:           matrix[4, 4]f32, // From where it is to where it was.
+	place, view:      matrix[4, 4]f32, // Of the last frame.
+	// What the player holds is less than `radius` from `middle`, and `motion` is from where it
+	// is to where it was.
+	motion:           matrix[4, 4]f32,
 	middle:           [3]f32,
+	radius:           f32,
 }
 
 // Its triangles in `Purchase.order`.
@@ -36,13 +39,17 @@ Drink_Vertex :: struct {
 }
 #assert(size_of(Drink_Vertex) == 36)
 
-// Where a drink is between the machine and the mouth. Shares run from 0 to 1.
 Carried :: struct {
 	drink:   vending.Drink,
-	machine: vending.Machine,
-	taken:   f32, // From the tray into the hand.
-	raised:  f32, // The hand, from beside the body.
-	sipping: f32, // From the hand to the mouth.
+	is_open: bool, // Without its cap.
+}
+
+// Matches `Drink` in drink.wgsl.
+@(private)
+Drink_Uniform :: struct {
+	place: matrix[4, 4]f32, // From the drink, standing on its origin, into the station.
+	top:   f32, // What is higher up on it is gone.
+	_:     [3]f32,
 }
 
 // Far from everything, for when there is none.
@@ -51,7 +58,7 @@ NO_DRINK :: [3]f32{0, -100, 0}
 
 @(private)
 purchase_init :: proc(p: ^Purchase) {
-	p.middle, p.motion = NO_DRINK, 1
+	p.middle, p.motion, p.view = NO_DRINK, 1, 1
 	p.layout = bind_group_layout({uniform_entry(0), texture_entry(1, ._2D), sampler_entry(2)})
 	attributes := [?]wgpu.VertexAttribute{
 		{format = .Float32x3, offset = u64(offset_of(Drink_Vertex, position)), shaderLocation = 0},
@@ -71,7 +78,7 @@ purchase_init :: proc(p: ^Purchase) {
 		SCENE_FORMAT,
 		true,
 	)
-	p.uniform = wgpu.DeviceCreateBuffer(r.device, &{usage = {.Uniform, .CopyDst}, size = size_of(p.place)})
+	p.uniform = wgpu.DeviceCreateBuffer(r.device, &{usage = {.Uniform, .CopyDst}, size = size_of(Drink_Uniform)})
 }
 
 // Takes over the arrays. `labels` is the picture that the `uv` of the vertices are on.
@@ -80,7 +87,7 @@ purchase_print :: proc(p: ^Purchase, vertices: []Drink_Vertex, indices: []u32, l
 	p.vertices = upload_buffer({.Vertex}, vertices)
 	p.order = upload_buffer({.Index}, indices)
 	p.bindings = bind_group(p.layout, {
-		{buffer = p.uniform, size = size_of(p.place)},
+		{buffer = p.uniform, size = size_of(Drink_Uniform)},
 		{textureView = texture_view(labels)},
 		{sampler = surface_sampler(.ClampToEdge)},
 	})
@@ -91,11 +98,19 @@ carry_drink :: proc(carried: Maybe(Carried)) {
 	r.purchase.carried = carried
 }
 
-// The hold of the avatar on it, for its next move.
+// How much of it is above the hand, in meters.
 @(require_results)
-hold_on :: proc(carried: Maybe(Carried)) -> puppet.Hold {
+above_grip :: proc(carried: Maybe(Carried)) -> f64 {
 	c := carried.? or_else {}
-	return {raised = f64(c.raised), sipping = f64(c.sipping), above = drink_height(c.drink) - puppet.GRIP}
+	return drink_height(c.drink) - puppet.GRIP
+}
+
+// How far to the side of the player's view something in their hand is still in the picture.
+@(require_results)
+held_aside :: proc() -> f64 {
+	SIDE, AWAY :: .2, .46
+	// Narrow pictures would leave it outside.
+	return min(SIDE, .62 * AWAY * math.tan(f64(r.fov) / 2) * f64(r.target.size.x / r.target.size.y))
 }
 
 @(private, require_results)
@@ -103,32 +118,51 @@ drink_height :: proc(drink: vending.Drink) -> f64 {
 	return vending.CAN_HEIGHT if drink in vending.CANS else vending.BOTTLE_HEIGHT
 }
 
-// Find its place in this frame, for a camera with `view`.
+// Find its place in this frame, for a camera with `view`. It is in the avatar's hand.
 @(private)
-purchase_move :: proc(p: ^Purchase, view: matrix[4, 4]f32, aspect: f32) {
-	before, was_seen := p.place, p.middle != NO_DRINK
-	c, ok := p.carried.?
-	if !ok || c.taken == 0 {
-		p.middle, p.motion = NO_DRINK, 1
-		return
+purchase_move :: proc(p: ^Purchase, a: ^Avatar, view: matrix[4, 4]f32) {
+	before, last_view, was_seen := p.place, p.view, p.middle != NO_DRINK
+	p.view = view
+	p.middle, p.motion, p.radius = NO_DRINK, 1, 0
+	c, is_carried := p.carried.?
+	is_carried &&= a.model != nil
+	if is_carried {
+		grip := a.pose.grip
+		at := Place{linalg.array_cast(grip.position, f32), quaternion128(grip.rotation), 1}
+		if a.pose.opacity < 1 {
+			// Changes hands while the camera leaves the head or comes back.
+			sleeve := sleeve_place(a, .Right, view)
+			inside := Place{
+				(sleeve * [4]f32{expand_values(at.at), 1}).xyz,
+				linalg.normalize(linalg.quaternion_from_matrix4_f32(sleeve * (1 / SLEEVE_SIZE)) * at.turn),
+				SLEEVE_SIZE,
+			}
+			at = blend_places(inside, at, a.pose.opacity)
+		}
+		p.place = linalg.matrix4_from_trs_f32(at.at, at.turn, at.size)
+		p.middle = (p.place * [4]f32{0, f32(drink_height(c.drink)) / 2, 0, 1}).xyz
+		p.motion = before * linalg.inverse(p.place) if was_seen else 1
+		p.radius = .115
+		NECK :: .186
+		uniform := Drink_Uniform{place = p.place, top = NECK if c.is_open else 1}
+		wgpu.QueueWriteBuffer(r.queue, p.uniform, 0, &uniform, size_of(uniform))
 	}
-	hand := in_view(c, view, aspect)
-	if r.avatar.model != nil {
-		// Changes hands while the camera leaves the head or comes back.
-		hand = blend_places(hand, puppet_place(r.avatar.pose.grip), r.avatar.pose.opacity)
+	if sleeves_seen(a) {
+		// The hands and what is in them move with the head, more than on their own.
+		eye := linalg.inverse(view)
+		p.middle = eye[3].xyz
+		p.motion = linalg.inverse(last_view) * view if was_seen else 1
+		p.radius = .34
 	}
-	p.place = matrix_of(blend_places(tray_place(c.machine), hand, c.taken))
-	p.middle = (p.place * [4]f32{0, f32(drink_height(c.drink)) / 2, 0, 1}).xyz
-	p.motion = before * linalg.inverse(p.place) if was_seen else 1
-	wgpu.QueueWriteBuffer(r.queue, p.uniform, 0, &p.place, size_of(p.place))
 }
 
 @(private)
 purchase_draw :: proc(p: ^Purchase, pass: wgpu.RenderPassEncoder) {
-	if p.middle == NO_DRINK {
+	c, ok := p.carried.?
+	if !ok || r.avatar.model == nil {
 		return
 	}
-	run := p.runs[p.carried.?.drink]
+	run := p.runs[c.drink]
 	wgpu.RenderPassEncoderSetPipeline(pass, p.pipeline)
 	wgpu.RenderPassEncoderSetBindGroup(pass, 1, p.bindings)
 	wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, p.vertices, 0, wgpu.BufferGetSize(p.vertices))
@@ -144,50 +178,6 @@ Place :: struct {
 }
 
 @(private="file", require_results)
-matrix_of :: proc(p: Place) -> matrix[4, 4]f32 {
-	return linalg.matrix4_from_trs_f32(p.at, p.turn, p.size)
-}
-
-@(private="file", require_results)
 blend_places :: proc(a, b: Place, share: f32) -> Place {
 	return {math.lerp(a.at, b.at, share), linalg.quaternion_slerp_f32(a.turn, b.turn, share), math.lerp(a.size, b.size, share)}
-}
-
-@(private="file", require_results)
-puppet_place :: proc(grip: puppet.Grip) -> Place {
-	return {linalg.array_cast(grip.position, f32), quaternion128(grip.rotation), 1}
-}
-
-// On its side behind the flap.
-@(private="file", require_results)
-tray_place :: proc(machine: vending.Machine) -> Place {
-	LENGTH :: vending.BOTTLE_HEIGHT
-	at := vending.place_of(machine, vending.TRAY - {LENGTH / 2, 0, 0})
-	upright := linalg.quaternion_angle_axis_f32(f32(machine.side) * math.PI / 2, {0, 1, 0})
-	return {linalg.array_cast(at, f32), upright * linalg.quaternion_angle_axis_f32(-math.PI / 2, {0, 0, 1}), 1}
-}
-
-// In a hand that is out of the picture. It is held at half the distance and half the size,
-// which looks the same but stays out of the walls that the player faces.
-@(private="file", require_results)
-in_view :: proc(c: Carried, view: matrix[4, 4]f32, aspect: f32) -> Place {
-	SIZE :: .5
-	// Narrow pictures would leave it outside.
-	SIDE, AWAY :: .2, .46
-	side := min(SIDE, .62 * AWAY * math.tan(r.fov / 2) * aspect)
-	// Its label faces the eye.
-	turn := linalg.quaternion_angle_axis_f32(-.12, {0, 0, 1}) * linalg.quaternion_angle_axis_f32(-math.atan2(side, AWAY), {0, 1, 0})
-	held := Place{{side, -.29, -AWAY}, turn, 1}
-	held.at.y -= .3 * (c.taken - c.raised)
-	// The mouth is right below the eyes, and the drink runs down to it.
-	TILT :: 1.85
-	tilted := linalg.quaternion_angle_axis_f32(TILT, {1, 0, 0})
-	MOUTH :: [3]f32{0, -.085, -.13}
-	drunk := Place{MOUTH - linalg.mul(tilted, [3]f32{0, f32(drink_height(c.drink)), 0}), tilted, 1}
-	place := blend_places(held, drunk, c.sipping)
-	camera := linalg.inverse(view)
-	place.at = (camera * [4]f32{expand_values(place.at * SIZE), 1}).xyz
-	place.turn = linalg.quaternion_from_matrix4_f32(camera) * place.turn
-	place.size = SIZE
-	return place
 }
