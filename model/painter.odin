@@ -79,7 +79,6 @@ Artwork :: enum {
 	Car_12,
 	Wreck_Badge,
 	Foliage,
-	Bark,
 	Leaf_Sprays,
 	Ticket_Gates,
 	To_Platforms,

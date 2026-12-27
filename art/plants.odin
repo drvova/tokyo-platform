@@ -123,39 +123,6 @@ foliage :: proc(c: Canvas, _: ^Random) {
 	}
 }
 
-@(private)
-bark :: proc(c: Canvas, _: ^Random) {
-	seed := Random(4432)
-	rand := &seed
-	rect(c, 0x534538ff, 0, 0, 512, 512)
-	// Two scales of elongated fissures. Periodic drift avoids a ring at the seam.
-	for _ in 0 ..< 440 {
-		x := random(rand) * 512
-		shift := random(rand) * math.TAU
-		width := 1 + 22 * math.pow(random(rand), 3)
-		length := 12 + random(rand) * 145
-		y := random(rand) * 512
-		tone: Color = 0x231d13ff if random(rand) < .48 else 0x9e9071ff
-		opacity(c, .14 + random(rand) * .39)
-		for j := 0.0; j < length; j += 2 {
-			at_y := math.mod(y + j, 512)
-			at_x := x + math.sin(at_y * math.TAU / 128 + shift) * 4 + 7 * math.sin(at_y * math.TAU / 512)
-			half := width * math.sin(j * math.PI / length) * .5 + random(rand) * 2
-			rect(c, tone, at_x - half, at_y, 2 * half, 3)
-			rect(c, 0x271e13ff, at_x - half, at_y, 1.1, 2.2)
-		}
-	}
-	// Lichen.
-	for _ in 0 ..< 570 {
-		x, y := random(rand) * 512, random(rand) * 512
-		opacity(c, random(rand) * .43 + .1)
-		fill_color(c, 0x838554ff if random(rand) < .66 else 0xbbbd9bff)
-		for _ in 0 ..< 16 {
-			fill_rect(c, x + random(rand) * 10, y + random(rand) * 13, 1 + random(rand) * 3, 2)
-		}
-	}
-}
-
 @(private="file")
 Spray :: struct {
 	canvas: Canvas,
