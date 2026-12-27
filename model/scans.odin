@@ -61,7 +61,7 @@ sculpt :: proc(sculpt: Sculpt) -> Scan {
 // Moulded plastic and powder coating, which get scratched and dusty but do not flake.
 @(private, require_results)
 is_coated :: proc(paint: Paint) -> bool {
-	return paint.metalness <= .2 && paint.roughness < .5
+	return paint.metalness <= .2 && paint.roughness <= .5
 }
 
 @(private, require_results)
@@ -102,7 +102,10 @@ scan_of :: proc(paint: Paint, at: [3]f64) -> Scan {
 		// Nobody paints washed gravel.
 		PAINTED :: [?]Sculpt{.Boards, .Trowel, .Dressed}
 		painted := PAINTED
-		return sculpt(painted[seed % len(PAINTED)])
+		if pick := seed % (len(PAINTED) + 1); pick < len(PAINTED) {
+			return sculpt(painted[pick])
+		}
+		return scan(.Mineral, seed / (len(PAINTED) + 1))
 	}
 	return scan(kind, seed)
 }

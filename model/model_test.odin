@@ -223,23 +223,26 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 @(private = "file")
 expect_every_scan :: proc(t: ^testing.T, root: ^Node, loc := #caller_location) {
 	SCANS :: #load("../texture-sources/wear/textureholic.txt", string)
-	used: [Scan_Kind]map[Scan]int
+	used: map[Scan]int
 	batches, _ := gather(root)
 	for batch in batches {
 		for part in batch.parts {
 			paint := part.node.finish.(Paint) or_continue
 			if paint.glow == 0 {
-				used[kind_of(paint)][scan_of(paint, part.placement.origin)] += 1
+				used[scan_of(paint, part.placement.origin)] += 1
 			}
 		}
 	}
 	lines := SCANS
 	number: Scan
+	listed: [Scan_Kind]u32
 	for line in strings.split_lines_iterator(&lines) {
 		number += 1
 		kind, ok := reflect.enum_from_name(Scan_Kind, line[strings.index_byte(line, ' ') + 1:])
 		testing.expect(t, ok, loc = loc)
-		testing.expectf(t, used[kind][number] > 0, "Nothing has scan %v, %v", number, kind, loc = loc)
+		testing.expect_value(t, scan(kind, listed[kind]), number, loc)
+		listed[kind] += 1
+		testing.expectf(t, used[number] > 0, "Nothing has scan %v, %v", number, kind, loc = loc)
 	}
 	testing.expect_value(t, number, 104, loc)
 }

@@ -5,9 +5,10 @@ const SCAN_TEXEL = 1 / 384.;
 const SCAN_FINER = 4.3; // How much smaller the other scan of the layer lies in the first. It never lines up.
 const SCAN_STEPS = 10;
 const SCAN_SCULPTED_DEPTH = .012; // Meters from black to white, by scripts/relief.js.
-// The last scan of Metal and of Enamel, by scan_counts in model/scans.odin.
+// The last scan of Metal, Enamel and Mineral, by scan_counts in model/scans.odin.
 const SCAN_LAST_METAL = 41u;
 const SCAN_LAST_ENAMEL = 63u;
+const SCAN_LAST_MINERAL = 89u;
 // The first of `Sculpt` in model/scans.odin. In 2126 the fifth and sixth take the place of the two before.
 const SCAN_SCULPTED = 105u;
 
