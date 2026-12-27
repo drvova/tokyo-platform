@@ -71,9 +71,11 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
   let plain = Surface(in.position, normal, normal, in.color, in.finish.x, in.finish.y, vec3f());
   let is_enamel = in.scan > SCAN_LAST_METAL && in.scan <= SCAN_LAST_ENAMEL;
   let is_plastic = in.scan <= SCAN_LAST_METAL && in.finish.y <= .2;
-  let wear = select(1., .5, (is_enamel || is_plastic) && frame.is_future == 0);
+  // Coats of paint fill bark and rock until little of them shows.
+  let is_filled = in.scan > SCAN_LAST_ENAMEL && in.scan <= SCAN_LAST_MINERAL;
+  let wear = select(select(1., .5, is_enamel || is_plastic), .2, is_filled);
   let varies = varied(in.position - placement.origin, f32(in.scan));
-  let s = scanned(plain, in.position - placement.origin, in.scan, wear, varies);
+  let s = scanned(plain, in.position - placement.origin, in.scan, select(wear, 1., frame.is_future != 0), varies);
   if (frame.is_future != 0) {
     let old = ruined(s, RUINED);
     return seen_surface(shade(old, in.clip), old, in.clip);
