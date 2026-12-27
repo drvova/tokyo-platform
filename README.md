@@ -57,7 +57,7 @@ The code says plainly what it does. This is what others call it, and where it is
 | IBL, split-sum approximation | A prefiltered reflection probe and a table of its response | `reflections.wgsl`, `dfg.odin` |
 | Baked GI, irradiance volume | Path-traced light probes with an ambient cube each | `scripts/bake/`, `probe_light` in `station.wgsl` |
 | Hybrid GI: SSGI and voxel cone tracing | Rays along the screen, then through mipmapped voxels, gathered over several frames | `bounces.wgsl`, `voxels/`, `relight.wgsl` |
-| Shadow map, PCSS | Contact hardening from a blocker search, with the slope of the receiver as bias | `station_shadow` in `station.wgsl` |
+| Shadow map, PCSS | Contact hardening from a blocker search, with the slope of the receiver as bias. Early-outs in full light, in the umbra and on what faces away | `station_shadow` in `station.wgsl` |
 | SSAO | Ambient occlusion at half resolution with a bilateral upsample | `occlusion.wgsl` |
 | Specular occlusion, horizon occlusion | Reflections weighed by the probes, and none from below the surface | `reflected_with` in `station.wgsl` |
 | Aerial perspective, exponential height fog | Extinction by color, and Henyey-Greenstein scattering towards the sun | `haze` in `station.wgsl` |
@@ -65,6 +65,7 @@ The code says plainly what it does. This is what others call it, and where it is
 | Cloud shadows | Drifting patches of value noise, projected along the sun onto the ground and into the air | `cloud_shade` in `station.wgsl` |
 | CLOD, virtual geometry | Clusters simplified by quadric error in groups with locked borders | `cull/detail.odin` |
 | Frustum and occlusion culling, depth pre-pass | What hides the rest is drawn first, for its depth alone | `cull/`, `paint.odin` |
+| Draw call batching | Runs of clusters go on over a few that are out of view, which costs less than another draw | `next_run` in `cull/cull.odin` |
 | Voxel LOD | Far plants | `plants_far.odin` |
 | Procedural geometry, vertex pulling | The far city, without any vertex or instance buffer | `skyline.wgsl` |
 | POM, triplanar mapping, detail normals | Height-mapped wear on painted surfaces, by the axis that a surface faces | `scans.wgsl` |

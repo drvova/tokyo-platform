@@ -52,6 +52,9 @@ MOST_ROWS :: 128
 // Longer triangles would stretch the bounds of a row.
 @(private)
 LONG :: 9
+// How many indices to rather draw for nothing than to start another run.
+@(private)
+WORTH_ANOTHER_RUN :: 3 * 512
 // Just under the water on the tracks. Hides most of what is there.
 @(private)
 SUNKEN :: -.52
@@ -142,13 +145,21 @@ sees_any :: proc(v: View, chunks: []Chunk) -> bool {
 }
 
 // Go on from chunk `at` to the next run of indices in view, or of those that hide what is
-// behind them.
+// behind them. A run goes on over a few triangles that are out of view or turned away, which
+// the GPU drops sooner than it starts another draw.
 @(require_results)
 next_run :: proc(v: View, chunks: []Chunk, at: ^int, only_hiding := false) -> (first, count: u32, ok: bool) {
+	gap: u32 // Since the last chunk of the run.
 	for ; at^ < len(chunks); at^ += 1 {
 		c := chunks[at^]
-		if only_hiding && !c.hides || c.turned_away && v.is_among_eyes || is_fine(v, c.coarser) || !is_fine(v, c.own) || !sees(v, c) {
-			if count > 0 {
+		// Another level of detail would lie in the same place.
+		is_level := !is_fine(v, c.coarser) && is_fine(v, c.own)
+		if !is_level || only_hiding && !c.hides || c.turned_away && v.is_among_eyes || !sees(v, c) {
+			if count == 0 {
+				continue
+			}
+			gap += c.count
+			if !is_level || gap > WORTH_ANOTHER_RUN {
 				break
 			}
 			continue
@@ -156,7 +167,8 @@ next_run :: proc(v: View, chunks: []Chunk, at: ^int, only_hiding := false) -> (f
 		if count == 0 {
 			first = c.first
 		}
-		count += c.count
+		count = c.first + c.count - first
+		gap = 0
 	}
 	return first, count, count > 0
 }

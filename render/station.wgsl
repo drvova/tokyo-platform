@@ -280,6 +280,9 @@ fn station_shadow(position: vec3f, lean: vec3f, pixel: vec2f) -> f32 {
   if (found == 0) {
     return 1;
   }
+  if (found == f32(SHADE_TAPS)) {
+    return 0;
+  }
   let radius = clamp(away / found * SUN_RADIUS, .014, WIDEST_SHADE);
   var lit = 0.;
   for (var i = 0; i < SHADE_TAPS; i++) {
@@ -422,8 +425,12 @@ fn cloud_shade(position: vec3f) -> f32 {
 
 // Sunlight reaching `position`, looking up the station's shadow at `shaded`, off its surface.
 fn sunlight(position: vec3f, shaded: vec3f, pixel: vec2f) -> vec3f {
+  let lean = shaded - position;
+  if (dot(lean, frame.sun) < 0) {
+    return vec3f(); // It faces away.
+  }
   return frame.sun_power * train_shadow(position) * avatar_shadow(position) * cloud_shade(position)
-    * station_shadow(shaded, shaded - position, pixel);
+    * station_shadow(shaded, lean, pixel);
 }
 
 // The air between the eye and something.

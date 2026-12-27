@@ -129,6 +129,41 @@ all_that_a_camera_sees_is_drawn :: proc(t: ^testing.T) {
 }
 
 @(test)
+runs_go_on_over_small_gaps_of_the_same_level :: proc(t: ^testing.T) {
+	SMALL :: 90
+	clip, _, _ := random_camera({0, 1, 0}, 0, 0)
+	view := view_of(clip, {0, 1, 0}, -1000)
+	seen := Bounds{{-.1, .9, -5}, {.1, 1.1, -4}}
+	behind := Bounds{{-.1, .9, 4}, {.1, 1.1, 5}}
+	runs :: proc(view: View, gap: Chunk, seen: Bounds) -> (count: int, indices: u32) {
+		gap := gap
+		gap.first = SMALL
+		chunks := [?]Chunk{
+			{bounds = seen, count = SMALL, coarser = COARSEST},
+			gap,
+			{bounds = seen, first = SMALL + gap.count, count = SMALL, coarser = COARSEST},
+		}
+		at := 0
+		for {
+			_, drawn := next_run(view, chunks[:], &at) or_break
+			count += 1
+			indices += drawn
+		}
+		return
+	}
+	count, indices := runs(view, {bounds = behind, count = SMALL, coarser = COARSEST}, seen)
+	testing.expect_value(t, count, 1)
+	testing.expect_value(t, indices, 3 * SMALL)
+	count, indices = runs(view, {bounds = behind, count = WORTH_ANOTHER_RUN + 3, coarser = COARSEST}, seen)
+	testing.expect_value(t, count, 2)
+	testing.expect_value(t, indices, 2 * SMALL)
+	// Something coarser stands for it.
+	count, indices = runs(view, {bounds = behind, count = SMALL}, seen)
+	testing.expect_value(t, count, 2)
+	testing.expect_value(t, indices, 2 * SMALL)
+}
+
+@(test)
 a_moved_view_follows_the_mesh :: proc(t: ^testing.T) {
 	eye := [3]f32{2, 1.5, 8}
 	clip, _, _ := random_camera(eye, .3, 0)
