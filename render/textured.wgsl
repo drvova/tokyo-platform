@@ -62,8 +62,8 @@ fn swing(v: vec3f) -> vec3f {
 
 // Where the view meets the surface when that has depth, in its maps. The sun goes on into it too.
 fn sunk_in(in: Varyings) -> vec2f {
-  const STEPS = 14;
-  const SUN_STEPS = 8;
+  const MOST_STEPS = 14.;
+  const MOST_SUN_STEPS = 8.;
   let dx = dpdx(in.uv);
   let dy = dpdy(in.uv);
   let right = dpdx(in.position);
@@ -87,25 +87,28 @@ fn sunk_in(in: Varyings) -> vec2f {
   let depth = finish.depth * near;
   let ray = -to_eye / max(dot(to_eye, normal), .25) * depth;
   let whole = vec2f(dot(u, ray), dot(v, ray));
+  // No more than the pixels that lie on the way.
+  let steps = clamp(ceil(length(cross(ray, normal)) / pixel), 2., MOST_STEPS);
   var share = 1.;
   var above = 1 - textureSampleGrad(roughness_map, texels, in.uv, dx, dy).r;
-  for (var k = 1; k <= STEPS; k++) {
-    let next = f32(k) / f32(STEPS);
+  for (var k = 1.; k <= steps; k += 1) {
+    let next = k / steps;
     let below = 1 - textureSampleGrad(roughness_map, texels, in.uv + whole * next, dx, dy).r - next;
     if (below <= 0) {
-      share = next - 1 / f32(STEPS) * below / min(below - above, -.0001);
+      share = next - 1 / steps * below / min(below - above, -.0001);
       break;
     }
     above = below;
   }
   let uv = in.uv + whole * share;
   let sun = dot(frame.sun, normal);
-  if (sun > 0) {
+  if (sun > 0 && share > .02) {
     let beam = frame.sun / max(sun, .15) * depth;
     let rise = vec2f(dot(u, beam), dot(v, beam));
+    let sun_steps = clamp(ceil(share * length(cross(beam, normal)) / pixel), 2., MOST_SUN_STEPS);
     var most = 0.;
-    for (var k = 1; k <= SUN_STEPS; k++) {
-      let climb = share * (f32(k) - .5) / f32(SUN_STEPS);
+    for (var k = .5; k < sun_steps; k += 1) {
+      let climb = share * k / sun_steps;
       most = max(most, textureSampleGrad(roughness_map, texels, uv + rise * climb, dx, dy).r - (1 - share) - climb);
     }
     relief_light = 1 - near * smoothstep(.02, .14, most);
@@ -115,6 +118,9 @@ fn sunk_in(in: Varyings) -> vec2f {
 
 // The color map at `uv`, where `sunk_in` has moved it.
 fn color_at(in: Varyings, uv: vec2f) -> vec4f {
+  if (finish.depth == 0) {
+    return textureSample(color_map, texels, uv);
+  }
   return textureSampleGrad(color_map, texels, uv, dpdx(in.uv), dpdy(in.uv));
 }
 
