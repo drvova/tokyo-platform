@@ -287,7 +287,7 @@ grow_over :: proc(root: ^Node) {
 		root   = root,
 		rand   = 832177,
 		leaves = new_mold(),
-		stem   = new_material({tint = linear(0x494125), roughness = .95, organic = true}),
+		stem   = new_material({tint = linear(0x494125), roughness = .95, scan = scan(.Mineral, 1), organic = true}),
 	}
 	g := &growth
 	rand := &g.rand

@@ -137,6 +137,7 @@ build_track :: proc(group: ^Node) {
 		normal_map = File("ballast-normal"),
 		relief     = 1.23,
 		roughness  = .92,
+		scan       = scan(.Mineral, 0),
 	})
 	for side in ([?]f64{-1, 1}) {
 		x := 5.99 * side
