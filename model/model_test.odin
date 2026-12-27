@@ -361,6 +361,18 @@ expect_letters_stand_on_their_print :: proc(t: ^testing.T) {
 	for serif in ([?]bool{false, true}) {
 		kanji, ok := find_letter('高', serif)
 		testing.expect(t, ok && abs(kanji.advance - 1) < .001, "An em is not the width of a kanji")
+		// The print is the front of the letter and nothing between its strokes.
+		inside :: proc(letter: ^Letter, p: [2]f64) -> bool {
+			for c in letter.front {
+				sides := [3]f64{linalg.cross(c[1] - c[0], p - c[0]), linalg.cross(c[2] - c[1], p - c[1]), linalg.cross(c[0] - c[2], p - c[2])}
+				if min(sides[0], sides[1], sides[2]) >= 0 {
+					return true
+				}
+			}
+			return false
+		}
+		yen, _ := find_letter('円', serif)
+		testing.expect(t, inside(yen, {.5, .6}) && !inside(yen, {.5, .1}) && !inside(yen, {.3, .6}))
 	}
 	WIDTH, HEIGHT :: 2, .5
 	print := label(.Exit)

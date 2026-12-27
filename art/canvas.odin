@@ -248,7 +248,7 @@ carve :: proc(c: Canvas, words: string, x, y, most: f64) -> bool {
 	transform := web.ask(context_2d, "getTransform")
 	scale := [2]f64{web.get_number(transform, "a"), web.get_number(transform, "d")}
 	origin := [2]f64{web.get_number(transform, "e"), web.get_number(transform, "f")}
-	// A little beyond the outlines, or the background would show through at the edges of the solid
+	// A little beyond the fronts, or the background would show through at the edges of the solid
 	// letters, whose base is that much wider than their front.
 	BASE :: .03
 	save(c)
@@ -263,8 +263,8 @@ carve :: proc(c: Canvas, words: string, x, y, most: f64) -> bool {
 			continue
 		}
 		begin_path(c)
-		for outline in letter.outlines {
-			for p, i in outline {
+		for corners in letter.front {
+			for p, i in corners {
 				if i == 0 {
 					move_to(c, at.x + p.x * em.x, at.y - p.y * em.y)
 				} else {

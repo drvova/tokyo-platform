@@ -4,13 +4,13 @@ import "core:math"
 import "core:math/linalg"
 
 // Letters that stand out of what they are printed on. scripts/kit.js made them from two open fonts,
-// one em high and with their origin on the left end of the line that they stand on. art/ paints the
-// same outlines below them, so that signs look the same whatever fonts a visitor has.
+// one em high and with their origin on the left end of the line that they stand on. art/ paints their
+// fronts below them, so that signs look the same whatever fonts a visitor has.
 
 Letter :: struct {
 	using geometry: Geometry, // Without UVs.
-	advance:        f64,      // To the next letter.
-	outlines:       [][][2]f64, // Around the front. The holes turn the other way.
+	advance:        f64, // To the next letter.
+	front:          [][3][2]f64, // Its triangles.
 }
 
 // Where a letter is in a picture.
@@ -70,53 +70,28 @@ read_letters :: proc(words: []u32) {
 		for index, i in take(&words, u16, int(head.corners)) {
 			letter.indices[i] = u32(index)
 		}
-		letter.outlines = trace_front(letter)
+		letter.front = front_of(letter)
 		letters[{bool(head.serif), head.character}] = letter
 	}
 	assert(len(words) == 0, "scripts/kit.js saved something else")
 }
 
-// The edges that only one triangle of the front has, joined to loops.
 @(private="file", require_results)
-trace_front :: proc(letter: ^Letter) -> [][][2]f64 {
-	Edge :: [2]u32
-	edges := make(map[Edge]bool, context.temp_allocator)
-	order := make([dynamic]Edge, context.temp_allocator)
+front_of :: proc(letter: ^Letter) -> [][3][2]f64 {
+	front: [dynamic][3][2]f64
 	for i := 0; i < len(letter.indices); i += 3 {
-		corners := [3]u32{letter.indices[i], letter.indices[i + 1], letter.indices[i + 2]}
-		if letter.normals[corners[0]].z < .999 || letter.normals[corners[1]].z < .999 || letter.normals[corners[2]].z < .999 {
-			continue
+		corners: [3][2]f64
+		faces_us := true
+		for &corner, k in corners {
+			index := letter.indices[i + k]
+			corner = widen(letter.positions[index]).xy
+			faces_us &&= letter.normals[index].z > .999
 		}
-		for from, k in corners {
-			to := corners[(k + 1) % 3]
-			if (Edge{to, from}) in edges {
-				edges[{to, from}] = false
-			} else {
-				edges[{from, to}] = true
-				append(&order, Edge{from, to})
-			}
+		if faces_us {
+			append(&front, corners)
 		}
 	}
-	next := make(map[u32]u32, context.temp_allocator)
-	for edge in order {
-		if edges[edge] {
-			next[edge[0]] = edge[1]
-		}
-	}
-	outlines: [dynamic][][2]f64
-	for edge in order {
-		if edge[0] not_in next {
-			continue
-		}
-		loop: [dynamic][2]f64
-		at := edge[0]
-		for (at in next) {
-			append(&loop, widen(letter.positions[at]).xy)
-			_, at = delete_key(&next, at)
-		}
-		append(&outlines, loop[:])
-	}
-	return outlines[:]
+	return front[:]
 }
 
 @(private="file")
