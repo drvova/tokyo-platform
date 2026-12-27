@@ -63,12 +63,13 @@ struct Patches {
   share: f32,
 }
 
-// All that grows and rusts at a place shares them, as they cost more than the photographs.
+// All that grows and rusts at a place shares them. They blend within a narrow band, as each photograph
+// has to be looked up twice there.
 fn patches_at(at: vec2f) -> Patches {
   let patch_at = speckle(at * .33) * 8;
   let i = floor(patch_at);
   let first = i + SEED;
-  return Patches(sin(vec2f(3, 7) * first), sin(vec2f(3, 7) * (first + 1)), smoothstep(.3, .7, patch_at - i));
+  return Patches(sin(vec2f(3, 7) * first), sin(vec2f(3, 7) * (first + 1)), smoothstep(.42, .58, patch_at - i));
 }
 
 // `at` changes by `across` and `along` from pixel to pixel, so that only what shows has to be looked up.
