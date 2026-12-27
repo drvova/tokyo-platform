@@ -193,9 +193,9 @@ traces :: proc(root: ^Node) {
 
 @(private="package")
 build_deck :: proc(root: ^Node) {
-	base := concrete("concrete_floor", 0x747b84, .92, .8)
-	deck := concrete("concrete_floor", 0xbcd8ff, .68, .6, .Floor)
-	edge := concrete("concrete_floor_worn_001", 0xffffff, 1.18, .74, .Edge)
+	base := concrete("concrete_floor", 0x747b84, .92, .8, sculpt(.Boards))
+	deck := concrete("concrete_floor", 0xbcd8ff, .68, .6, sculpt(.Trowel), .Floor)
+	edge := concrete("concrete_floor_worn_001", 0xffffff, 1.18, .74, sculpt(.Dressed), .Edge)
 	edge.tint *= 2.35
 	for entry in ([?][4]f64{{0, 8.5, 21, 66}, {0, 8.5, -36.84, 34.32}, {2.625, 3.25, -15.84, 7.68}, {-2.625, 3.25, -15.84, 7.68}}) {
 		x, w, z, d := expand_values(entry)

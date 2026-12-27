@@ -160,7 +160,7 @@ cables :: proc(root: ^Node) {
 @(private="package")
 build_canopy :: proc(root: ^Node) {
 	band := label(.Column_Band)
-	roofing := concrete("corrugated_iron", 0x929589, 1, .72)
+	roofing := concrete("corrugated_iron", 0x929589, 1, .72, scan(.Mineral, 0x929589))
 	roofing.metalness = .24
 	plate := label(.Column_Number)
 	for z: f64 = -48; z <= 48; z += 8 {
@@ -210,7 +210,7 @@ opposite :: proc(root: ^Node) -> ^Node {
 	local := new_node()
 	local.position = {-12.075, 0, 0}
 	add(root, local)
-	granite := concrete("concrete_floor_worn_001", 0xe4e2d4, .98, .74, .Edge)
+	granite := concrete("concrete_floor_worn_001", 0xe4e2d4, .98, .74, sculpt(.Dressed), .Edge)
 	paving(local, granite, 0, 0, 7.45, 112, 2.94)
 	box(local, IRON, 0, -.902, 0, 7.45, 1.791, 112)
 	for i in -28 ..< 28 {

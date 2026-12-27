@@ -319,4 +319,5 @@ shader_knows_the_kinds_of_scans :: proc(t: ^testing.T) {
 	metal := scan_counts[.Metal]
 	testing.expect(t, strings.contains(SHADER, fmt.tprintf("SCAN_LAST_METAL = %du;", metal)))
 	testing.expect(t, strings.contains(SHADER, fmt.tprintf("SCAN_LAST_ENAMEL = %du;", metal + scan_counts[.Enamel])))
+	testing.expect(t, strings.contains(SHADER, fmt.tprintf("SCAN_SCULPTED = %du;", sculpt(.Boards))))
 }

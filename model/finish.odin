@@ -113,7 +113,7 @@ poster :: proc(artwork: Artwork, glow: f64) -> ^Material {
 }
 
 @(private, require_results)
-concrete :: proc(name: string, tone: Color, roughness, relief: f64, look := Look.Plain) -> ^Material {
+concrete :: proc(name: string, tone: Color, roughness, relief: f64, scan: Scan, look := Look.Plain) -> ^Material {
 	texture := File(name)
 	return new_material({
 		tint          = linear(tone),
@@ -122,7 +122,7 @@ concrete :: proc(name: string, tone: Color, roughness, relief: f64, look := Look
 		roughness_map = texture,
 		normal_map    = File(strings.concatenate({name, "-normal"})),
 		relief        = relief,
-		scan          = scan(.Mineral, u32(tone)),
+		scan          = scan,
 		look          = look,
 	})
 }

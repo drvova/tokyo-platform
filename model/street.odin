@@ -112,7 +112,7 @@ distribution :: proc(scene: ^Node, x: f64, rand: ^Random) {
 }
 
 viaduct :: proc(scene: ^Node, signal: ^Material, x: f64) {
-	cast_ := concrete("concrete_floor_worn_001", 0xa6a3a0, .84, .4)
+	cast_ := concrete("concrete_floor_worn_001", 0xa6a3a0, .84, .4, sculpt(.Boards))
 	IRON :: Paint{0x63635e, .55, .32, 0}
 	DARK :: Paint{0x47433d, .88, .1, 0}
 	CAP :: Paint{0xaca9a1, .82, .1, 0}
@@ -191,7 +191,7 @@ build_streets :: proc(scene: ^Node) {
 		two_sided = true,
 	})
 	notice := label(.Viaduct_Notice)
-	asphalt := concrete("asphalt_02", 0x8b8884, .86, .4)
+	asphalt := concrete("asphalt_02", 0x8b8884, .86, .4, sculpt(.Gravel))
 	CURB :: Paint{0xb7b4ae, .81, .1, 0}
 	IVORY :: Paint{0xd8d5c3, .8, .1, 0}
 	CHROME :: Paint{0x9c9e9d, .45, .52, 0}

@@ -39,7 +39,7 @@ shell :: proc(g: ^Node) {
 	LENGTH :: stairs.BOTTOM - BACK
 	MIDDLE :: (stairs.BOTTOM + BACK) / 2
 	WIDTH :: CONCOURSE_HALF_WIDTH * 2
-	floor := concrete("concrete_floor", 0xbcd8ff, .55, .3)
+	floor := concrete("concrete_floor", 0xbcd8ff, .55, .3, sculpt(.Trowel))
 	tiles := new_material({
 		color_map     = picture(.Stairwell_Tiles, repeats = true, anisotropy = 8),
 		normal_map    = picture(.Tile_Relief, srgb = false, repeats = true, anisotropy = 8),

@@ -29,7 +29,9 @@ Some of 2126 was grown, not photographed, by [MapSynth](https://github.com/xirtu
 - `brown_mud_03` at 1024: the mud on the platform, and its height
 - `plastered_stone_wall` at 2048: only its height, for where plaster has come off the buildings
 
-Everything painted, the walls and the paving carry the surface detail of all 104 textures of [Textureholic](https://textureholic.com/), which `scripts/wear.py` made even, gray and seamless. Four of them are also the marks on the vending machines and the folds in the posters. They are free to use in projects, but the originals may not be redistributed, so those are not here.
+Everything painted and the walls carry the surface detail of all 104 textures of [Textureholic](https://textureholic.com/), which `scripts/wear.py` made even, gray and seamless. Four of them are also the marks on the vending machines and the folds in the posters. They are free to use in projects, but the originals may not be redistributed, so those are not here.
+
+The height of the paving, and of most concrete, plaster and stone, was sculpted for this station by `scripts/relief.js`, which runs in Blender through [Baku](https://github.com/anomalyco/baku).
 
 ## Poster photos and sound
 

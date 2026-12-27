@@ -26,6 +26,7 @@ Asset :: enum i32 {
 	Marks,
 	Paper_Normal,
 	Scans,
+	Tiles,
 	Sunrise,
 	Summer,
 	Daylight, // Probes.
@@ -52,6 +53,7 @@ asset_names := [Asset]string {
 	.Marks                  = "textures/marks.ktx2",
 	.Paper_Normal           = "textures/paper-normal.ktx2",
 	.Scans                  = "textures/scans.ktx2",
+	.Tiles                  = "textures/tiles.ktx2",
 	.Sunrise                = "textures/sunrise.ktx2",
 	.Summer                 = "textures/summer.ktx2",
 	.Daylight               = "daylight.bin",

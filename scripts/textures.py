@@ -19,6 +19,10 @@ HEIGHTS = {
     'concrete_moss': source/'surfaces/plastered_stone_wall_disp_2k.jpg',
 }
 
+# What scripts/relief.js sculpted for the array of scans, in the order of `Sculpt` in model/scans.odin.
+# The last two take the place of the two before them in 2126.
+SCULPTS = 'boards', 'gravel', 'trowel', 'dressed', 'plaster', 'flakes'
+
 def read_hdr(path):
     """Read a Radiance file with run-length encoded rows as RGBA half floats."""
     header, data = path.read_bytes().split(b'\n\n', 1)
@@ -95,7 +99,10 @@ def pack(job):
             image = np.array(Image.open(path).convert('RGBA'))
             h, w = image.shape[:2]
             levels = w.bit_length()
-            if name.endswith('-normal'):
+            if name == 'tiles':
+                fmt = 'BC5_UNORM_BLOCK'
+                image = np.dstack([image[:, :, 0], np.asarray(Image.open(mask).convert('L'))])
+            elif name.endswith('-normal'):
                 fmt = 'BC5_UNORM_BLOCK'
                 image = image[:, :, :2]
             else:
@@ -117,7 +124,8 @@ def pack(job):
 def pack_scans(path):
     """An array of squares, which hold two of the squares in `path` each, in red and green."""
     LEVELS = 6  # The last whose blocks are whole.
-    gray = np.asarray(Image.open(path).convert('L'))
+    sculpts = [Image.open(source/'relief'/(name+'.png')) for name in SCULPTS]
+    gray = np.concatenate([np.asarray(image.convert('L')) for image in [Image.open(path), *sculpts]])
     side = gray.shape[1]
     pairs = gray.reshape(-1, 2, side, side)[:, :, ::-1].transpose(0, 2, 3, 1)
     with TemporaryDirectory(dir='.cache') as folder:
@@ -152,6 +160,8 @@ def inputs():
             yield key+'-normal', path.with_name(path.name.replace('_diff_', '_nor_gl_')), None
     yield 'ballast', source/'rails/Diffuse.jpg', source/'rails/AO.jpg'
     yield 'ballast-normal', source/'rails/nor_gl.jpg', None
+    # Made by scripts/relief.js: the height of the tiles, and how open to the sky they are.
+    yield 'tiles', source/'relief/tiles.png', source/'relief/tiles-open.png'
     # Made by scripts/wear.py.
     for path in sorted((source/'wear').glob('*.[jp][pn]g')):
         yield path.stem, path, None
