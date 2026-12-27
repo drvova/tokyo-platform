@@ -9,10 +9,10 @@ import "../../vending"
 import "../vrm"
 import "../vrm/reader"
 
-// How deep a hand is inside the drink that stands in `grip`, in meters. `outline` has the
-// height and the radius of its rings.
+// How deep a hand is inside the drink, in meters. `to_drink` is from the station to where the
+// drink stands on the origin, and `outline` has the height and the radius of its rings.
 @(private="file")
-depth_in :: proc(m: ^vrm.Model, side: vrm.Side, grip: Grip, outline: [][2]f64) -> (deepest: f64) {
+depth_in :: proc(m: ^vrm.Model, side: vrm.Side, to_drink: vrm.Matrix, outline: [][2]f64) -> (deepest: f64) {
 	joints := make([]vrm.Joint, m.joint_count, context.temp_allocator)
 	vrm.write_joints(m, joints)
 	hand := m.bone_nodes[vrm.sided(.Left_Hand, side)]
@@ -36,7 +36,7 @@ depth_in :: proc(m: ^vrm.Model, side: vrm.Side, grip: Grip, outline: [][2]f64) -
 				is_skin[i] &&= weight == 0 || is_hand[joint]
 				at += joints[joint] * [4]f32{expand_values(vertex.position), 1} * weight
 			}
-			places[i] = linalg.mul(conj(grip.rotation), linalg.array_cast(at.xyz, f64) - grip.position)
+			places[i] = vrm.transform_point(to_drink, linalg.array_cast(at.xyz, f64))
 		}
 		for corner := 0; corner < len(part.indices); corner += 3 {
 			a, b, c := expand_values((^[3]u32)(&part.indices[corner])^)
@@ -82,18 +82,52 @@ hands_stay_out_of_the_drink :: proc(t: ^testing.T) {
 		{{{0, .027}, {.024, WIDE}, {.134, WIDE}, {.146, .031}, {.158, .0275}, {.17, .0205}, {.18, .0145}, {.201, .0152}}, vending.BOTTLE_HEIGHT, true},
 		{{{0, .025}, {.024, WIDE}, {.134, WIDE}, {.14, .028}}, vending.CAN_HEIGHT, false},
 	}
+	// All of taking it, opening it and drinking, a step at a time.
+	Gesture :: enum {
+		Take,
+		Open,
+		Drink,
+		Put_Away,
+	}
+	STEPS :: 12
 	for drink in drinks {
 		for inside in ([?]f64{0, 1}) {
-			for hands in ([?][2]f64{{0, 0}, {.5, 0}, {1, 0}, {0, 1}}) {
-				hold := Hold{
-					raised = 1, sipping = hands[0], opening = hands[1],
-					above = drink.height - GRIP, has_cap = drink.has_cap, inside = inside, lens = 1, side = .2,
+			for gesture in Gesture {
+				for step in 0 ..= STEPS {
+					share := f64(step) / STEPS
+					hold := Hold{
+						raised = 1, has_drink = true, has_cap = drink.has_cap, above = drink.height - GRIP,
+						tray = {-.2, .5, .6}, inside = inside, side = .2,
+						lens = vrm.transform_matrix({{0, 1.55, 0}, vrm.turn(0, math.PI, 0), 1}),
+					}
+					switch gesture {
+					case .Take:
+						hold.raised, hold.reaching = share, 1 - share
+					case .Open:
+						hold.opening = share
+					case .Drink:
+						hold.sipping = share
+					case .Put_Away:
+						hold.raised = 1 - share
+					}
+					view := advance(&p, m, {dt = 1. / 60, hold = hold, steps = {forward = 1}}, nil)
+					to_drink := linalg.matrix4_inverse(vrm.transform_matrix({view.grip.position, view.grip.rotation, 1}))
+					right := depth_in(m, .Right, to_drink, drink.outline)
+					testing.expectf(t, abs(right) < .002, "%v %.2f seen from %v: the hand is %.4f m inside", gesture, share, inside, right)
+
+					// Each arm has a place of its own in the player's view.
+					if inside == 1 {
+						to_drink *= linalg.matrix4_inverse(view.sleeves[.Right].to_lens) * view.sleeves[.Left].to_lens
+					}
+					left := depth_in(m, .Left, to_drink, drink.outline)
+					testing.expectf(t, left < .002, "%v %.2f seen from %v: the other hand is %.4f m inside", gesture, share, inside, left)
+					if hold.opening == 1 {
+						size := arm_size(m, .Left)
+						middle := vrm.transform_point(to_drink * vrm.bone_world(m, .Left_Hand, m.base), {p.front * REACH_OF_PALM * size, -p.grasps[.Left].depth, 0})
+						top := vrm.Vector{0, GRIP + above_top(hold), 0}
+						testing.expectf(t, linalg.length(middle - top) < .01, "seen from %v, the other hand opens %v rather than %v", inside, middle, top)
+					}
 				}
-				view := advance(&p, m, {dt = 1. / 60, hold = hold, steps = {forward = 1}}, nil)
-				right := depth_in(m, .Right, view.grip, drink.outline)
-				testing.expectf(t, abs(right) < .002, "%v: the hand is %.4f m inside", hold, right)
-				left := depth_in(m, .Left, view.grip, drink.outline)
-				testing.expectf(t, left < .002, "%v: the other hand is %.4f m inside", hold, left)
 			}
 		}
 	}
