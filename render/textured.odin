@@ -48,7 +48,7 @@ Textured_Finish :: struct {
 	packed_roughness: f32,
 	wear:             Wear,
 	packed_metalness: f32,
-	_:                f32,
+	scan:             u32,
 }
 
 // What 2126 has done to a surface. Matches `finish.wear` in textured.wgsl.
@@ -91,6 +91,7 @@ textured_init :: proc(t: ^Textured) {
 		texture_entry(3, ._2D),
 		texture_entry(4, ._2D),
 		sampler_entry(5),
+		texture_entry(6, ._2DArray),
 	})
 	attributes := [?]wgpu.VertexAttribute {
 		{format = .Float32x3, offset = u64(offset_of(Textured_Vertex, position)), shaderLocation = 0},
@@ -106,7 +107,7 @@ textured_init :: proc(t: ^Textured) {
 		case .Steel:   fragment = "steel"
 		}
 		pipeline = create_pipeline(
-			STATION_SHADER + RUIN_SHADER + #load("leaves.wgsl", string) + #load("textured.wgsl", string),
+			STATION_SHADER + RUIN_SHADER + #load("scans.wgsl", string) + #load("leaves.wgsl", string) + #load("textured.wgsl", string),
 			{r.frame_layout, t.layout},
 			{{
 				stepMode       = .Vertex,
@@ -187,6 +188,7 @@ textured_add :: proc(t: ^Textured, vertices: []Textured_Vertex, indices: []u32, 
 			{textureView = texture_view(material.rough)},
 			{textureView = texture_view(material.glow)},
 			{sampler = surface_sampler(.Repeat if material.repeats else .ClampToEdge, u16(material.anisotropy))},
+			{textureView = r.textures[.Scans]},
 		}),
 		variant  = material.variant,
 		body     = body,

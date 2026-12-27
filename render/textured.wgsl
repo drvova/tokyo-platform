@@ -11,6 +11,7 @@ struct Finish {
   packed_roughness: f32, // One when the color map keeps roughness in its alpha.
   wear: u32, // Matches `Wear` in textured.odin.
   packed_metalness: f32, // One when the roughness map keeps metalness in its blue.
+  scan: u32,
 }
 @group(1) @binding(0) var<uniform> finish: Finish;
 @group(1) @binding(1) var color_map: texture_2d<f32>;
@@ -18,6 +19,7 @@ struct Finish {
 @group(1) @binding(3) var roughness_map: texture_2d<f32>; // In green.
 @group(1) @binding(4) var glow_map: texture_2d<f32>;
 @group(1) @binding(5) var texels: sampler;
+@group(1) @binding(6) var scans: texture_2d_array<f32>;
 
 struct Varyings {
   @builtin(position) clip: vec4f,
@@ -59,7 +61,8 @@ fn surface(in: Varyings, base: vec4f, front: bool) -> Surface {
   let glow = textureSample(glow_map, texels, in.uv).rgb * in.glow;
   let roughness = finish.roughness * measured.x * mix(1, base.a, finish.packed_roughness);
   let metalness = finish.metalness * mix(1, measured.y, finish.packed_metalness);
-  let s = Surface(in.position, geometry_normal, normal, base.rgb * finish.tint, roughness, metalness, glow);
+  let plain = Surface(in.position, geometry_normal, normal, base.rgb * finish.tint, roughness, metalness, glow);
+  let s = scanned(plain, in.position - placement.origin, finish.scan, .8);
   if (finish.wear == 0) {
     return s;
   }

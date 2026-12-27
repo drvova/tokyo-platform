@@ -1,5 +1,6 @@
 package render
 
+import "../model"
 import "core:math"
 import "vendor:wgpu"
 
@@ -26,7 +27,10 @@ Paving_Finish :: struct {
 	roughness:       f32,
 	tile:            [2]f32, // Metres.
 	normal_strength: f32,
-	_:               f32,
+	// The scans that its tiles have.
+	first_scan:      u32,
+	scan_count:      u32,
+	_:               [3]u32,
 }
 
 @(private)
@@ -43,9 +47,9 @@ Paving :: enum {
 
 @(private)
 paving_finishes := [Paving]Paving_Finish {
-	.Platform     = {{linear(0xbc), linear(0xd8), linear(0xff)}, .68, {.295, .59}, .6, 0},
-	.Edge         = {2.35, 1.18, {.32, .45}, .74, 0},
-	.Far_Platform = {{linear(0xe4), linear(0xe2), linear(0xd4)}, .98, {.32, .45}, .74, 0},
+	.Platform     = {{linear(0xbc), linear(0xd8), linear(0xff)}, .68, {.295, .59}, .6, 0, 0, 0},
+	.Edge         = {2.35, 1.18, {.32, .45}, .74, 0, 0, 0},
+	.Far_Platform = {{linear(0xe4), linear(0xe2), linear(0xd4)}, .98, {.32, .45}, .74, 0, 0, 0},
 }
 
 @(private, rodata)
@@ -105,6 +109,7 @@ pavings_init :: proc(p: ^Pavings) {
 		texture_entry(1, ._2D),
 		texture_entry(2, ._2D),
 		texture_entry(3, ._2D),
+		texture_entry(4, ._2DArray),
 	})
 	attributes := [?]wgpu.VertexAttribute {
 		{format = .Float32x3, offset = u64(offset_of(Paving_Vertex, position)), shaderLocation = 0},
@@ -112,7 +117,7 @@ pavings_init :: proc(p: ^Pavings) {
 		{format = .Float32x2, offset = u64(offset_of(Paving_Vertex, uv)), shaderLocation = 2},
 	}
 	p.pipeline = create_pipeline(
-		STATION_SHADER + RUIN_SHADER + #load("paving.wgsl", string),
+		STATION_SHADER + RUIN_SHADER + #load("scans.wgsl", string) + #load("paving.wgsl", string),
 		{r.frame_layout, p.layout},
 		{{
 			stepMode       = .Vertex,
@@ -128,14 +133,18 @@ pavings_init :: proc(p: ^Pavings) {
 @(private)
 pavings_bind :: proc(p: ^Pavings) {
 	for &bindings, paving in p.bindings {
+		finish := paving_finishes[paving]
+		finish.first_scan = u32(model.scan(.Mineral, 0))
+		finish.scan_count = u32(model.scan_counts[.Mineral])
 		bindings = bind_group(p.layout, {
 			{
-				buffer = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform}}, paving_finishes[paving]),
+				buffer = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform}}, finish),
 				size   = size_of(Paving_Finish),
 			},
 			{textureView = r.textures[paving_maps[paving][0]]},
 			{textureView = r.textures[paving_maps[paving][1]]},
 			{textureView = r.scuffs},
+			{textureView = r.textures[.Scans]},
 		})
 	}
 }

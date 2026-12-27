@@ -19,6 +19,7 @@ Mesh :: struct {
 Run :: struct {
 	vertices: int,
 	paint:    Paint,
+	scan:     Scan,
 }
 
 // Parts that become one mesh.
@@ -204,6 +205,7 @@ combine :: proc(batch: Batch) -> (mesh: Mesh) {
 			switch finish in part.node.finish {
 			case Paint:
 				mesh.runs[i].paint = finish
+				mesh.runs[i].scan = scan_of(finish, part.placement.origin)
 			case ^Material:
 				mesh.runs[i].paint.glow = finish.glow
 				if picture, ok := finish.color_map.(Picture); ok {

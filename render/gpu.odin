@@ -236,12 +236,13 @@ full_levels :: proc(width, height: u32) -> u32 {
 }
 
 @(private, require_results)
-level_view :: proc(texture: wgpu.Texture, format: wgpu.TextureFormat, level: u32) -> wgpu.TextureView {
+level_view :: proc(texture: wgpu.Texture, format: wgpu.TextureFormat, level: u32, layer: u32 = 0) -> wgpu.TextureView {
 	return wgpu.TextureCreateView(texture, &{
 		format          = format,
 		dimension       = ._2D,
 		baseMipLevel    = level,
 		mipLevelCount   = 1,
+		baseArrayLayer  = layer,
 		arrayLayerCount = 1,
 		aspect          = .All,
 	})

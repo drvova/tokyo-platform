@@ -1,5 +1,5 @@
-// Reads the KTX2 textures written by scripts/textures.py: one 2D image with
-// mipmaps in 4x4 blocks of 16 bytes, each level a Zstandard frame.
+// Reads the KTX2 textures written by scripts/textures.py: one 2D image, or
+// several of a size, with mipmaps in 4x4 blocks of 16 bytes, each level a Zstandard frame.
 package ktx2
 
 import "core:slice"
@@ -21,7 +21,8 @@ Error :: enum {
 Texture :: struct {
 	format:        Format,
 	width, height: u32,
-	// Largest first, in one allocation starting at `levels[0]`.
+	layers:        u32,
+	// Largest first, in one allocation starting at `levels[0]`. Each has every layer.
 	levels:        [][]byte,
 }
 
@@ -79,7 +80,7 @@ read :: proc(file: []byte, allocator := context.allocator) -> (texture: Texture,
 	case:
 		return {}, .Unsupported
 	}
-	if header.supercompression != ZSTANDARD || header.depth != 0 || header.layers > 1 || header.faces != 1 {
+	if header.supercompression != ZSTANDARD || header.depth != 0 || header.layers > 256 || header.faces != 1 {
 		return {}, .Unsupported
 	}
 	count := int(header.levels)
@@ -89,7 +90,7 @@ read :: proc(file: []byte, allocator := context.allocator) -> (texture: Texture,
 	}
 	index := slice.reinterpret([]Level, file[size_of(Header):index_end])
 
-	texture = {format = format, width = u32(header.width), height = u32(header.height)}
+	texture = {format = format, width = u32(header.width), height = u32(header.height), layers = max(1, u32(header.layers))}
 	total := 0
 	for level, i in index {
 		size := level_size(texture, i)
@@ -131,5 +132,5 @@ destroy :: proc(texture: Texture, allocator := context.allocator) {
 
 @(private, require_results)
 level_size :: proc "contextless" (t: Texture, level: int) -> int {
-	return int(blocks(mip_extent(t.width, level)) * blocks(mip_extent(t.height, level)) * BLOCK_BYTES)
+	return int(blocks(mip_extent(t.width, level)) * blocks(mip_extent(t.height, level)) * t.layers * BLOCK_BYTES)
 }

@@ -29,6 +29,7 @@ Material :: struct {
 	roughness_map, metalness_map:     Texture,
 	glow_map:                         Texture,
 	aging:                            f64, // Times the opacity and relief in 2126. Zero for none.
+	scan:                             Scan,
 	look:                             Look,
 	organic, sways:                   bool,
 	two_sided, transparent:           bool,
@@ -120,6 +121,7 @@ concrete :: proc(name: string, tone: Color, roughness, relief: f64, look := Look
 		roughness_map = texture,
 		normal_map    = File(strings.concatenate({name, "-normal"})),
 		relief        = relief,
+		scan          = scan(.Mineral, u32(tone)),
 		look          = look,
 	})
 }

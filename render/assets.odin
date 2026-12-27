@@ -23,8 +23,7 @@ Asset :: enum i32 {
 	Litter,
 	Marks,
 	Paper_Normal,
-	Tiles,
-	Tiles_Normal,
+	Scans,
 	Sunrise,
 	Summer,
 	Daylight, // Probes.
@@ -48,8 +47,7 @@ asset_names := [Asset]string {
 	.Litter                 = "textures/forest_floor.ktx2",
 	.Marks                  = "textures/marks.ktx2",
 	.Paper_Normal           = "textures/paper-normal.ktx2",
-	.Tiles                  = "textures/tiles.ktx2",
-	.Tiles_Normal           = "textures/tiles-normal.ktx2",
+	.Scans                  = "textures/scans.ktx2",
 	.Sunrise                = "textures/sunrise.ktx2",
 	.Summer                 = "textures/summer.ktx2",
 	.Daylight               = "daylight.bin",
@@ -93,11 +91,11 @@ upload_blocks :: proc(source: ktx2.Texture) -> wgpu.Texture {
 	case .BC6H_Float: format = .BC6HRGBUfloat
 	case .BC7_sRGB:   format = .BC7RGBAUnormSrgb
 	}
-	texture := create_texture(format, {source.width, source.height, 1}, u32(len(source.levels)))
+	texture := create_texture(format, {source.width, source.height, source.layers}, u32(len(source.levels)))
 	for level, i in source.levels {
 		columns := ktx2.blocks(ktx2.mip_extent(source.width, i))
 		rows := ktx2.blocks(ktx2.mip_extent(source.height, i))
-		write_texture(texture, u32(i), level, columns * ktx2.BLOCK_BYTES, rows, {columns * 4, rows * 4, 1})
+		write_texture(texture, u32(i), level, columns * ktx2.BLOCK_BYTES, rows, {columns * 4, rows * 4, source.layers})
 	}
 	return texture
 }

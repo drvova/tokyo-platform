@@ -259,6 +259,7 @@ paint_vertices :: proc(mesh: model.Mesh) -> []Paint_Vertex {
 			color := mesh.colors[i]
 			v.normal_metalness.w = snorm(f32(mesh.material.metalness))
 			v.color_roughness = {unorm(color.r), unorm(color.g), unorm(color.b), unorm(f32(mesh.material.roughness))}
+			v.glow = -f32(mesh.material.scan)
 		}
 		return vertices
 	}
@@ -274,7 +275,7 @@ paint_vertices :: proc(mesh: model.Mesh) -> []Paint_Vertex {
 		for &v in vertices[at:][:run.vertices] {
 			v.normal_metalness.w = snorm(f32(metalness))
 			v.color_roughness = finish
-			v.glow = f32(run.paint.glow)
+			v.glow = f32(run.paint.glow) if run.paint.glow > 0 else -f32(run.scan)
 		}
 		at += run.vertices
 	}
@@ -350,6 +351,7 @@ textured_material :: proc(b: ^Builder, m: model.Material, body: Body) -> Texture
 			packed_roughness = 1 if is_packed else 0,
 			wear             = wear,
 			packed_metalness = 1 if m.metalness_map != nil else 0,
+			scan             = u32(m.scan),
 		},
 		color      = texture_id(b, m.color_map),
 		normal     = texture_id(b, m.normal_map),

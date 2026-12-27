@@ -2,6 +2,7 @@
 // The train carries its grime along.
 
 @group(1) @binding(0) var abrasions: texture_2d<f32>;
+@group(1) @binding(1) var scans: texture_2d_array<f32>;
 
 struct Varyings {
   @builtin(position) clip: vec4f,
@@ -10,6 +11,7 @@ struct Varyings {
   @location(2) color: vec3f,
   @location(3) finish: vec2f, // Roughness, metalness.
   @location(4) glow: f32,
+  @location(5) @interpolate(flat) scan: u32,
 }
 
 // Moves the button that the player presses.
@@ -23,7 +25,7 @@ fn pressed(position: vec3f) -> vec3f {
 fn painted(position: vec3f, normal_metalness: vec4f, color_roughness: vec4f, glow: f32) -> Varyings {
   let world = pressed(position + placement.origin);
   return Varyings(project(world), world, normal_metalness.xyz, color_roughness.rgb,
-    vec2f(color_roughness.a, normal_metalness.w), glow);
+    vec2f(color_roughness.a, normal_metalness.w), max(glow, 0), u32(max(-glow, 0) + .5));
 }
 
 @vertex
@@ -42,8 +44,9 @@ fn stud(@location(0) position: vec3f, instance: Instance, @location(5) normal_me
 @fragment
 fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let normal = normalize(in.normal) * select(-1., 1., front);
+  let plain = Surface(in.position, normal, normal, in.color, in.finish.x, in.finish.y, vec3f());
+  let s = scanned(plain, in.position - placement.origin, in.scan, 1);
   if (frame.is_future != 0) {
-    let s = Surface(in.position, normal, normal, in.color, in.finish.x, in.finish.y, vec3f());
     return vec4f(shade(ruined(s, false), in.clip), 1);
   }
   let facing = abs(normal);
@@ -54,8 +57,8 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
   let stains = textureSample(asphalt, repeating, at * vec2f(.21, .094)).g;
   let cracks = textureSample(abrasions, repeating, at * .4).r;
 
-  var color = in.color;
-  var roughness = in.finish.x;
+  var color = s.color;
+  var roughness = s.roughness;
   let metalness = in.finish.y;
   // Lamps and lit panels stay clean.
   if (in.glow == 0) {
@@ -67,5 +70,5 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     color = mix(color, vec3f(.106, .056, .027), pitting * .4 * (1 - metalness * .6));
     roughness = clamp(roughness + pitting * .25 + (1 - cracks) * .22, .08, .98);
   }
-  return vec4f(shade(Surface(in.position, normal, normal, color, roughness, metalness, in.color * in.glow), in.clip), 1);
+  return vec4f(shade(Surface(in.position, normal, s.normal, color, roughness, metalness, in.color * in.glow), in.clip), 1);
 }

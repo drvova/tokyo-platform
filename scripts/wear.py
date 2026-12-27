@@ -1,9 +1,9 @@
 """Make texture-sources/wear, which scripts/textures.py packs, from https://textureholic.com: marks
-and folds, blended from four scans, and the tiles of the art wall, one for each texture.
+and folds, blended from four scans, and what every one of them does to the surfaces of the station.
 
 Run from the project root with a folder of the originals of those four, and of a preview of every
-texture in textureholic.txt, named as on its server. Its license lets projects use them, but not pass the originals on: keep them out of
-the repository."""
+texture in textureholic.txt, named as on its server. Its license lets projects use them, but not
+pass the originals on: keep them out of the repository."""
 from pathlib import Path
 import sys
 
@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 SIZE = 1024
+SCAN = 384
 DUST = 'caa1b7da1fd5049fd30344a08683ae5b9b1a588444533e854c61f08ac4247e3d'
 FIBERS = '1fcd268104b3245cdc6596fe35d0c7d0622f6d601c0ece566caf67b86f5b9abc'
 FOLDED = '173d8c7c52e6299334e33e04e3e4e5f25bc82ff5dadf51a6e5078e9c602a86ab'
@@ -58,31 +59,39 @@ def paper():
     x, y = np.add(slopes(scan(FOLDED, (0, 300, 2972, 4400))), np.multiply(.3, slopes(scan(CRUMPLED, (0, 0, 4000, 4000)))))
     return Image.fromarray(normals(x, y, np.percentile(np.hypot(x, y), 99.5)))
 
-def tiles():
-    """In a grid that model/concourse.odin knows, from the top left. The relief is half as large."""
-    COLUMNS, ROWS = 10, 11
-    colors = Image.new('RGB', (2*SIZE, 2*SIZE))
-    relief = Image.new('RGB', (SIZE, SIZE), (128, 128, 255))
-    for i, line in enumerate((output/'textureholic.txt').read_text().split('\n')[:-1]):
-        name, *raised = line.split()
-        tile = Image.open(originals/(name+'.webp')).convert('RGB')
-        # Many are of dust on black film, which would be black tiles.
-        brightest = np.percentile(np.asarray(tile.convert('L')), 99)
-        gain = np.clip(170/max(brightest, 1), 1, 6)
-        tile = tile.point(lambda value: min(255, round(value*gain)))
-        for sheet in (colors, relief) if raised else (colors,):
-            left, right = (round((i%COLUMNS+k)*sheet.width/COLUMNS) for k in (0, 1))
-            top, bottom = (round((i//COLUMNS+k)*sheet.height/ROWS) for k in (0, 1))
-            part = tile.resize((right-left, bottom-top), Image.LANCZOS)
-            if sheet is relief:
-                x, y = slopes(np.asarray(part.convert('L'), 'float32')/255)
-                part = Image.fromarray(normals(x, y, np.percentile(np.hypot(x, y), 99)))
-            sheet.paste(part, (left, top))
-    return colors, relief
+def smooth(values, width):
+    """Blurred by a Gaussian of so many pixels."""
+    values = np.pad(values, SCAN//2, 'reflect')
+    v, u = np.meshgrid(*map(np.fft.fftfreq, values.shape), indexing='ij')
+    blurred = np.fft.ifft2(np.fft.fft2(values)*np.exp(-2*(np.pi*width)**2*(u**2+v**2))).real
+    return blurred[SCAN//2:-SCAN//2, SCAN//2:-SCAN//2]
+
+def detail(name):
+    """What a scan does to a plain surface: gray around one half, equally strong in each, and
+    without a seam where it repeats."""
+    image = Image.open(originals/(name+'.webp')).convert('L')
+    image = image.resize((SCAN, SCAN), Image.LANCZOS)
+    gray = np.asarray(image, 'float64')
+    # Film is black with bright dust, so what counts is the ratio to what is around.
+    gray = np.log(gray+12)
+    gray -= smooth(gray, SCAN/16)
+    # Near its ends the middle of the same scan takes over, first along rows and then along columns.
+    end = np.minimum(np.arange(SCAN), np.arange(SCAN)[::-1])/SCAN
+    inside = smoothstep(.01, .15, end)
+    for _ in range(2):
+        middle = np.roll(gray, SCAN//2, 1)
+        gray = ((gray*inside+middle*(1-inside))/np.hypot(inside, 1-inside)).T
+    gray -= gray.mean()
+    gray = np.tanh(gray/gray.std()/2.2)
+    gray -= gray.mean()
+    return np.rint(np.clip(.5+gray*.17/gray.std(), 0, 1)*255).astype('uint8')
+
+def scans():
+    """One below the other, in the order of `Scan_Kind` in model/scans.odin."""
+    names = [line.split()[0] for line in (output/'textureholic.txt').read_text().splitlines()]
+    return Image.fromarray(np.concatenate([detail(name) for name in names]))
 
 output.mkdir(exist_ok=True)
 marks().save(output/'marks.png', optimize=True)
 paper().save(output/'paper-normal.png', optimize=True)
-colors, relief = tiles()
-colors.save(output/'tiles.jpg', quality=93, subsampling=0)
-relief.save(output/'tiles-normal.png', optimize=True)
+scans().save(output/'scans.jpg', quality=90)

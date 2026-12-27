@@ -19,7 +19,7 @@ Paint_Vertex :: struct {
 	position:         [3]f32,
 	normal_metalness: [4]i16, // Signed normalized.
 	color_roughness:  [4]u16, // Unsigned normalized, in linear light.
-	glow:             f32, // Times the color. Zero for anything that weathers.
+	glow:             f32, // Times the color. For what weathers instead, the number of its scan below zero.
 }
 #assert(size_of(Paint_Vertex) == 32)
 
@@ -33,7 +33,7 @@ Paint_Mesh :: struct {
 
 @(private)
 paint_init :: proc(paint: ^Paint) {
-	paint.layout = bind_group_layout({texture_entry(0, ._2D)})
+	paint.layout = bind_group_layout({texture_entry(0, ._2D), texture_entry(1, ._2DArray)})
 	attributes := [?]wgpu.VertexAttribute {
 		{format = .Float32x3, offset = u64(offset_of(Paint_Vertex, position)), shaderLocation = 0},
 		{format = .Snorm16x4, offset = u64(offset_of(Paint_Vertex, normal_metalness)), shaderLocation = 5},
@@ -49,7 +49,7 @@ paint_init :: proc(paint: ^Paint) {
 		},
 		instance_layout(),
 	}
-	SHADER :: STATION_SHADER + RUIN_SHADER + #load("instance.wgsl", string) + #load("paint.wgsl", string)
+	SHADER :: STATION_SHADER + RUIN_SHADER + #load("instance.wgsl", string) + #load("scans.wgsl", string) + #load("paint.wgsl", string)
 	layouts := [?]wgpu.BindGroupLayout{r.frame_layout, paint.layout}
 	for &pipeline, two_sided in paint.pipelines {
 		pipeline = create_pipeline(SHADER, layouts[:], buffers[:1], SCENE_FORMAT, true, cull = .None if two_sided == 1 else .Back)
@@ -60,7 +60,7 @@ paint_init :: proc(paint: ^Paint) {
 
 @(private)
 paint_bind :: proc(paint: ^Paint) {
-	paint.bindings = bind_group(paint.layout, {{textureView = r.scuffs}})
+	paint.bindings = bind_group(paint.layout, {{textureView = r.scuffs}, {textureView = r.textures[.Scans]}})
 }
 
 @(private)
