@@ -102,7 +102,10 @@ scan_of :: proc(paint: Paint, at: [3]f64) -> Scan {
 		// Nobody paints washed gravel.
 		PAINTED :: [?]Sculpt{.Boards, .Trowel, .Dressed}
 		painted := PAINTED
-		return sculpt(painted[seed % len(PAINTED)])
+		if pick := seed % (len(PAINTED) + 1); pick < len(PAINTED) {
+			return sculpt(painted[pick])
+		}
+		return scan(.Mineral, seed / (len(PAINTED) + 1))
 	}
 	return scan(kind, seed)
 }

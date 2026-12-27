@@ -400,7 +400,7 @@ const SANS = '0123456789.‒・（）、。↓↑←→ACEKPST()eijnotxōＳＴ�
   + '高円寺中央線快速立川八王子尾方面野新宿東京出口北南改札総武千葉入禁止'
   + '部屋探富士薬局歯科杉並信用金庫個別指導塾珈琲茶房商店街魚市場古着倉土日し首都圏鉄道路図';
 const SERIF = '高円寺純情商店街珈琲茶房北口魚市場古着倉庫旅は、つづく。あの頃列車最後一滴まで旨辛味噌麺処杉家東京阿波おどり';
-const DEPTH = .07, CHAMFER = .012;
+const DEPTH = .07, CHAMFER = .006;
 function letter(font, character) {
   const written = (body, size) => {
     const curve = D.curves.new('Letter', 'FONT');
@@ -422,8 +422,9 @@ function letter(font, character) {
   // Blender makes fonts smaller by how much room their lines take, but every kanji is one em wide.
   const em = step('高'), advance = step(character) / em;
   const o = written(character, 1 / em);
-  // The base is as wide as the font has it, or the narrow openings of kanji would close.
-  Object.assign(o.data, {extrude: DEPTH - CHAMFER, bevel_depth: CHAMFER, bevel_resolution: 0, offset: -CHAMFER});
+  // The base is wider than the font by the chamfer, and a broad one would close the narrow openings
+  // of kanji. An offset cannot make up for it: Blender moves some strokes the wrong way.
+  Object.assign(o.data, {extrude: DEPTH - CHAMFER, bevel_depth: CHAMFER, bevel_resolution: 0});
   // It is as deep behind the sign, where nothing is needed.
   const part = cast([[o]], .6, 1e-4);
   part.positions = part.positions.map((p, i) => i % 3 === 2 ? Math.max(p, 0) : p);
