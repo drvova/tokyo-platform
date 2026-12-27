@@ -230,3 +230,32 @@ whoever_sits_has_a_seat_and_the_ground_under_them :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// Bent down, the hand closes around a drink in the tray, and the head stays before the machine.
+@(test)
+the_hand_gets_into_the_tray :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	AWAY, FRONT :: .44, .37 // From the player to the drink and to the machine, as in sim/purchase.odin.
+	for turned in ([?]bool{false, true}) {
+		m: vrm.Model
+		stick_figure(&m, turned)
+		p: Puppet
+		puppet_init(&p, &m)
+		tray := vrm.Vector{-.16 * p.front, .355, AWAY * p.front}
+		for frame in 0 ..= 60 {
+			reaching := f64(frame) / 60
+			v := advance(&p, &m, Motion{time = reaching, dt = 1. / 60, crouch = 1, hold = {reaching = reaching, tray = tray}, steps = {forward = 1}}, nil)
+			testing.expectf(t, p.front * v.eyes.z < FRONT - .03, "the eyes are at %v", v.eyes)
+			for foot in ([?]vrm.Bone{.Left_Foot, .Right_Foot}) {
+				height := vrm.position_of(m.worlds[m.bone_nodes[foot]]).y
+				testing.expectf(t, abs(height - .07) < .012, "%v is at %v", foot, height)
+			}
+			if frame == 60 {
+				up := linalg.mul(v.grip.rotation, vrm.Vector{0, 1, 0})
+				around := v.grip.position + GRIP * up
+				testing.expectf(t, linalg.distance(around, tray) < .02, "%v from the drink", around - tray)
+				testing.expectf(t, up.x * p.front > .9, "it is held along %v", up)
+			}
+		}
+	}
+}

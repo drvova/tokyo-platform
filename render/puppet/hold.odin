@@ -247,7 +247,10 @@ reaches_of_body :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold, at: Places) -> (reac
 		reaches[.Left] = open(p, m, h, right)
 		reaches[.Left].point += arc(LIFT_OF_BODY, h.opening) / m.scale * squared(right).thumb
 	}
-	reaches[.Right] = blend_reaches(right, towards(axes, at.shoulders[.Right], at.tray, 0), h.reaching)
+	// The drink lies across, so the palm comes down on it.
+	take := towards(axes, at.shoulders[.Right], at.tray, 0)
+	take.thumb = inward
+	reaches[.Right] = blend_reaches(right, squared(take), h.reaching)
 	return
 }
 
