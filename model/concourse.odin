@@ -46,7 +46,7 @@ shell :: proc(g: ^Node) {
 		relief        = .8,
 		roughness_map = picture(.Tile_Gloss, srgb = false, repeats = true, anisotropy = 8),
 		roughness     = 1,
-		scan          = scan(.Metal, 0),
+		scan          = scan(.Metal, 29),
 	})
 	// Bark or rock would make a cave of it.
 	ceiling := new_material({

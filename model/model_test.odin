@@ -2,6 +2,7 @@
 package model
 
 import "base:runtime"
+import "core:fmt"
 import "core:math/linalg"
 import "core:reflect"
 import "core:strings"
@@ -309,4 +310,13 @@ paper_ages_once :: proc(t: ^testing.T) {
 	}
 	switch_off(root)
 	testing.expectf(t, abs(print.opacity - .6) < 1e-9 && abs(print.relief - 1.5) < 1e-9, "%v %v", print.opacity, print.relief)
+}
+
+// The shader knows the kind of a scan by its number.
+@(test)
+shader_knows_the_kinds_of_scans :: proc(t: ^testing.T) {
+	SHADER :: #load("../render/scans.wgsl", string)
+	metal := scan_counts[.Metal]
+	testing.expect(t, strings.contains(SHADER, fmt.tprintf("SCAN_LAST_METAL = %du;", metal)))
+	testing.expect(t, strings.contains(SHADER, fmt.tprintf("SCAN_LAST_ENAMEL = %du;", metal + scan_counts[.Enamel])))
 }

@@ -4,8 +4,16 @@ const SCAN_SPAN = 1.4; // Meters until it repeats.
 const SCAN_TEXEL = 1 / 384.;
 const SCAN_FINER = 4.3; // How much smaller the other scan of the layer lies in the first. It never lines up.
 const SCAN_STEPS = 10;
+// The last scan of Metal and of Enamel, by scan_counts in model/scans.odin.
+const SCAN_LAST_METAL = 41u;
+const SCAN_LAST_ENAMEL = 63u;
 
-// Brightness stands for height. `scan` counts from one, and zero is none. `at` is where the
+// How far brightness stands for height. Scratches and dust are marks on a smooth surface.
+fn scan_relief(scan: u32) -> f32 {
+  return select(select(1., .35, scan <= SCAN_LAST_ENAMEL), .06, scan <= SCAN_LAST_METAL);
+}
+
+// `scan` counts from one, and zero is none. `at` is where the
 // surface is on the body that it moves with. From nearby it has depth: the view goes on below
 // the surface to what it meets there, and finer detail comes in.
 fn scanned(s: Surface, at: vec3f, scan: u32, strength: f32) -> Surface {
@@ -26,7 +34,8 @@ fn scanned(s: Surface, at: vec3f, scan: u32, strength: f32) -> Surface {
   let pixel = min(length(dx), length(dy)) * SCAN_SPAN;
   let near = select(1 - smoothstep(.0025, .01, pixel), 0., is_reflection());
   // Metal is only scratched.
-  let depth = .011 * strength * near * (1 - .85 * saturate(s.metalness * 1.6));
+  let relief = scan_relief(scan);
+  let depth = .011 * strength * near * relief * (1 - .85 * saturate(s.metalness * 1.6));
   let to_eye = normalize(frame.eye - s.position);
   // Where the surface is seen from the side, it would smear.
   let rise = max(dot(to_eye, s.geometry_normal), .3);
@@ -52,7 +61,7 @@ fn scanned(s: Surface, at: vec3f, scan: u32, strength: f32) -> Surface {
   let beside = textureSampleGrad(scans, repeating, uv + texel, layer, dx, dy)[channel];
   let over = textureSampleGrad(scans, repeating, uv + texel.yx, layer, dx, dy)[channel];
   var detail = here - .5;
-  var slope = (vec2f(beside, over) - here) * (1 + near);
+  var slope = (vec2f(beside, over) - here) * (1 + near * (relief * 1.6 - .6));
   if (near > 0) {
     let fine = uv * SCAN_FINER;
     let fine_dx = dx * SCAN_FINER;
@@ -60,12 +69,12 @@ fn scanned(s: Surface, at: vec3f, scan: u32, strength: f32) -> Surface {
     let fine_here = textureSampleGrad(scans, repeating, fine, layer, fine_dx, fine_dy)[1 - channel];
     let fine_beside = textureSampleGrad(scans, repeating, fine + texel, layer, fine_dx, fine_dy)[1 - channel];
     let fine_over = textureSampleGrad(scans, repeating, fine + texel.yx, layer, fine_dx, fine_dy)[1 - channel];
-    detail += (fine_here - .5) * .45 * near;
-    slope += (vec2f(fine_beside, fine_over) - fine_here) * .7 * near;
+    detail += (fine_here - .5) * .45 * near * relief;
+    slope += (vec2f(fine_beside, fine_over) - fine_here) * .7 * near * relief;
   }
   slope *= strength * (1 - s.metalness * .6);
   // Little light gets into what lies deep.
-  let hollow = 1 - near * strength * .5 * smoothstep(.02, .3, -detail) * (1 - s.metalness * .7);
+  let hollow = 1 - near * relief * strength * .5 * smoothstep(.02, .3, -detail) * (1 - s.metalness * .7);
 
   var out = s;
   out.color *= max(1 + detail * strength * 1.7, .1) * hollow;
