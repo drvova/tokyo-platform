@@ -141,7 +141,7 @@ fn ruined(s: Surface, wear: u32) -> Surface {
   }
   let bed = track_bed(s.position);
   var oxide = vec3f();
-  if (flaked > 0 && growth < 1 || bed > 0) {
+  if ((flaked > 0 && growth < 1) || bed > 0) {
     const SPAN = vec2f(.445, .42);
     oxide = scattered(rust, at * SPAN, across * SPAN, along * SPAN).rgb;
   }
