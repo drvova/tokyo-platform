@@ -60,11 +60,12 @@ bounces_init :: proc(b: ^Bounces) {
 	}
 }
 
-// Let a mesh that stands still stop light, and send it on.
+// Let a mesh that stands still stop light, and send it on. The same are left out as in
+// scripts/bake/scene.odin, as what only the cubes knew of would darken all that is near it.
 @(private)
 bounces_add :: proc(b: ^Bounces, mesh: model.Mesh, era: Era) {
 	m := mesh.material
-	if !b.enabled || m.transparent || m.decal || m.look == .River_Grass {
+	if !b.enabled || m.transparent || m.cutoff > 0 || m.decal || m.look == .Pond || m.look == .River_Grass {
 		return
 	}
 	grid := &b.grids[era]

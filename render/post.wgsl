@@ -20,7 +20,7 @@ struct Post {
   opacity: f32, // Of the avatar.
   head_motion: mat4x4f, // From where the avatar's head is to where it was.
   head: vec3f, // Its middle.
-  bounces: u32, // Whether bounces.wgsl has already kept light from corners.
+  bounces: u32, // Whether bounces.wgsl has added its light.
   drink_motion: mat4x4f, // The same of what the player holds, or far below without.
   drink: vec3f,
   drink_radius: f32,
@@ -91,7 +91,8 @@ fn occluded(occlusion: texture_2d<f32>, place: vec2f, away: f32, color: vec3f) -
     return color;
   }
   let found = enlarge(occlusion, 1, place, away, .15, .002, 180).r;
-  let open = mix(found, 1., select(0., .45, post.bounces != 0));
+  // Those keep it from corners as well, all but the finest.
+  let open = mix(found, 1., select(0., .75, post.bounces != 0));
   return color * mix(open, 1., smoothstep(.35, 1., brightness));
 }
 

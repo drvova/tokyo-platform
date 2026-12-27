@@ -39,16 +39,21 @@ fn cube_at(position: vec3f, level: f32) -> Cube {
     textureSampleLevel(cubes, clamped, vec3f(x + .5, at.yz), level).rgb * MOST_GLOW);
 }
 
+// How much brighter than baked station.wgsl has the probes. What is traced must be as well, or
+// it would lose against them.
+fn gain() -> f32 {
+  return select(1., 1.28, frame.is_future != 0);
+}
+
 // Light that leaves a surface of `color` towards the side that `normal` faces. The train and the
 // eclipse shade it as they shade everything.
 fn light_on(position: vec3f, normal: vec3f, color: vec3f, pixel: vec2f) -> vec3f {
-  let gain = select(1., 1.28, frame.is_future != 0);
   let facing = saturate(dot(normal, frame.sun));
   var sun = vec3f();
   if (facing > 0) {
     sun = sunlight(position, position, pixel) * facing / PI * (1 - frame.night);
   }
-  return color * (sun + gain * probe_light(position, normal));
+  return color * gain() * (sun + probe_light(position, normal));
 }
 
 // The side of a box that a ray along `direction` comes in through.
@@ -100,7 +105,7 @@ fn follow_cubes(start: vec3f, direction: vec3f, offset: f32, pixel: vec2f) -> ve
     }
     t += width;
   }
-  var light = glow;
+  var light = glow * gain();
   var reach = t;
   if (met.a > .02) {
     let there = start + direction * max(middle / met.a - CUBE, 0);
@@ -118,8 +123,7 @@ fn follow_cubes(start: vec3f, direction: vec3f, offset: f32, pixel: vec2f) -> ve
       return light;
     }
   }
-  let gain = select(1., 1.28, frame.is_future != 0);
-  return light + gain * probe_light(start + direction * reach, direction) * (1 - met.a);
+  return light + gain() * probe_light(start + direction * reach, direction) * (1 - met.a);
 }
 
 @fragment
@@ -176,7 +180,6 @@ fn gather(@builtin(position) at: vec4f) -> @location(0) vec4f {
       sum += follow_cubes(position + normal_out * CLEAR, direction, offset, at.xy);
     }
   }
-  let gain = select(1., 1.28, frame.is_future != 0);
-  let more = sum / f32(rays) - gain * probe_light(position, normal_out);
+  let more = sum / f32(rays) - gain() * probe_light(position, normal_out);
   return vec4f(mix(past, more, 1 / (1 + f32(age) * 2.2)), remember(away, age));
 }
