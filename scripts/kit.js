@@ -289,7 +289,9 @@ const noodles = (x, y) => {
     .010 * dome(x, y, 288, 690, 108, 96, .1, .5), .012 * dome(x, y, 470, 685, 92, 112, .35, .5),
     .009 * dome(x, y, 562, 525, 72, 140, -.3, .5));
   const spoon = to_line(x, y, [[300, 372], [345, 340], [430, 335], [540, 378], [640, 400], [800, 365]]);
-  return Math.max(bowl + food, spoon < 20 ? .024 + .009 * Math.sqrt(1 - (spoon / 20) ** 2) : 0);
+  // The name of the shop is printed across its near rim, and needs even ground.
+  const sinks = smooth(885, 800, y);
+  return Math.max((bowl + food) * sinks, spoon < 20 ? .024 + .009 * Math.sqrt(1 - (spoon / 20) ** 2) : 0);
 };
 const festival = (x, y) => Math.max(plate(x, y, -9, 843, 809, 1109) * .004,
   ...[87, 226, 350, 462, 591, 735].map(cx => {
