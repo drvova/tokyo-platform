@@ -67,5 +67,5 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   if (frame.is_future != 0) {
     s = overgrown(s);
   }
-  return vec4f(shade(s, in.clip), 1);
+  return seen_surface(shade(s, in.clip), s, in.clip);
 }

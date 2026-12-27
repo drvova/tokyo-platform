@@ -209,6 +209,8 @@ Renderer :: struct {
 	mirror:         [Era]f32, // Strength of the reflections. Zero until `reflect_station`.
 	clamped:        wgpu.Sampler,
 	post:           Post,
+	bounces:        Bounces,
+	skyline:        wgpu.RenderPipeline,
 	stats:          Stats,
 	timer:          Timer,
 	perf:           perf.Meter,
@@ -338,6 +340,8 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	avatar_init(&r.avatar)
 	r.eclipse.seconds = -1
 	post_init(&r.post)
+	bounces_init(&r.bounces)
+	r.skyline = skyline_pipeline()
 	timer_init(&r.timer)
 
 	r.loading = ~{}
@@ -627,7 +631,9 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		clip = cull.crop(area, scene.size) * clip
 	}
 	level, is_reflected := scene.mirror_level.?
-	view := cull.view_of(clip, scene.eye, level if is_reflected else min(f32))
+	// A pixel, one meter ahead.
+	tolerance := 2 / (scene.projection[1, 1] * scene.size.y)
+	view := cull.view_of(clip, scene.eye, level if is_reflected else min(f32), tolerance)
 	views: Views
 	for body in scene.bodies {
 		views[body] = cull.moved(view, train.origin) if body == .Train else view
@@ -637,6 +643,7 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 	if !is_reflected {
 		// Would hide the scene from below the water, where only its fragments are cut off.
 		occluders_draw(&r.occluders, pass, scene.era)
+		paint_hide(&r.paint, pass, views)
 	}
 	pavings_draw(&r.paving, pass)
 	paint_draw(&r.paint, pass, views)
@@ -667,6 +674,7 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 	}
 	exhibit_draw_mesh(&r.exhibit, pass)
 	purchase_draw(&r.purchase, pass)
+	skyline_draw(r.skyline, pass)
 	sky_draw(&r.sky, pass, scene.era)
 	farther := sort_transparent(&r.textured, scene.view, train.origin)
 	textured_draw(&r.textured, r.textured.transparent[:farther], pass, views)
@@ -727,12 +735,12 @@ begin_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView
 	return pass
 }
 
-// Draw what `view` holds of the mesh that is bound.
+// Draw what `view` holds of the mesh that is bound, or only what hides much of the rest.
 @(private)
-draw_chunks :: proc(pass: wgpu.RenderPassEncoder, view: cull.View, chunks: []cull.Chunk) {
+draw_chunks :: proc(pass: wgpu.RenderPassEncoder, view: cull.View, chunks: []cull.Chunk, only_hiding := false) {
 	at := 0
 	for {
-		first, count := cull.next_run(view, chunks, &at) or_break
+		first, count := cull.next_run(view, chunks, &at, only_hiding) or_break
 		draw_indexed(pass, count, 1, first)
 	}
 }

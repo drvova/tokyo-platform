@@ -201,6 +201,13 @@ create_pipeline :: proc(
 		depthCompare      = .GreaterEqual,
 		depthBias         = depth_bias,
 	}
+	write_mask := wgpu.ColorWriteMaskFlags_All
+	if !colors {
+		write_mask = {}
+	} else if depth && blend != .None {
+		// The alpha is the packed color of what is behind. See `pack_color` in station.wgsl.
+		write_mask -= {.Alpha}
+	}
 	color_scale: wgpu.BlendFactor = .One if blend == .Add else .OneMinusSrcAlpha
 	blending := wgpu.BlendState {
 		color = {operation = .Add, srcFactor = .SrcAlpha, dstFactor = color_scale},
@@ -224,7 +231,7 @@ create_pipeline :: proc(
 			module      = module,
 			entryPoint  = fragment,
 			targetCount = 1,
-			targets     = &wgpu.ColorTargetState{format = format, blend = &blending if blend != .None else nil, writeMask = wgpu.ColorWriteMaskFlags_All if colors else {}},
+			targets     = &wgpu.ColorTargetState{format = format, blend = &blending if blend != .None else nil, writeMask = write_mask},
 		},
 	})
 }

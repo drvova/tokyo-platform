@@ -27,7 +27,7 @@ Post_Frame :: struct {
 	opacity:                       f32,
 	head_motion:                   matrix[4, 4]f32,
 	head:                          [3]f32,
-	_:                             f32,
+	bounces:                       b32,
 	drink_motion:                  matrix[4, 4]f32,
 	drink:                         [3]f32,
 	drink_radius:                  f32,
@@ -76,6 +76,9 @@ Reel :: enum {
 Target :: struct {
 	size:                                   [2]f32,
 	color, depth, occlusion, shafts, bloom: Image,
+	lit:                                    Image, // With the light of bounces.odin. Nil without.
+	bounces:                                [2]Image, // Written in turn.
+	latest_bounces:                         int,
 	flooded:                                Image, // With the distance to the surface in alpha.
 	history:                                [2]Image, // Written in turn.
 	latest:                                 int, // The history written last.
@@ -89,6 +92,8 @@ Target :: struct {
 	water_bindings:                         wgpu.BindGroup,
 	crossing_bindings, fade_bindings:       wgpu.BindGroup,
 	behind_bindings:                        wgpu.BindGroup, // For `bottle_draw`.
+	bounces_bindings:                       [Era][2]wgpu.BindGroup, // Reading those.
+	relight_bindings:                       [2]wgpu.BindGroup,
 	antialias_bindings:                     [Era][2]wgpu.BindGroup, // Reading that history.
 	bright_bindings:                        [Reel]wgpu.BindGroup,
 	soften_bindings:                        [BLOOM_LEVELS - 1]wgpu.BindGroup, // Reading that level.
@@ -138,7 +143,7 @@ post_init :: proc(p: ^Post) {
 	})
 	p.fade_layout = bind_group_layout({uniform_entry(0), depth_texture_entry(1), texture_entry(2, ._2D)})
 
-	OCCLUSION :: POST_SHADER + #load("occlusion.wgsl", string)
+	OCCLUSION :: POST_SHADER + #load("facing.wgsl", string) + #load("occlusion.wgsl", string)
 	SHAFTS :: POST_SHADER + #load("shafts.wgsl", string)
 	ANTIALIAS :: POST_SHADER + #load("antialias.wgsl", string)
 	BLOOM :: #load("bloom.wgsl", string)
@@ -178,6 +183,12 @@ target_create :: proc(p: ^Post, width, height: u32) -> (t: Target) {
 	t.depth = create_image(DEPTH_FORMAT, width, height)
 	t.occlusion = create_image(.RG16Float, (width + 1) / 2, (height + 1) / 2)
 	t.shafts = create_image(.RGBA16Float, (width + 3) / 4, (height + 3) / 4)
+	if r.bounces.enabled {
+		t.lit = create_image(SCENE_FORMAT, width, height)
+		for &image in t.bounces {
+			image = create_image(SCENE_FORMAT, (width + 1) / 2, (height + 1) / 2)
+		}
+	}
 	t.flooded = create_image(SCENE_FORMAT, width, height)
 	t.backdrop = create_image(SCENE_FORMAT, width, height, copied = {.CopyDst})
 	t.mirrors = mirrors_create(width, height)
@@ -196,11 +207,27 @@ target_create :: proc(p: ^Post, width, height: u32) -> (t: Target) {
 
 	uniform := wgpu.BindGroupEntry{buffer = p.frame, size = size_of(Post_Frame)}
 	depth := wgpu.BindGroupEntry{textureView = t.depth.view}
+	dry := t.color.view
+	if r.bounces.enabled {
+		dry = t.lit.view
+		for image, i in t.bounces {
+			t.relight_bindings[i] = bind_group(p.antialias_layout, {uniform, depth, {textureView = t.color.view}, {textureView = image.view}})
+			for &bindings, era in t.bounces_bindings {
+				bindings[i] = bind_group(r.bounces.layout, {
+					uniform,
+					depth,
+					{textureView = t.color.view},
+					{textureView = image.view},
+					{textureView = r.bounces.views[era]},
+				})
+			}
+		}
+	}
 	t.depth_bindings = bind_group(p.depth_layout, {uniform, depth})
 	t.water_bindings = bind_group(r.water.layout, {
 		uniform,
 		depth,
-		{textureView = t.color.view},
+		{textureView = dry},
 		{textureView = t.occlusion.view},
 		{textureView = r.water.waves},
 		{buffer = r.water.footsteps, size = wgpu.BufferGetSize(r.water.footsteps)},
@@ -219,17 +246,17 @@ target_create :: proc(p: ^Post, width, height: u32) -> (t: Target) {
 			bindings[i] = bind_group(p.antialias_layout, {
 				uniform,
 				depth,
-				{textureView = t.color.view if era == .Present else t.flooded.view},
+				{textureView = dry if era == .Present else t.flooded.view},
 				{textureView = history.view},
 			})
 		}
 	}
-	for image, reel in ([Reel]Image{.Dry = t.color, .Flooded = t.flooded, .History_0 = t.history[0], .History_1 = t.history[1]}) {
-		t.bright_bindings[reel] = bind_group(p.bloom_layout, {{textureView = image.view}, {sampler = r.clamped}})
+	for view, reel in ([Reel]wgpu.TextureView{.Dry = dry, .Flooded = t.flooded.view, .History_0 = t.history[0].view, .History_1 = t.history[1].view}) {
+		t.bright_bindings[reel] = bind_group(p.bloom_layout, {{textureView = view}, {sampler = r.clamped}})
 		t.film_bindings[reel] = bind_group(p.film_layout, {
 			uniform,
 			depth,
-			{textureView = image.view},
+			{textureView = view},
 			{textureView = t.occlusion.view},
 			{textureView = t.shafts.view},
 			{textureView = t.bloom.view},
@@ -255,6 +282,10 @@ target_destroy :: proc(t: ^Target) {
 	for bindings in t.antialias_bindings {
 		release(bindings[0], bindings[1])
 	}
+	for bindings in t.bounces_bindings {
+		release(bindings[0], bindings[1])
+	}
+	release(..t.relight_bindings[:])
 	for reel in Reel {
 		release(t.bright_bindings[reel], t.film_bindings[reel])
 	}
@@ -265,7 +296,7 @@ target_destroy :: proc(t: ^Target) {
 	}
 	mirrors_destroy(t.mirrors)
 	for image in ([?]Image{
-		t.color, t.depth, t.occlusion, t.shafts, t.bloom, t.flooded, t.backdrop,
+		t.color, t.depth, t.occlusion, t.shafts, t.bloom, t.flooded, t.backdrop, t.lit, t.bounces[0], t.bounces[1],
 		t.history[0], t.history[1], t.stills[.Present], t.stills[.Future],
 	}) {
 		if image.texture != nil {
@@ -363,16 +394,23 @@ write_post_frame :: proc(p: ^Post, era: Era, shot: Shot, is_first: bool) {
 		opacity           = r.avatar.pose.opacity,
 		head_motion       = r.avatar.pose.head_motion,
 		head              = r.avatar.pose.head,
+		bounces           = b32(r.bounces.enabled),
 		drink_motion      = r.purchase.motion,
 		drink             = r.purchase.middle,
 		drink_radius      = r.purchase.radius,
 	}, size_of(Post_Frame))
 }
 
-// What the depth alone decides, and the water.
+// The light nearby, what the depth alone decides, and the water.
 @(private)
 light_air :: proc(p: ^Post, t: ^Target, encoder: wgpu.CommandEncoder, era: Era) {
 	frame := frame_bindings(era)
+	if r.bounces.enabled {
+		past := t.latest_bounces
+		t.latest_bounces = 1 - past
+		fullscreen(encoder, t.bounces[t.latest_bounces].view, r.bounces.gather, {frame, t.bounces_bindings[era][past]})
+		fullscreen(encoder, t.lit.view, r.bounces.relight, {frame, t.relight_bindings[t.latest_bounces]})
+	}
 	fullscreen(encoder, t.occlusion.view, p.occlusion, {frame, t.depth_bindings})
 	fullscreen(encoder, t.shafts.view, p.shafts, {frame, t.depth_bindings})
 	if era == .Future {

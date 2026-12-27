@@ -105,6 +105,7 @@ textured_init :: proc(t: ^Textured) {
 		case .Cut_Out: fragment = "cut_out"
 		case .Leaves:  fragment = "leaves"
 		case .Steel:   fragment = "steel"
+		case .Glass, .Two_Sided_Glass: fragment = "glass"
 		}
 		pipeline = create_pipeline(
 			STATION_SHADER + RUIN_SHADER + #load("scans.wgsl", string) + #load("leaves.wgsl", string) + #load("textured.wgsl", string),

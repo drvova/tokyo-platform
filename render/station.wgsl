@@ -80,6 +80,24 @@ struct Placement {
 @group(0) @binding(17) var banks: texture_2d<f32>; // How far inside a puddle, in meters.
 @group(0) @binding(18) var tiled: sampler; // For generated maps.
 
+// A diffuse color as a whole number that half a float holds exactly, for bounces.wgsl to know
+// what it lights. It goes in the alpha of what is drawn, which nothing else reads. One or less
+// is for what has none. The noise hides the steps, as each frame has its own.
+fn pack_color(color: vec3f, pixel: vec2f) -> f32 {
+  let steps = vec3f(15, 15, 7);
+  let c = floor(sqrt(saturate(color)) * steps + pixel_noise(pixel + 5.588238 * floor(fract(frame.time) * 60)));
+  return dot(min(c, steps), vec3f(128, 8, 1));
+}
+
+fn unpack_color(packed: f32) -> vec3f {
+  if (packed <= 1) {
+    return vec3f();
+  }
+  let bits = u32(packed + .5);
+  let c = vec3f(vec3u(bits >> 7, (bits >> 3) & 15, bits & 7)) / vec3f(15, 15, 7);
+  return c * c;
+}
+
 // Interleaved gradient noise, which any few neighboring pixels spread evenly.
 fn pixel_noise(pixel: vec2f) -> f32 {
   return fract(52.9829189 * fract(dot(pixel, vec2f(.06711056, .00583715))));
@@ -349,6 +367,11 @@ fn leaving(s: Surface, light: Lit, clip: vec4f) -> vec3f {
     discard;
   }
   return add_fog(eclipsed(s, light) + (s.emission + button_light(s.position)) * electricity(s.position), clip);
+}
+
+// What a surface looks like in `color`, with what the light around it can color.
+fn seen_surface(color: vec3f, s: Surface, clip: vec4f) -> vec4f {
+  return vec4f(color, pack_color(s.color * (1 - s.metalness), clip.xy));
 }
 
 // Light reflected towards the eye by daylight, in the sunlight `arriving`.

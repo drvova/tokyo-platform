@@ -51,6 +51,7 @@ build :: proc(train_nose: f32, obstacle: proc(model.Obstacle)) -> f32 {
 	case .Station_Light:
 		lamps_place(model.lamps[:])
 		shadows_draw(&r.shadows, .Present)
+		bounces_fill(&r.bounces, .Present)
 		reflect_station(.Present, train_nose)
 		for o in model.obstacles {
 			obstacle(o)
@@ -61,6 +62,7 @@ build :: proc(train_nose: f32, obstacle: proc(model.Obstacle)) -> f32 {
 		steps = build_meshes(b, .Ruins)
 	case .Ruin_Light:
 		shadows_draw(&r.shadows, .Future)
+		bounces_fill(&r.bounces, .Future)
 		reflect_station(.Future, train_nose)
 		b.scene = {}
 	case .Train:
@@ -109,6 +111,9 @@ build_meshes :: proc(b: ^Builder, body: Body) -> int {
 	mesh := model.combine(b.batches[b.step])
 	if body != .Train && !mesh.material.transparent && mesh.material.look != .River_Grass {
 		cast_shadow(mesh)
+	}
+	if body != .Train {
+		bounces_add(&r.bounces, mesh, .Future if body == .Ruins else .Present)
 	}
 	add_mesh(b, &mesh, body)
 	model.delete_mesh(mesh)
@@ -234,7 +239,12 @@ add_mesh :: proc(b: ^Builder, mesh: ^model.Mesh, body: Body) {
 		cutoff    = f32(material.cutoff) if has_color else -1,
 	}
 	anisotropy := color.anisotropy if has_color else 1
-	plants_add(&r.plants, plant_vertices(mesh^), take_indices(mesh), finish, texture_id(b, material.color_map), anisotropy)
+	rgba := art.read(color.id) if has_color else nil
+	defer delete(rgba)
+	plants_add(
+		&r.plants, plant_vertices(mesh^), take_indices(mesh), finish,
+		texture_id(b, material.color_map), anisotropy, rgba, color.size,
+	)
 }
 
 // The rest of the mesh is free after this.

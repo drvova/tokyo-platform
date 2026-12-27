@@ -21,12 +21,16 @@ Chunk :: struct {
 	using bounds: Bounds,
 	first, count: u32, // Into the indices.
 	turned_away:  bool, // Shows only its back to every eye within `EYES`.
+	hides:        bool, // Has triangles that are worth drawing first, only for their depth.
+	own, coarser: Detail, // Its own, and that of what stands for it. See detail.odin.
 }
 
 View :: struct {
 	planes:        [6][4]f32, // Facing inwards. The fourth is the distance from the origin.
 	floor:         f32, // Nothing below it is drawn.
 	is_among_eyes: bool, // Whether the camera is within `EYES`.
+	eye:           [3]f32,
+	tolerance:     f32, // What cannot be told at a distance of one, in meters.
 }
 
 // Where a visitor's head can be, down to the concourse, and its reflections below the
@@ -84,7 +88,7 @@ distance_to :: proc(b: Bounds, point: [3]f32) -> f32 {
 // The view of a camera at `eye`, where `clip` takes the world to clip space with depth
 // from 0 to 1.
 @(require_results)
-view_of :: proc(clip: matrix[4, 4]f32, eye: [3]f32, floor: f32) -> (v: View) {
+view_of :: proc(clip: matrix[4, 4]f32, eye: [3]f32, floor: f32, tolerance: f32 = 0) -> (v: View) {
 	row :: proc(m: matrix[4, 4]f32, i: int) -> [4]f32 {
 		return {m[i, 0], m[i, 1], m[i, 2], m[i, 3]}
 	}
@@ -92,6 +96,8 @@ view_of :: proc(clip: matrix[4, 4]f32, eye: [3]f32, floor: f32) -> (v: View) {
 	v.planes = {w + x, w - x, w + y, w - y, z, w - z}
 	v.floor = floor
 	v.is_among_eyes = within(EYES, eye)
+	v.eye = eye
+	v.tolerance = tolerance
 	return
 }
 
@@ -103,6 +109,7 @@ moved :: proc(v: View, by: [3]f32) -> View {
 		plane.w += linalg.dot(plane.xyz, by)
 	}
 	v.floor -= by.y
+	v.eye -= by
 	v.is_among_eyes = false
 	return v
 }
@@ -134,12 +141,13 @@ sees_any :: proc(v: View, chunks: []Chunk) -> bool {
 	return ok
 }
 
-// Go on from chunk `at` to the next run of indices in view.
+// Go on from chunk `at` to the next run of indices in view, or of those that hide what is
+// behind them.
 @(require_results)
-next_run :: proc(v: View, chunks: []Chunk, at: ^int) -> (first, count: u32, ok: bool) {
+next_run :: proc(v: View, chunks: []Chunk, at: ^int, only_hiding := false) -> (first, count: u32, ok: bool) {
 	for ; at^ < len(chunks); at^ += 1 {
 		c := chunks[at^]
-		if c.turned_away && v.is_among_eyes || !sees(v, c) {
+		if only_hiding && !c.hides || c.turned_away && v.is_among_eyes || is_fine(v, c.coarser) || !is_fine(v, c.own) || !sees(v, c) {
 			if count > 0 {
 				break
 			}
@@ -161,7 +169,7 @@ whole :: proc(vertices: []$V, indices: []u32, margin: f32) -> []Chunk where intr
 		b = include(b, vertices[index].position)
 	}
 	chunks := make([]Chunk, 1)
-	chunks[0] = {bounds = {b.low - margin, b.high + margin}, count = u32(len(indices))}
+	chunks[0] = {bounds = {b.low - margin, b.high + margin}, count = u32(len(indices)), coarser = COARSEST}
 	return chunks
 }
 
@@ -213,7 +221,13 @@ chop :: proc(vertices: []$V, indices: []u32, margin: f32, can_turn_away: bool) -
 			starts[c][row] = total
 			if size > 0 {
 				box := boxes[c][row]
-				append(&chunks, Chunk{{box.low - margin, box.high + margin}, total, size, row == MOST_ROWS})
+				append(&chunks, Chunk{
+					bounds      = {box.low - margin, box.high + margin},
+					first       = total,
+					count       = size,
+					turned_away = row == MOST_ROWS,
+					coarser     = COARSEST,
+				})
 			}
 			total += size
 		}
@@ -255,13 +269,20 @@ turns_away :: proc(corners: [3][3]f32) -> bool {
 	return linalg.dot(normal, far - a) < -1e-7
 }
 
-// Add the triangles that are worth drawing first, only for their depth. The rest are too
-// small or too far from the platform to hide more than they cost.
-append_occluders :: proc(corners: ^[dynamic][3]f32, vertices: []$V, indices: []u32) where intrinsics.type_has_field(V, "position") {
+// Whether a triangle is worth drawing first, only for its depth. The rest are too small or
+// too far from the platform to hide more than they cost.
+@(private, require_results)
+hides :: proc(corners: [3][3]f32) -> bool {
 	LEAST_AREA :: .05 // Square meters.
+	a := corners[0]
+	return abs(a.x) <= 16 && abs(a.z) <= 80 && linalg.length(linalg.cross(corners[1] - a, corners[2] - a)) >= 2 * LEAST_AREA
+}
+
+// Add the triangles that hide what is behind them.
+append_occluders :: proc(corners: ^[dynamic][3]f32, vertices: []$V, indices: []u32) where intrinsics.type_has_field(V, "position") {
 	for i := 0; i < len(indices); i += 3 {
 		a, b, c := vertices[indices[i]].position, vertices[indices[i + 1]].position, vertices[indices[i + 2]].position
-		if abs(a.x) <= 16 && abs(a.z) <= 80 && linalg.length(linalg.cross(b - a, c - a)) >= 2 * LEAST_AREA {
+		if hides({a, b, c}) {
 			append(corners, a, b, c)
 		}
 	}

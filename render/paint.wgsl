@@ -42,12 +42,16 @@ fn stud(@location(0) position: vec3f, instance: Instance, @location(5) normal_me
 }
 
 @fragment
+fn hide() {}
+
+@fragment
 fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let normal = normalize(in.normal) * select(-1., 1., front);
   let plain = Surface(in.position, normal, normal, in.color, in.finish.x, in.finish.y, vec3f());
   let s = scanned(plain, in.position - placement.origin, in.scan, 1);
   if (frame.is_future != 0) {
-    return vec4f(shade(ruined(s, false), in.clip), 1);
+    let old = ruined(s, false);
+    return seen_surface(shade(old, in.clip), old, in.clip);
   }
   let facing = abs(normal);
   let along = in.position.z - placement.origin.z;
@@ -70,5 +74,6 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
     color = mix(color, vec3f(.106, .056, .027), pitting * .4 * (1 - metalness * .6));
     roughness = clamp(roughness + pitting * .25 + (1 - cracks) * .22, .08, .98);
   }
-  return vec4f(shade(Surface(in.position, normal, s.normal, color, roughness, metalness, in.color * in.glow), in.clip), 1);
+  let worn = Surface(in.position, normal, s.normal, color, roughness, metalness, in.color * in.glow);
+  return seen_surface(shade(worn, in.clip), worn, in.clip);
 }

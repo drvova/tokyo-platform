@@ -71,6 +71,12 @@ fn surface(in: Varyings, base: vec4f, front: bool) -> Surface {
 
 @fragment
 fn solid(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+  let s = surface(in, textureSample(color_map, texels, in.uv), front);
+  return seen_surface(shade(s, in.clip), s, in.clip);
+}
+
+@fragment
+fn glass(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(color_map, texels, in.uv);
   return vec4f(shade(surface(in, base, front), in.clip), base.a * finish.opacity);
 }
@@ -78,11 +84,12 @@ fn solid(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f
 @fragment
 fn cut_out(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(color_map, texels, in.uv);
-  let color = shade(surface(in, base, front), in.clip);
+  let s = surface(in, base, front);
+  let color = shade(s, in.clip);
   if (base.a <= finish.cutoff) {
     discard;
   }
-  return vec4f(color, 1);
+  return seen_surface(color, s, in.clip);
 }
 
 // Cut-out leaves that also let light through from behind.
@@ -94,7 +101,7 @@ fn leaves(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4
   if (base.a <= finish.cutoff) {
     discard;
   }
-  return vec4f(color, 1);
+  return seen_surface(color, s, in.clip);
 }
 
 // Smooth noise from 0 to 1, with a value for each whole number.
@@ -137,5 +144,5 @@ fn steel(in: Varyings) -> @location(0) vec4f {
   s.emission = s.color * in.uv.y * LED;
   var light = reflected(s, sunlight(s.position, s.position + s.normal * .008, in.clip.xy));
   light.bounce *= in.uv.x;
-  return vec4f(leaving(s, light, in.clip), 1);
+  return seen_surface(leaving(s, light, in.clip), s, in.clip);
 }
