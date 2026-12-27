@@ -44,7 +44,7 @@ Look :: enum {
 	Edge,
 	Enamel,
 	Steel, // Brushed, inside a machine. See `tray_geometry`.
-	Facade, // One plane for each bay, with windows where its map has little roughness.
+	Facade, // One part for each bay, with windows where its map has little roughness.
 	Crown,
 	Ground_Cover,
 	River_Grass,

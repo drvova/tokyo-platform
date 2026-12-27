@@ -2,6 +2,7 @@
 package model
 
 import "core:math"
+import "core:math/linalg"
 
 AGED :: Paint{0x605b52, .92, .015, 0}
 RUST :: Paint{0x6e432b, .83, .31, 0}
@@ -53,10 +54,14 @@ sleepers :: proc(group: ^Node, x: f64) {
 	rand := Random(43299)
 	for i in -288 ..< 288 {
 		z := (f64(i) + .5) * .625
-		box(group, TIES[pick(&rand, 3)], x, -1.365, z, 2.08, .16, .246, 0, (random(&rand) - .5) * .019)
+		tie := TIES[pick(&rand, 3)]
+		yaw := (random(&rand) - .5) * .019
 		if abs(z) > 61 {
+			box(group, tie, x, -1.365, z, 2.08, .16, .246, 0, yaw)
 			continue
 		}
+		shape := Carving(int(Carving.Sleeper_1) + pick(&rand, SLEEPERS))
+		put(group, carving(shape), tie, {x, -1.365, z}, {0, yaw + math.PI * f64(pick(&rand, 2)), 0})
 		for direction in ([?]f64{-1, 1}) {
 			base := x + direction * .5675
 			box(group, OIL, base, -1.274, z, .325, .024, .187)
@@ -66,6 +71,35 @@ sleepers :: proc(group: ^Node, x: f64) {
 				rod(group, RUST, bx, -1.244, z, bx, -1.207, z, .024, 6)
 			}
 		}
+	}
+}
+
+// Loose stones that stand out of the bed, away from the sleepers and rails.
+stones :: proc(group: ^Node, x: f64) {
+	TONES :: [?]Color{0x4d4e4d, 0x5a5958, 0x545049, 0x74726c}
+	dice := Random(52642)
+	for tone in TONES {
+		heap := new_mold()
+		for _ in 0 ..< 1100 {
+			at := [3]f64{x + (random(&dice) - .5) * 3.1, 0, (random(&dice) - .5) * 112}
+			is_by_sleeper := abs(at.z / .625 - math.floor(at.z / .625) - .5) * .625 < .15 && abs(at.x - x) < 1.07
+			if is_by_sleeper || abs(abs(at.x - x) - .5675) < .09 {
+				continue
+			}
+			size := .021 + .021 * random(&dice)
+			at.y = -1.357 + size * .25 * random(&dice)
+			turn := rotation(&Node{angles = {random(&dice), random(&dice), random(&dice)} * math.TAU})
+			stone := carving(Carving(pick(&dice, STONES)))
+			base := u32(len(heap.positions))
+			for position, i in stone.positions {
+				append(&heap.positions, narrow(linalg.quaternion_mul_vector3(turn, widen(position)) * size + at))
+				append(&heap.normals, narrow(linalg.quaternion_mul_vector3(turn, widen(stone.normals[i]))))
+			}
+			for index in stone.indices {
+				append(&heap.indices, base + index)
+			}
+		}
+		put(group, cast_mold(heap), Paint{tone, .95, .02, 0}, 0)
 	}
 }
 
@@ -146,6 +180,7 @@ build_track :: proc(group: ^Node) {
 		}
 		rails(group, x)
 		sleepers(group, x)
+		stones(group, x)
 		equipment(group, side)
 	}
 }

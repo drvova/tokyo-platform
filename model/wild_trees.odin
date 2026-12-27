@@ -69,9 +69,28 @@ fan_geometry :: proc(variant: int, near: bool) -> ^Geometry {
 	return cast_mold(m)
 }
 
+// The path as a curve through its points, with `steps` from one to the next.
+@(private="file", require_results)
+bent :: proc(path: [][3]f64, steps: int) -> [][3]f64 {
+	curve := make([dynamic][3]f64, 0, len(path) * steps, context.temp_allocator)
+	last := len(path) - 1
+	for i in 0 ..< last {
+		a, b, c, d := path[max(i - 1, 0)], path[i], path[i + 1], path[min(i + 2, last)]
+		for step in 0 ..< steps {
+			append(&curve, linalg.catmull_rom(a, b, c, d, f64(step) / f64(steps)))
+		}
+	}
+	append(&curve, path[last])
+	return curve[:]
+}
+
 // A stem with a wavy outline that gets thinner along its path.
 @(private="file")
 limb :: proc(grove: ^Grove, path: [][3]f64, base, tip: f64, sides: int) {
+	path, sides := path, sides
+	if base > .15 {
+		path, sides = bent(path, 5), sides * 3
+	}
 	m := new_mold()
 	// The bark is a meter wide. It has to meet itself, and is finer on what is thinner.
 	girth := math.TAU * base

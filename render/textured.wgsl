@@ -175,26 +175,22 @@ fn cut_out(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec
 fn rooms(in: Varyings) -> @location(0) vec4f {
   const TILES = 8.; // Along each side of the map. See `facade_tiles` in model/tiles.odin.
   const LAMPS = .86;
-  // Never into the next tile.
-  let tile = floor(in.uv * TILES);
-  let uv = clamp(sunk_in(in), (tile + .002) / TILES, (tile + .998) / TILES);
-  let dx = dpdx(in.uv);
-  let dy = dpdy(in.uv);
-  let base = color_at(in, uv);
-  let lit = textureSampleGrad(glow_map, texels, uv, dx, dy).r;
-  let measured = textureSampleGrad(roughness_map, texels, uv, dx, dy);
+  let base = textureSample(color_map, texels, in.uv);
+  let lit = textureSample(glow_map, texels, in.uv).r;
+  let measured = textureSample(roughness_map, texels, in.uv);
   let across = fwidth(in.uv) * TILES;
-  var s = surface(in, uv, base, true);
-  let glass = smoothstep(.25, .42, measured.b);
+  var s = surface(in, in.uv, base, true);
+  // Sills and heads lie flat, and are never glass.
+  let glass = smoothstep(.25, .42, measured.b) * step(abs(s.geometry_normal.y), .5);
   if (glass > 0) {
     let normal = s.geometry_normal;
     let ray = normalize(s.position - frame.eye);
     let right = normalize(cross(vec3f(0, 1, 0), normal));
-    let row = floor((1 - uv.y) * TILES);
+    let row = floor((1 - in.uv.y) * TILES);
     let is_office = row == 1 || row == 3 || row == 6;
     // Nobody is left in 2126.
     let is_lit = smoothstep(.02, .2, lit) * f32(finish.wear == 0);
-    let room = room_behind(fract(uv * TILES), vec3f(dot(ray, right), ray.y, max(-dot(ray, normal), .02)),
+    let room = room_behind(fract(in.uv * TILES), vec3f(dot(ray, right), ray.y, max(-dot(ray, normal), .02)),
       round(in.glow), is_office, is_lit, max(across.x, across.y));
     s.color = mix(s.color, room.color, glass);
     s.normal = normalize(mix(s.normal, normal, glass));
