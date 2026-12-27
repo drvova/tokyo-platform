@@ -4,6 +4,7 @@ package sim
 import "core:math"
 import "core:testing"
 
+import "../benches"
 import "../stairs"
 import "../vending"
 
@@ -293,12 +294,15 @@ a_drink_is_bought_once_and_drunk_once :: proc(t: ^testing.T) {
 	testing.expect_value(t, key_press(world, .Q), Action.Drink)
 	world_use(world)
 	world_use(world) // Impatient.
-	heard := wait(world, 1.2)
-	testing.expect_value(t, heard, [Drink_Sound]int{.Paid = 1, .Dropped = 1, .Opened = 0, .Gulped = 0})
-	testing.expect(t, world.output.offer == nil && world.output.carried == nil)
+	heard := wait(world, .4)
+	testing.expect(t, world.output.carried == nil, "it is still in the rack")
+	heard += wait(world, .8)
+	testing.expect_value(t, heard, #partial [Drink_Sound]int{.Paid = 1, .Released = 1, .Opened = 0, .Gulped = 0})
+	testing.expect(t, world.output.offer == nil && !world.output.can_drink)
+	testing.expect_value(t, world.output.carried.?.loose, 1)
 	testing.expect_value(t, world.output.card, vending.FIRST_BALANCE - bought.price)
-	_ = wait(world, 1.3)
-	testing.expect_value(t, world.output.carried.?, Carried{bought.drink, false})
+	_ = wait(world, 2.3)
+	testing.expect_value(t, world.output.carried.?, Carried{drink = bought.drink, left = 1})
 	testing.expect_value(t, world.output.hands.raised, 1)
 	testing.expect(t, world.output.can_drink)
 
@@ -307,9 +311,18 @@ a_drink_is_bought_once_and_drunk_once :: proc(t: ^testing.T) {
 	world.timeline.age, world.timeline.future = 1, true
 	_ = wait(world, 1)
 	testing.expect(t, world.output.can_drink)
-	world_drink(world)
-	heard = wait(world, 4)
-	testing.expect_value(t, heard, [Drink_Sound]int{.Paid = 0, .Dropped = 0, .Opened = 1, .Gulped = 3})
+	// The seal of a bottle breaks once, and its cap goes back on until it is empty.
+	testing.expect(t, bought.drink not_in vending.CANS)
+	for serving in 1 ..= SERVINGS {
+		world_drink(world)
+		heard = wait(world, 6.5)
+		testing.expect_value(t, heard, #partial [Drink_Sound]int{.Paid = 0, .Released = 0, .Opened = int(serving == 1), .Gulped = 3})
+		if serving < SERVINGS {
+			c := world.output.carried.?
+			testing.expect(t, abs(c.left - (1 - f64(serving) / SERVINGS)) < 1e-9 && c.turned == 0 && c.uncapped == 0)
+			testing.expect(t, world.output.can_drink)
+		}
+	}
 	testing.expect(t, world.output.carried == nil && !world.output.can_drink)
 }
 
@@ -321,11 +334,12 @@ a_drink_waits_in_the_tray :: proc(t: ^testing.T) {
 	at := world.player.position
 	world.player.position.y += 5
 	heard := wait(world, 6)
-	testing.expect_value(t, heard[.Dropped], 1)
-	testing.expect(t, world.output.carried == nil)
+	testing.expect_value(t, heard[.Released], 1)
+	testing.expect_value(t, world.output.carried.?.loose, 1)
+	testing.expect_value(t, world.output.crouch, 0)
 	world.player.position = at
-	_ = wait(world, 1)
-	testing.expect(t, world.output.carried != nil)
+	_ = wait(world, 2.5)
+	testing.expect(t, world.output.can_drink)
 	world_restart(world)
 	_ = wait(world, .1)
 	testing.expect(t, world.output.carried == nil)
@@ -343,7 +357,8 @@ more_drinks_go_into_the_bag :: proc(t: ^testing.T) {
 		look_at(world, 0, {1, i})
 		drink = world.output.offer.?.drink
 		world_use(world)
-		_ = wait(world, 2.5)
+		_ = wait(world, 4)
+		testing.expect(t, world.output.can_drink)
 		testing.expect_value(t, world.output.carried.?.drink, drink)
 	}
 	card := world.output.card
@@ -353,8 +368,11 @@ more_drinks_go_into_the_bag :: proc(t: ^testing.T) {
 	testing.expect_value(t, world.output.card, card)
 	#reverse for drink in bought {
 		testing.expect_value(t, world.output.carried.?.drink, drink)
-		world_drink(world)
-		_ = wait(world, 4.2)
+		for world.output.carried != nil && world.output.carried.?.drink == drink {
+			world_drink(world)
+			_ = wait(world, 1)
+		}
+		_ = wait(world, .6)
 	}
 	testing.expect(t, world.output.carried == nil)
 }
@@ -368,6 +386,14 @@ the_card_pays_until_it_is_empty :: proc(t: ^testing.T) {
 	testing.expect_value(t, world.output.offer.?.kind, type_of(vending.Offer{}.kind).Too_Dear)
 	world_use(world)
 	testing.expect_value(t, world.purchase.card, 100)
+	// The machine says so.
+	aimed := world.output.button.?
+	testing.expect_value(t, wait(world, .4), #partial [Drink_Sound]int{.Refused = 1})
+	pressed := world.output.button.?
+	testing.expect(t, pressed.is_refused && pressed.pressed > .9 && aimed.pressed == 0 && pressed.at == aimed.at)
+	_ = wait(world, 1)
+	testing.expect_value(t, world.output.button.?, aimed)
+	testing.expect(t, world.output.offer != nil && world.output.carried == nil)
 
 	for m in vending.ticket_machines {
 		p := &world.player
@@ -378,7 +404,7 @@ the_card_pays_until_it_is_empty :: proc(t: ^testing.T) {
 		testing.expect_value(t, world.output.offer.?, vending.Offer{kind = .Top_Up, price = vending.TOP_UP})
 		before := world.purchase.card
 		world_use(world)
-		heard := wait(world, 1)
+		heard := wait(world, 1.5)
 		testing.expect_value(t, heard[.Paid], 1)
 		testing.expect_value(t, world.output.card, before + vending.TOP_UP)
 	}
@@ -401,10 +427,11 @@ streaming_players_can_buy_and_drink :: proc(t: ^testing.T) {
 	testing.expect(t, ok && offer.kind == .Sale)
 	testing.expect_value(t, key_press(world, .E), Action.Use)
 	world_use(world)
-	_ = wait(world, 2.5)
+	_ = wait(world, 3.5)
 	testing.expect_value(t, world.output.carried.?.drink, offer.drink)
+	testing.expect(t, world.output.can_drink)
 	world_drink(world)
-	testing.expect_value(t, wait(world, 4)[.Gulped], 3)
+	testing.expect_value(t, wait(world, 6.5)[.Gulped], 3)
 }
 
 // Shares must not jump from one frame to the next, or the hands would.
@@ -414,8 +441,9 @@ hands_move_smoothly :: proc(t: ^testing.T) {
 	defer free(world)
 	world_use(world)
 	last: Hands
+	last_carried: Maybe(Carried)
 	emptied := 0
-	for frame in 0 ..< 60 * 13 {
+	for frame in 0 ..< 60 * 45 {
 		if world.purchase.stage == .Held {
 			if emptied == 0 && world.purchase.bagged == 0 {
 				world_use(world)
@@ -437,7 +465,180 @@ hands_move_smoothly :: proc(t: ^testing.T) {
 		}) {
 			testing.expectf(t, abs(change) < .09, "%v to %v at %v", last, now, frame)
 		}
-		last = now
+		testing.expectf(t, abs(now.twist - last.twist) < .3 || max(now.opening, last.opening) < .06, "%v to %v at %v", last, now, frame)
+		if c, ok := world.output.carried.?; ok {
+			if l, was := last_carried.?; was && l.drink == c.drink && c.left <= l.left {
+				testing.expectf(t, l.left - c.left < .02 && abs(c.turned - l.turned) < .1 && abs(c.uncapped - l.uncapped) < .25, "%v to %v", l, c)
+			}
+			// It only turns in closed fingers, and never comes off before it is all unscrewed.
+			testing.expect(t, c.uncapped == 0 || c.turned == 1)
+			if l, was := last_carried.?; was && l.turned != c.turned {
+				testing.expectf(t, max(now.gripping, last.gripping) > .9 && now.opening > .99, "%v turns %v", now, c)
+			}
+		}
+		last, last_carried = now, world.output.carried
 	}
 	testing.expect(t, emptied >= 2 && world.purchase.stage == .None)
+}
+
+// It stays open, and is empty before it is thrown away.
+@(test)
+a_can_is_torn_open_before_it_is_drunk :: proc(t: ^testing.T) {
+	world := customer()
+	defer free(world)
+	world.purchase.stage, world.purchase.held = .Held, {.Black_Coffee, 1}
+	world_update(world, 0, 0)
+	world_drink(world)
+	last := Carried{drink = .Black_Coffee, left = 1}
+	highest: f64
+	opened, gulped: int
+	for frame in 0 ..< 5 * 60 {
+		world_update(world, FRAME, f64(frame) * FRAME)
+		opened += int(.Opened in world.output.drink_sounds)
+		gulped += int(.Gulped in world.output.drink_sounds)
+		c := world.output.carried.? or_break
+		h := world.output.hands
+		testing.expect(t, c.torn >= last.torn && c.left <= last.left && c.uncapped == 0)
+		testing.expect(t, c.lifted == 0 || h.opening == 1, "the finger is on the tab while it moves")
+		testing.expect(t, c.torn == last.torn || c.lifted > 0, "only the tab opens it")
+		testing.expect(t, c.left == last.left || c.torn == 1 && h.opening == 0 && h.sipping > .99)
+		highest = max(highest, c.lifted)
+		last = c
+	}
+	testing.expect(t, highest > .99 && last.left == 0 && last.torn == 1)
+	testing.expect_value(t, [2]int{opened, gulped}, [2]int{1, 3})
+	testing.expect(t, world.output.carried == nil)
+}
+
+// Somebody before a seat who looks at it.
+@(private = "file")
+visitor :: proc(seat: benches.Seat, mode := Mode.First_Person) -> ^World {
+	world := new(World)
+	world_init(world)
+	world.input.fov = 61
+	for z in benches.places {
+		length := benches.SEATS * benches.PITCH + .11
+		append(&world.obstacles, Obstacle{0, z, benches.HALF_DEPTH, length / 2, benches.HEIGHT, 0})
+	}
+	p := &world.player
+	front := benches.front_of(seat)
+	p.position = front + {seat.side * .35, .2}
+	low, high := benches.room_of(seat)
+	middle := (low + high) / 2
+	p.aim = math.atan2(p.position.x - middle.x, p.position.y - middle.z)
+	p.tilt = -math.atan2(EYE_HEIGHT - middle.y, math.hypot(p.position.x - middle.x, p.position.y - middle.z)) - .134
+	p.yaw, p.pitch, p.facing = p.aim, p.tilt, p.aim
+	world.chase.mode = mode
+	publish_mode(world)
+	chase_restart(&world.chase)
+	world_update(world, 0, 0)
+	return world
+}
+
+@(test)
+every_seat_can_be_sat_on_and_left :: proc(t: ^testing.T) {
+	for _, bench in benches.places {
+		for i in 0 ..< 2 * benches.SEATS {
+			seat := benches.Seat{bench, i / 2, 1 if i % 2 == 1 else -1}
+			world := visitor(seat)
+			defer free(world)
+			found, offer := seat_aim(world)
+			testing.expectf(t, offer == .Sit && found == seat && world.output.seat_offer == .Sit, "%v: %v %v", seat, offer, found)
+			// The key that brought them here may still be down.
+			world.input.forward = 1
+			world_use(world)
+			_ = wait(world, .2)
+			world.input.forward = 0
+			eyes := world.output.camera_y
+			_ = wait(world, 2.6)
+			testing.expectf(t, world.sitting.stage == .Seated && world.output.seat_offer == .Rise, "%v: %v", seat, world.sitting)
+			testing.expect(t, abs(eyes - world.output.camera_y - SEATED_DROP) < .02)
+			low, high := benches.room_of(seat)
+			testing.expect(t, world.output.camera_x > low.x && world.output.camera_x < high.x && abs(world.output.camera_z - (low.z + high.z) / 2) < .05)
+			// They look out from it.
+			testing.expect(t, -math.sin(world.output.camera_yaw) * seat.side > .99)
+			if i % 2 == 0 {
+				world_use(world)
+			} else {
+				world.input.strafe = 1
+			}
+			_ = wait(world, 1.5)
+			world.input.strafe = 0
+			p := world.player.position
+			testing.expectf(t, world.sitting.stage == .None && world.output.seated == 0, "%v: %v", seat, world.sitting)
+			testing.expect(t, constrain(world.obstacles[:], p, 0) == p && seat.side * p.x > benches.HALF_DEPTH)
+		}
+	}
+}
+
+@(test)
+seats_are_only_for_whoever_can_use_them :: proc(t: ^testing.T) {
+	seat := benches.Seat{0, 2, -1}
+	testing.expect(t, benches.is_missing(seat))
+	world := visitor(seat)
+	defer free(world)
+	world_use(world)
+	_ = wait(world, 3)
+	testing.expect_value(t, world.output.seated, 1)
+	testing.expect(t, purchase_offers_nothing(world))
+	// It is gone a hundred years later.
+	world.timeline.age, world.timeline.future = 1, true
+	_ = wait(world, 1)
+	testing.expect_value(t, world.output.seated, 0)
+	testing.expect(t, world.output.seat_offer != .Rise)
+	aim, offer := seat_aim(world)
+	testing.expect(t, offer == .None || !benches.is_missing(aim))
+
+	// Something in the way ends it.
+	other := visitor({2, 2, 1})
+	defer free(other)
+	// A drink that they left in a tray does not.
+	other.purchase.stage = .Paid
+	front := benches.front_of({2, 2, 1})
+	append(&other.obstacles, Obstacle{front.x, front.y, .1, .1, 2, 0})
+	world_use(other)
+	testing.expect(t, other.sitting.stage == .Coming)
+	_ = wait(other, 3.2)
+	testing.expect(t, other.sitting.stage == .None && other.output.seated == 0)
+
+	purchase_offers_nothing :: proc(w: ^World) -> bool {
+		_, ok := purchase_aim(w)
+		return !ok
+	}
+}
+
+// Nothing about it may jump, whatever the view.
+@(test)
+sitting_down_is_smooth :: proc(t: ^testing.T) {
+	for mode in Mode {
+		world := visitor({3, 1, 1}, mode)
+		defer free(world)
+		world_use(world)
+		if mode == .Stream {
+			w := world
+			w.sitting = {seat = {3, 1, 1}}
+			sit_stage(&w.sitting, .Coming)
+		}
+		lens: [3]f64
+		facing, seated: f64
+		for frame in 0 ..< 60 * 5 {
+			if frame == 200 {
+				world_use(world)
+			}
+			world_update(world, FRAME, f64(frame) * FRAME)
+			o := &world.output
+			now := [3]f64{o.camera_x, o.camera_y, o.camera_z}
+			if frame > 0 {
+				step := now - lens
+				moved := math.sqrt(step.x * step.x + step.y * step.y + step.z * step.z)
+				testing.expectf(t, moved < .07, "%v moved %v at %v", mode, moved, frame)
+				testing.expectf(t, abs(o.facing - facing) < .12 && abs(o.seated - seated) < .05, "%v at %v", mode, frame)
+			}
+			if frame == 199 {
+				testing.expectf(t, o.seated == 1, "%v: %v", mode, world.sitting)
+			}
+			lens, facing, seated = now, o.facing, o.seated
+		}
+		testing.expect(t, world.sitting.stage == .None)
+	}
 }

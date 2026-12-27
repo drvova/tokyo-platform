@@ -98,10 +98,10 @@ draw :: proc(pass: wgpu.RenderPassEncoder, vertices, copies: u32, first_copy: u3
 }
 
 @(private)
-draw_indexed :: proc(pass: wgpu.RenderPassEncoder, indices, copies: u32, first: u32 = 0) {
+draw_indexed :: proc(pass: wgpu.RenderPassEncoder, indices, copies: u32, first: u32 = 0, first_copy: u32 = 0) {
 	r.stats.draws += 1
 	r.stats.triangles += indices / 3 * copies
-	wgpu.RenderPassEncoderDrawIndexed(pass, indices, copies, first, 0, 0)
+	wgpu.RenderPassEncoderDrawIndexed(pass, indices, copies, first, 0, first_copy)
 }
 
 last_stats :: proc() -> Stats {

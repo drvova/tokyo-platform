@@ -8,6 +8,7 @@ import "../vending"
 
 CHALK :: Paint{0xe2e1d8, .37, .25, 0}
 SILVER :: Paint{0xb2b8b7, .28, .7, 0}
+BRUSHED :: Paint{0xc9cdcb, .42, .3, 0} // The lid of a can, also in the shade.
 TRIM :: Paint{0x555958, .45, .56, 0}
 DARK :: Paint{0x1f2424, .4, .18, 0}
 AQUA :: Paint{0x1287a5, .32, .28, 0}
@@ -15,7 +16,7 @@ ACCENT :: Paint{0xff9816, .28, .12, .34}
 GLOW :: Paint{0xe2f9fe, .5, .08, 1.42}
 
 Drink :: struct {
-	bottle: ^Geometry, // With its label out of twelve.
+	bottle: ^Geometry, // Its label out of twelve.
 	liquid: Paint,
 }
 
@@ -24,24 +25,12 @@ Art :: struct {
 	prices:                    [enum {Cold, Hot}]^Material,
 	ic, logo, advert, info:    ^Material,
 	labels, glass:             ^Material,
+	steel, flap, flap_edge:    ^Material,
+	tray:                      ^Geometry,
 	drinks:                    [vending.Drink]Drink,
 }
 
 machine_art :: proc() -> Art {
-	LIQUIDS :: [vending.Drink]Color{
-		.Water        = 0xb3dbed,
-		.Green_Tea    = 0xb1a12e,
-		.Strong_Tea   = 0x9e8b1d,
-		.Soda         = 0x9de1ff,
-		.Black_Coffee = 0x1b1611,
-		.Latte        = 0xbf7d38,
-		.Apple        = 0xff9915,
-		.Lemon        = 0xffd839,
-		.Coffee       = 0x312113,
-		.Cola         = 0x2a1511,
-		.Sport        = 0xb2dcdf,
-		.Black_Tea    = 0xd87b23,
-	}
 	art := Art{
 		prices = {.Cold = label(.Prices_Cold, .48), .Hot = label(.Prices_Hot, .48)},
 		ic     = label(.Ic_Reader, .64),
@@ -56,21 +45,35 @@ machine_art :: proc() -> Art {
 			metalness   = .26,
 			transparent = true,
 		}),
+		steel     = new_material({tint = {.56, .55, .53}, roughness = .3, metalness = 1, look = .Steel}),
+		flap      = new_material({tint = linear(0x8fa3a6), opacity = .16, roughness = .12, transparent = true}),
+		flap_edge = new_material({tint = linear(0x20292b), opacity = .93, roughness = .35, transparent = true}),
+		tray      = tray_geometry(),
 	}
 	art.labels.roughness = .28
-	for liquid, kind in LIQUIDS {
-		art.drinks[kind] = {labeled(kind, 12), {liquid, .145, .21, .45}}
+	for liquid, kind in vending.liquids {
+		art.drinks[kind] = {labeled(kind, 12), {Color(liquid.color), .145, .21, .45}}
 	}
 	return art
 }
 
-// The label of a drink, bent around it, out of the picture with all twelve.
+CAN_LABEL :: [2]f64{.024, .134}
+
+label_of :: proc(kind: vending.Drink) -> [2]f64 {
+	return CAN_LABEL if kind in vending.CANS else vending.LABEL
+}
+
+// The label of a drink, bent around it, out of the picture with all twelve. That of a bottle is
+// the middle of the picture.
 labeled :: proc(kind: vending.Drink, sides: int) -> ^Geometry {
 	i := int(kind)
-	bottle := cylinder_geometry(vending.DRINK_RADIUS, vending.DRINK_RADIUS, .11, sides, open = true, start = -math.PI)
+	span := label_of(kind)
+	height := span[1] - span[0]
+	bottle := cylinder_geometry(vending.DRINK_RADIUS, vending.DRINK_RADIUS, height, sides, open = true, start = -math.PI)
+	share := height / (CAN_LABEL[1] - CAN_LABEL[0])
 	for &uv in bottle.uvs {
 		u := (f64(i % 4) + .004 + f64(uv.x) * .992) / 4
-		v := (f64(2 - i / 4) + .004 + f64(uv.y) * .992) / 3
+		v := (f64(2 - i / 4) + .004 + (.5 + (f64(uv.y) - .5) * share + (1 - share) * .07) * .992) / 3
 		uv = {f32(u), f32(v)}
 	}
 	return bottle
@@ -81,39 +84,68 @@ pour :: proc(g: ^Node, art: Art, kind: vending.Drink, at: [3]f64, turn := 0.0) {
 	x, y, z := expand_values(at)
 	is_can := kind in vending.CANS
 	drink := art.drinks[kind]
-	put(g, drink.bottle, art.labels, {x, y + .079, z}, {0, turn, 0})
-	rod(g, SILVER if is_can else drink.liquid, x, y + .006, z, x, y + .025, z, .031, 12)
-	rod(g, SILVER if is_can else drink.liquid, x, y + .133, z, x, y + (vending.CAN_HEIGHT if is_can else .168), z, .031, 12)
+	span := label_of(kind)
+	put(g, drink.bottle, art.labels, {x, y + (span[0] + span[1]) / 2, z}, {0, turn, 0})
+	rod(g, SILVER if is_can else drink.liquid, x, y + .006, z, x, y + span[0] + .001, z, .031, 12)
+	rod(g, SILVER if is_can else drink.liquid, x, y + span[1] - .001, z, x, y + (vending.CAN_HEIGHT if is_can else .168), z, .031, 12)
 	if !is_can {
 		rod(g, drink.liquid, x, y + .167, z, x, y + .18, z, .023)
 		rod(g, AQUA if kind == .Green_Tea else CHALK, x, y + .18, z, x, y + vending.BOTTLE_HEIGHT, z, .015)
 	}
 }
 
-// One to look at from close by, that stands on the origin.
-pour_finely :: proc(g: ^Node, art: Art, kind: vending.Drink) {
+// The tab of a can: a ring for the finger, on the side away from the mouth, and a nose that
+// presses the mouth open.
+@(private="file")
+pour_tab :: proc(g: ^Node) {
+	Y, THICK, HALF :: vending.CAN_LID + .0011, .0009, .0066
+	STEPS :: 10
+	// Twice as long as wide, all the way round.
+	NOSE, BEND :: .0035, vending.TAB_REACH - HALF
+	outline: [2 * STEPS + 2][3]f64
+	for i in 0 ..= STEPS {
+		sin, cos := math.sincos(f64(i) / STEPS * math.PI)
+		outline[i] = {-BEND - HALF * sin, Y, HALF * cos}
+		outline[STEPS + 1 + i] = {NOSE + .6 * HALF * sin, Y, -HALF * cos}
+	}
+	for at, i in outline {
+		next := outline[(i + 1) % len(outline)]
+		rod(g, BRUSHED, at.x, at.y, at.z, next.x, next.y, next.z, THICK)
+	}
+	box(g, BRUSHED, .0014, Y, 0, .0085, .0011, 2 * HALF)
+	rod(g, BRUSHED, 0, vending.CAN_LID, 0, 0, Y + .0011, 0, .0026, 16)
+}
+
+// One to look at from close by, that stands on the origin. Its cap, or the tab of a can, goes into
+// `cap`. A bottle is clear, and so is left to the renderer, like the mouth of a can.
+pour_finely :: proc(g, cap: ^Node, art: Art, kind: vending.Drink) {
 	SIDES :: 40
 	Ring :: struct {
 		y, radius: f64,
 	}
 	// From one ring to the next.
-	turned :: proc(g: ^Node, finish: Finish, rings: []Ring) {
+	turned :: proc(g: ^Node, finish: Finish, rings: []Ring, open := false) {
 		for ring, i in rings[1:] {
 			below := rings[i]
-			part := cylinder_geometry(ring.radius, below.radius, ring.y - below.y, SIDES)
+			part := cylinder_geometry(ring.radius, below.radius, ring.y - below.y, SIDES, open)
 			put(g, part, finish, {0, (ring.y + below.y) / 2, 0})
 		}
 	}
-	put(g, labeled(kind, SIDES), art.labels, {0, .079, 0})
+	span := label_of(kind)
+	put(g, labeled(kind, SIDES), art.labels, {0, (span[0] + span[1]) / 2, 0})
 	if kind in vending.CANS {
 		turned(g, SILVER, {{0, .025}, {.004, .027}, {.024, .0318}})
-		turned(g, SILVER, {{.134, .0318}, {.138, .028}, {vending.CAN_HEIGHT, .028}})
+		// The lid lies lower than the rim.
+		turned(g, SILVER, {{.134, .0318}, {.138, .0285}, {.1396, .0285}, {vending.CAN_HEIGHT, .0279}}, open = true)
+		turned(g, SILVER, {{vending.CAN_LID, .0268}, {vending.CAN_HEIGHT, .0279}}, open = true)
+		put(g, cylinder_geometry(.0268, .0268, .001, SIDES), BRUSHED, {0, vending.CAN_LID - .0005, 0})
+		pour_tab(cap)
 		return
 	}
-	liquid := art.drinks[kind].liquid
-	turned(g, liquid, {{0, .027}, {.004, .0305}, {.024, .0318}})
-	turned(g, liquid, {{.134, .0318}, {.146, .031}, {.158, .0275}, {.170, .0205}, {.180, .0145}, {.186, .0135}})
-	turned(g, AQUA if kind == .Green_Tea else CHALK, {{.184, .0152}, {.199, .0152}, {vending.BOTTLE_HEIGHT, .0142}})
+	plastic := AQUA if kind == .Green_Tea else CHALK
+	// The ring that the cap breaks off from stays on the neck.
+	turned(g, plastic, {{.1835, .0149}, {.1862, .0149}}, open = true)
+	turned(cap, plastic, {{.1866, .0152}, {.199, .0152}, {vending.BOTTLE_HEIGHT, .0142}})
 }
 
 drinks :: proc(g: ^Node, art: Art, m: vending.Machine) {
@@ -146,7 +178,11 @@ machine :: proc(parent: ^Node, art: Art, m: vending.Machine) {
 	g := group(parent, at.x, at.y, at.z, m.side * math.PI * .5)
 	body := AQUA if m.is_blue else CHALK
 	slab(g, body, 0, .973, -.05, 1.224, 1.804, .643, .031)
-	slab(g, body, 0, .481, .336, 1.225, .819, .219, .019)
+	// Around the tray.
+	slab(g, body, -.57425, .481, .336, .0765, .819, .219, .019)
+	slab(g, body, .35125, .481, .336, .5225, .819, .219, .019)
+	box(g, body, -.223, .1955, .336, .66, .247, .219)
+	box(g, body, -.223, .6855, .411, .66, .409, .069)
 	box(g, TRIM, 0, .892, .35, 1.198, .009, .194)
 	slab(g, CHALK, 0, 1.793, .356, 1.224, .139, .207, .013)
 	sheet(g, art.logo, 0, 1.794, .46, .895, .124)
@@ -181,12 +217,18 @@ machine :: proc(parent: ^Node, art: Art, m: vending.Machine) {
 	box(g, SILVER, .353, .325, .481, .163, .052, .009, -.18)
 	rod(g, TRIM, .553, .424, .438, .553, .424, .462, .016)
 	box(g, DARK, .553, .424, .463, .004, .019, .006)
-	// Hinged dispensing door and illuminated return marker.
-	slab(g, SILVER, -.223, .392, .461, .689, .223, .043, .016)
-	slab(g, DARK, -.223, .392, .482, .641, .192, .026, .009)
-	box(g, TRIM, -.223, .421, .497, .612, .121, .014, -.11)
-	box(g, SILVER, -.223, .337, .495, .619, .014, .036)
-	box(g, GLOW, -.223, .472, .507, .556, .006, .006)
+	// Where drinks come out, behind a clear flap that the renderer swings.
+	put(g, art.tray, art.steel, 0)
+	slab(g, SILVER, -.223, .49075, .461, .689, .0255, .043, .006)
+	slab(g, SILVER, -.223, .30125, .461, .689, .0415, .043, .006)
+	for x in ([?]f64{-.55025, .10425}) {
+		slab(g, SILVER, x, .392, .461, .0345, .223, .043, .006)
+	}
+	box(g, GLOW, -.223, .476, .443, .6, .004, .008)
+	box(g, GLOW, -.223, .4905, .483, .556, .005, .003)
+	hinge := vending.FLAP_HINGE
+	box(g, art.flap, -.223, hinge.y - vending.FLAP_DROP / 2, hinge.x, .612, vending.FLAP_DROP, .003)
+	box(g, art.flap_edge, -.223, hinge.y - vending.FLAP_DROP + .005, hinge.x, .613, .01, .006)
 	sheet(g, art.advert, -.219, .687, .447, .653, .227)
 	for i in 0 ..< 6 {
 		box(g, TRIM, -.079, .128 + f64(i) * .019, .447, .918, .006, .004)
@@ -241,16 +283,19 @@ install_vending :: proc(g, concourse: ^Node) {
 	recycle(g, kinds, mark, 5.57, 1)
 	recycle(g, kinds, mark, -29.38, -1)
 	// A crushed can near the waste bin.
-	can := put(g, art.drinks[.Cola].bottle, art.labels, {.501, .029, 5.17}, {.17, .4, 1.58})
+	can := put(g, art.drinks[.Coffee].bottle, art.labels, {.501, .029, 5.17}, {.17, .4, 1.58})
 	can.scale = {.89, .72, .92}
 	rod(g, SILVER, .464, .029, 5.187, .539, .029, 5.154, .026, 12)
 	for &batches, kind in goods {
-		alone := new_node()
-		pour_finely(alone, art, kind)
-		batches = {{material = art.labels}, {}}
+		alone, cap := new_node(), new_node()
+		pour_finely(alone, cap, art, kind)
+		batches[.Label].material = art.labels
 		for part in alone.children {
 			_, is_painted := part.finish.(Paint)
-			append(&batches[int(is_painted)].parts, Part{part, placement(part)})
+			append(&batches[.Rest if is_painted else .Label].parts, Part{part, placement(part)})
+		}
+		for part in cap.children {
+			append(&batches[.Cap].parts, Part{part, placement(part)})
 		}
 	}
 }

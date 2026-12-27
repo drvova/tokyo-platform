@@ -5,6 +5,7 @@ import "base:runtime"
 import "core:math/linalg"
 import "core:testing"
 
+import "../benches"
 import "../sim"
 import "../stairs"
 
@@ -183,6 +184,7 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 		step(&scene)
 	}
 	expect_sound(t, scene.root, 60)
+	expect_seats_are_where_they_are_said_to_be(t, scene.root)
 	moving := Scene{root = new_node()}
 	for step in train {
 		step(&moving)
@@ -202,4 +204,67 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 			testing.expect(t, apart, "Two pictures overlap on a sheet")
 		}
 	}
+}
+
+// In 2126, when some are gone.
+@(private = "file")
+expect_seats_are_where_they_are_said_to_be :: proc(t: ^testing.T, root: ^Node) {
+	batches, _ := gather(root)
+	remaining: [len(benches.places)][2]bit_set[0 ..< benches.SEATS]
+	for batch in batches {
+		for part in batch.parts {
+			// Pieces of others lie flat.
+			if !is_shape(part.node, .Other) || part.node.scale != 1 {
+				continue
+			}
+			at := part.placement.origin
+			for _, bench in benches.places {
+				for i in 0 ..< 2 * benches.SEATS {
+					seat := benches.Seat{bench, i / 2, 1 if i % 2 == 1 else -1}
+					to := at.xz - [2]f64{seat.side * .041, benches.front_of(seat).y}
+					if abs(at.y) < .001 && linalg.length(to) < .001 {
+						remaining[bench][i % 2] += {seat.index}
+					}
+				}
+			}
+		}
+	}
+	for _, bench in benches.places {
+		for i in 0 ..< 2 * benches.SEATS {
+			seat := benches.Seat{bench, i / 2, 1 if i % 2 == 1 else -1}
+			testing.expectf(t, benches.is_missing(seat) == (seat.index not_in remaining[bench][i % 2]), "%v, remaining %v", seat, remaining[bench][i % 2])
+			front := benches.front_of(seat)
+			for o in obstacles {
+				away := linalg.abs(front - [2]f64{o.x, o.z}) - {o.half_width, o.half_depth}
+				testing.expectf(t, o.base != 0 || linalg.length(linalg.max(away, [2]f64{})) >= sim.PLAYER_RADIUS, "Nobody can stand before %v", seat)
+			}
+		}
+	}
+}
+
+// The hole that drinks drop into is seen from inside, closed but for its front, and darker the
+// deeper it is.
+@(test)
+the_tray_is_a_hollow :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	g := tray_geometry()
+	middle := [3]f32{-.223, .4, .4}
+	for i := 0; i < len(g.indices); i += 3 {
+		a, b, c := g.positions[g.indices[i]], g.positions[g.indices[i + 1]], g.positions[g.indices[i + 2]]
+		normal := linalg.normalize(linalg.cross(b - a, c - a))
+		testing.expectf(t, linalg.dot(normal, g.normals[g.indices[i]]) > .99, "%v %v %v is inside out", a, b, c)
+		if max(a.y, b.y, c.y) < .478 {
+			testing.expect(t, linalg.dot(normal, middle - a) > 0)
+		}
+	}
+	deepest, shallowest: f32 = 1, 0
+	for uv, i in g.uvs {
+		testing.expectf(t, uv.x >= 0 && uv.x <= .8 && uv.y >= 0 && uv.y < 3, "%v at %v", uv, g.positions[i])
+		if g.positions[i].y > .55 {
+			deepest = min(deepest, uv.x)
+		} else if g.normals[i].y > .7 {
+			shallowest = max(shallowest, uv.x)
+		}
+	}
+	testing.expectf(t, deepest < .05 && shallowest > .4, "%v %v", deepest, shallowest)
 }

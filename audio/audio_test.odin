@@ -58,7 +58,9 @@ mutes :: proc(t: ^testing.T) {
 
 sell_a_drink :: proc() {
 	pay()
-	drop_drink()
+	release_drink()
+	knock_drink(1.5, true)
+	knock_flap(1)
 	open_drink(true)
 	open_drink(false)
 	gulp()

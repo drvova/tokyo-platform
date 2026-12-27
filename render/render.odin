@@ -93,8 +93,30 @@ Frame :: struct {
 	_:                f32,
 	splats_high:      [3]f32,
 	_:                f32,
+	button:           Button_Frame,
+	flap:             Flap_Frame,
 }
-#assert(size_of(Frame) == 384)
+#assert(size_of(Frame) == 464)
+
+// The flap of a machine that moves. Zero is one that hangs still.
+@(private)
+Flap_Frame :: struct {
+	at:   [3]f32,
+	_:    f32,
+	turn: [2]f32, // The sine of how far it is open, towards +X, and one minus the cosine.
+	_:    [2]f32,
+}
+
+// The button of a machine that the player looks at or presses.
+@(private)
+Button_Frame :: struct {
+	at:     [3]f32,
+	travel: f32, // How far it is pushed in, along X.
+	light:  [3]f32,
+	_:      f32,
+	per:    [2]f32, // One over its size from the middle, along the platform and up.
+	_:      [2]f32,
+}
 
 // As in sim/timeline.odin.
 @(private)
@@ -175,6 +197,8 @@ Renderer :: struct {
 	dust:           Dust,
 	exhibit:        Exhibit,
 	purchase:       Purchase,
+	button:         Button_Frame,
+	flap:           Flap_Frame,
 	plants:         Plants,
 	drifters:       Drifters,
 	water:          Water,
@@ -458,7 +482,7 @@ draw_frame :: proc(x, y, z, yaw, pitch, roll, time, walking, train_nose, train_s
 		train_speed = train_speed,
 		age         = age,
 	}
-	purchase_move(&r.purchase, &r.avatar, shot.view)
+	purchase_move(&r.purchase, &r.avatar, shot.view, time)
 	sleeves_move(&r.avatar, shot.view)
 	presence := avatar_presence(r.avatar)
 	is_fading := presence == .Seen && r.avatar.pose.opacity < 1
@@ -588,27 +612,14 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		uses_mirrors = b32(r.uses_mirrors),
 		splats_low   = r.exhibit.low,
 		splats_high  = r.exhibit.high,
+		button       = r.button,
+		flap         = r.flap,
 	}, size_of(Frame))
 	train := Placement{origin = {model.TRAIN_X, 0, scene.train_nose}, is_train = true}
 	wgpu.QueueWriteBuffer(r.queue, r.placements[.Train], 0, &train, size_of(train))
 
-	pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
-		colorAttachmentCount = 1,
-		colorAttachments = &wgpu.RenderPassColorAttachment{
-			view       = color,
-			depthSlice = wgpu.DEPTH_SLICE_UNDEFINED,
-			loadOp     = .Clear,
-			storeOp    = .Store,
-		},
-		depthStencilAttachment = &{
-			view            = depth,
-			depthLoadOp     = .Clear,
-			depthStoreOp    = .Store,
-			depthClearValue = 0,
-		},
-	})
+	pass := begin_scene(encoder, color, depth, scene.size, .Clear)
 	defer wgpu.RenderPassEncoderRelease(pass)
-	wgpu.RenderPassEncoderSetViewport(pass, 0, 0, scene.size.x, scene.size.y, 0, 1)
 	clip := scene.projection * scene.view
 	if area, is_partial := scene.area.?; is_partial {
 		low, extent := linalg.array_cast(area.low, u32), linalg.array_cast(area.high - area.low, u32)
@@ -663,6 +674,24 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
 		exhibit_draw_splats(&r.exhibit, pass, scene.view, is_reflected)
 	}
+	if bottle_seen(&r.purchase) {
+		if !is_reflected {
+			// Bent on its way through, so it is looked up rather than blended with.
+			wgpu.RenderPassEncoderEnd(pass)
+			wgpu.RenderPassEncoderRelease(pass)
+			t := &r.target
+			wgpu.CommandEncoderCopyTextureToTexture(
+				encoder,
+				&{texture = t.color.texture},
+				&{texture = t.backdrop.texture},
+				&{u32(t.size.x), u32(t.size.y), 1},
+			)
+			pass = begin_scene(encoder, color, depth, scene.size, .Load)
+		}
+		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
+		bottle_draw(&r.purchase, pass)
+		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
+	}
 	if is_dusty {
 		dust_draw(r.dust, pass)
 	}
@@ -674,6 +703,28 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		avatar_draw(&r.avatar, pass, scene.era, true)
 	}
 	wgpu.RenderPassEncoderEnd(pass)
+}
+
+// Draw to the images of a scene, from scratch or on top of what is there.
+@(private="file", require_results)
+begin_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView, size: [2]f32, load: wgpu.LoadOp) -> wgpu.RenderPassEncoder {
+	pass := wgpu.CommandEncoderBeginRenderPass(encoder, &{
+		colorAttachmentCount = 1,
+		colorAttachments = &wgpu.RenderPassColorAttachment{
+			view       = color,
+			depthSlice = wgpu.DEPTH_SLICE_UNDEFINED,
+			loadOp     = load,
+			storeOp    = .Store,
+		},
+		depthStencilAttachment = &{
+			view            = depth,
+			depthLoadOp     = load,
+			depthStoreOp    = .Store,
+			depthClearValue = 0,
+		},
+	})
+	wgpu.RenderPassEncoderSetViewport(pass, 0, 0, size.x, size.y, 0, 1)
+	return pass
 }
 
 // Draw what `view` holds of the mesh that is bound.

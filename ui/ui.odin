@@ -6,6 +6,7 @@ index.html.
 */
 package ui
 
+import "../benches"
 import "../vending"
 import "core:fmt"
 import "core:math"
@@ -24,9 +25,10 @@ Ui :: struct {
 	using goods: Goods,
 }
 
-// What the visitor can do about drinks.
+// What the visitor can do about drinks and benches.
 Goods :: struct {
 	offer:    Maybe(vending.Offer),
+	seat:     benches.Offer, // While there is no other.
 	card:     int, // What is left on it, in yen.
 	drink:    Maybe(vending.Drink), // In hand, to drink.
 	is_aimed: bool, // The middle of the picture chooses what is offered.
@@ -85,8 +87,8 @@ shows :: proc(u: Ui, seconds: f64) -> (s: Shows) {
 	if seconds < u.travels_to {
 		s += {.Date}
 	}
-	if u.offer != nil {
-		s += {.Offer, .Aim} if u.is_aimed else {.Offer}
+	if u.offer != nil || u.seat != .None {
+		s += {.Offer, .Aim} if u.is_aimed && u.seat != .Rise else {.Offer}
 	}
 	if u.drink != nil {
 		s += {.Drink}
@@ -117,6 +119,7 @@ texts :: proc(u: Ui, buffer: []byte) -> (t: [Place]string) {
 	if status, ok := u.camera.?; ok {
 		t[.Camera] = camera[status][l]
 	}
+	t[.Offer] = seating[u.seat][l]
 	if offer, ok := u.offer.?; ok {
 		name := drinks[offer.drink][l]
 		room := buffer[8:200]

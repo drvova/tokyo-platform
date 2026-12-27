@@ -31,6 +31,55 @@ CAN_HEIGHT    :: .14
 // Where a hand holds it.
 DRINK_RADIUS  :: .032
 
+// The outside of a bottle without its cap, from the ground up: how high and how wide it is.
+@(rodata)
+bottle := [?][2]f64{
+	{0, .0265}, {.0015, .029}, {.005, .0308}, {.012, .0316}, {.024, .0318},
+	{.134, .0318}, {.140, .0316}, {.146, .0310}, {.152, .0297}, {.158, .0275},
+	{.164, .0243}, {.170, .0205}, {.175, .0172}, {.180, .0146}, {.186, .0134}, {.199, .0130},
+}
+// The same of a can, up to its lid. The rim stands around that.
+@(rodata)
+can := [?][2]f64{{0, .025}, {.004, .027}, {.024, .0318}, {.134, .0318}, {CAN_LID, .029}}
+CAN_LID   :: .1372
+// The mouth in the lid is an ellipse: how far it is from the middle along X, and its radii along
+// X and Z.
+CAN_MOUTH :: [3]f64{.0142, .0088, .0112}
+// The tab lies on the lid and swings around its middle. The end that a finger lifts is this far
+// from there, away from the mouth, and gets this far up, in radians.
+TAB_REACH :: .0165
+TAB_LIFT  :: 1.1
+// Where the label of a bottle starts and ends. What is in it shows above and below.
+LABEL :: [2]f64{.046, .114}
+// Up to where a new bottle or can is full.
+BRIM, CAN_BRIM :: .160, .126
+
+// Turns of the wrist that a cap takes, and how far it turns with each, in radians.
+CAP_TURNS :: 3
+CAP_TWIST :: 1.6
+
+Liquid :: struct {
+	color: int, // Of a bottle full of it, from far away.
+	clear: int, // What is left of white light that has crossed the bottle.
+	cloud: f64, // How much of the light it scatters on the way, from 0 to 1.
+}
+
+@(rodata)
+liquids := [Drink]Liquid{
+	.Water        = {0xb3dbed, 0xf6fcff, 0},
+	.Green_Tea    = {0xb1a12e, 0xd9cf62, .12},
+	.Strong_Tea   = {0x9e8b1d, 0xb5a52a, .2},
+	.Soda         = {0x9de1ff, 0xc4efff, 0},
+	.Black_Coffee = {0x1b1611, 0x1b1611, 0},
+	.Latte        = {0xbf7d38, 0xbf7d38, .98},
+	.Apple        = {0xff9915, 0xffbb40, .1},
+	.Lemon        = {0xffd839, 0xffee94, .45},
+	.Coffee       = {0x312113, 0x312113, 0},
+	.Cola         = {0x2a1511, 0x5e2812, 0},
+	.Sport        = {0xb2dcdf, 0xe6f1ee, .3},
+	.Black_Tea    = {0xd87b23, 0xd8762a, 0},
+}
+
 Machine :: struct {
 	position: [3]f64, // On the floor, below its middle.
 	side:     f64, // Where along X its front faces: 1 or -1.
@@ -88,8 +137,23 @@ SHELF_RISE   :: .268
 FRONT        :: .447 // The price tags.
 WIDTH        :: 1.225
 HEIGHT       :: 1.95
-// Where one reaches into the machine for what has dropped.
-TRAY :: [3]f64{-.223, .4, .53}
+
+// The hole that drinks drop into. It is as wide as `TRAY_ENDS`, along X, and `tray` is its outline
+// from the side, along Z and Y: down the front of the shaft, along the ceiling, down the flap,
+// back over the floor and the ramp, and up the back of the shaft.
+TRAY_ENDS :: [2]f64{-.533, .087}
+@(rodata)
+tray := [?][2]f64{
+	{.372, SHAFT_TOP}, {.372, .478}, {.452, .478}, {.452, .322}, {.405, .326}, {.285, .404}, {.285, SHAFT_TOP},
+}
+// The middle of its opening.
+TRAY       :: [3]f64{-.223, .4, .452}
+SHAFT_TOP  :: .56 // Farther up nobody sees it.
+// A clear flap hangs before it from here, along Z and Y, and swings out by at most this much, in
+// radians.
+FLAP_HINGE :: [2]f64{.458, .474}
+FLAP_DROP  :: .134
+FLAP_OPENS :: 1.2
 
 // In yen, by the column.
 @(rodata)

@@ -1,5 +1,6 @@
 package ui
 
+import "../benches"
 import "../vending"
 
 Language :: enum {
@@ -67,14 +68,14 @@ labels := #partial [Place]Words{
 
 @(private, rodata)
 canvas := Words{
-	.Japanese = "高円寺駅のホーム。クリックして開始。マウスで視点を回転。TPS と配信ではホイールでズーム。WASD で移動、Shift で走る、C でかがむ、V で FPS、TPS、配信の順に視点を切り替え、N で顔の正面を設定、T で時代を切り替え、R で最初から、M で消音、P で負荷表示、E で自動販売機の飲み物を買い、券売機でカードにチャージ、Q で飲む、H で操作表示、Esc でマウスを解放。VRM ファイルをドロップしてアバターを変更。PLY ファイルをドロップして立体を目の前に置く。2126年は F で水面反射を切り替え。",
-	.English  = "Kōenji Station platform. Click to start. Look around with the mouse. Zoom with the wheel in third-person and stream modes. Use WASD to move, Shift to run, C to crouch, V to cycle through first-person, third-person and stream modes, N to recenter your face, T to switch years, R to restart, M to mute, P to toggle stats, E to buy a drink from a vending machine or top up your card at a ticket machine, Q to drink, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars, or a PLY file to place its splats or mesh in front of you. In 2126, press F to switch water reflections.",
+	.Japanese = "高円寺駅のホーム。クリックして開始。マウスで視点を回転。TPS と配信ではホイールでズーム。WASD で移動、Shift で走る、C でかがむ、V で FPS、TPS、配信の順に視点を切り替え、N で顔の正面を設定、T で時代を切り替え、R で最初から、M で消音、P で負荷表示、E で自動販売機の飲み物を買い、券売機でカードにチャージ、ベンチに座る（クリックでも可）、Q で飲む、H で操作表示、Esc でマウスを解放。VRM ファイルをドロップしてアバターを変更。PLY ファイルをドロップして立体を目の前に置く。2126年は F で水面反射を切り替え。",
+	.English  = "Kōenji Station platform. Click to start. Look around with the mouse. Zoom with the wheel in third-person and stream modes. Use WASD to move, Shift to run, C to crouch, V to cycle through first-person, third-person and stream modes, N to recenter your face, T to switch years, R to restart, M to mute, P to toggle stats, E to buy a drink from a vending machine or top up your card at a ticket machine, or sit down on a bench and get up again, a click to buy or sit as well, Q to drink, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars, or a PLY file to place its splats or mesh in front of you. In 2126, press F to switch water reflections.",
 }
 
 @(private, rodata)
 touch_canvas := Words{
-	.Japanese = "高円寺駅のホーム。左のスティックで移動、画面をドラッグして見回します。自動販売機の前で飲み物を買えます。カードは改札横の券売機でチャージできます。",
-	.English  = "Kōenji Station platform. Move with the left stick and drag to look around. You can buy drinks at the vending machines, and top up your card at the ticket machines.",
+	.Japanese = "高円寺駅のホーム。左のスティックで移動、画面をドラッグして見回します。自動販売機の前で飲み物を買えます。カードは改札横の券売機でチャージできます。ベンチには座れます。",
+	.English  = "Kōenji Station platform. Move with the left stick and drag to look around. You can buy drinks at the vending machines, and top up your card at the ticket machines, and sit down on the benches.",
 }
 
 @(private, rodata)
@@ -146,5 +147,11 @@ bag_full := Words{.Japanese = "かばんがいっぱいです", .English = "Your
 // With the sum and what is left on the card.
 @(private, rodata)
 topping_up := Words{.Japanese = "¥%d チャージ　（残高 ¥%d）", .English = "Top up ¥%d (card ¥%d)"}
+@(private, rodata)
+seating := [benches.Offer]Words{
+	.None = {},
+	.Sit  = {.Japanese = "座る", .English = "Sit down"},
+	.Rise = {.Japanese = "立ち上がる", .English = "Stand up"},
+}
 @(private, rodata)
 drinking := Words{.Japanese = "%sを飲む", .English = "Drink the %s"}

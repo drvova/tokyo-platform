@@ -5,6 +5,7 @@ import "core:math"
 import "core:math/linalg"
 import "core:testing"
 
+import "../../benches"
 import "../vrm"
 
 // A figure with the bones that a VRM must have, each a node of its own.
@@ -187,5 +188,45 @@ the_player_sees_their_hands :: proc(t: ^testing.T) {
 		}
 		view := advance(&p, &m, {dt = 1. / 60, steps = {forward = 1}}, nil)
 		testing.expect(t, !view.sleeves[.Left].is_shown && !view.sleeves[.Right].is_shown)
+	}
+}
+
+// The hips end on the cushion and the feet stay on the ground before it, all the way down.
+@(test)
+whoever_sits_has_a_seat_and_the_ground_under_them :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	for turned in ([?]bool{false, true}) {
+		m: vrm.Model
+		stick_figure(&m, turned)
+		p: Puppet
+		puppet_init(&p, &m)
+		last: f64 = 10
+		for frame in 0 ..= 60 {
+			seated := f64(frame) / 60
+			_ = advance(&p, &m, Motion{time = f64(frame) / 60, dt = 1. / 60, seated = seated, steps = {forward = 1}}, nil)
+			at :: proc(m: ^vrm.Model, bone: vrm.Bone) -> vrm.Vector {
+				return vrm.position_of(m.worlds[m.bone_nodes[bone]])
+			}
+			for foot in ([?]vrm.Bone{.Left_Foot, .Right_Foot}) {
+				testing.expectf(t, abs(at(&m, foot).y - .07) < .012, "%v is at %v, %v down", foot, at(&m, foot), seated)
+			}
+			hips := at(&m, .Hips)
+			testing.expect(t, hips.y < last + 1e-9)
+			last = hips.y
+			if seated == 1 {
+				ahead := p.front
+				testing.expectf(t, abs(hips.y - benches.CUSHION - .085) < .02 && abs(ahead * hips.z + benches.BACK) < .02, "%v", hips)
+				for knee in ([?]vrm.Bone{.Left_Lower_Leg, .Right_Lower_Leg}) {
+					// Thighs lie on the seat, and shins stand before it.
+					testing.expectf(t, abs(at(&m, knee).y - hips.y) < .1 && ahead * at(&m, knee).z > -.25, "%v is at %v", knee, at(&m, knee))
+				}
+				for side in vrm.Side {
+					hand := at(&m, vrm.sided(.Left_Hand, side))
+					hip, knee := at(&m, vrm.sided(.Left_Upper_Leg, side)), at(&m, vrm.sided(.Left_Lower_Leg, side))
+					above := hand.y - math.lerp(hip.y, knee.y, (hand.z - hip.z) / (knee.z - hip.z))
+					testing.expectf(t, above > .07 && above < .18 && abs(hand.x - hip.x) < .08, "%v hand at %v, %v over the thigh", side, hand, above)
+				}
+			}
+		}
 	}
 }

@@ -94,9 +94,15 @@ ruins := [?]Step{
 	},
 }
 
-// One of each drink that the vending machines sell, standing on Y = 0: its label, then the
-// rest of it.
-goods: [vending.Drink][2]Batch
+Goods_Part :: enum {
+	Label,
+	Rest, // That is painted.
+	Cap, // Or the tab of a can.
+}
+
+// One of each drink that the vending machines sell, standing on Y = 0. The bottles themselves
+// are clear, and not among these.
+goods: [vending.Drink][Goods_Part]Batch
 
 // Forget everything built so far, before its memory goes away. Pictures stay.
 forget :: proc() {

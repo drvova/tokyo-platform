@@ -18,6 +18,7 @@ Motion :: struct {
 	ground:      proc "contextless" (at: [2]f64, height: f64) -> f64,
 	yaw:         f64,
 	crouch:      f64,
+	seated:      f64, // How far down on a seat behind them, as in benches/.
 	hold:        Hold,
 	using steps: Steps,
 }
@@ -54,7 +55,8 @@ Landmark :: struct {
 View :: struct {
 	eyes, neck, head: vrm.Vector,
 	head_motion:      vrm.Matrix, // From where the head is to where it was.
-	grip:             Grip,
+	grip:             Grip, // Of the drink in the right hand.
+	cap:              Grip, // Of the bottle whose cap would be in the left hand.
 	sleeves:          [vrm.Side]Sleeve,
 }
 
@@ -151,7 +153,8 @@ advance :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, stream: ^Stream) -> (
 	}
 	view.head = math.lerp(vrm.position_of(head), view.eyes, .4)
 	view.head_motion = 1 if p.is_cut else p.previous_head * linalg.matrix4_inverse(head)
-	view.grip = grip_of(p, m, base)
+	view.grip = grip_of(p, m, .Right, GRIP, base)
+	view.cap = grip_of(p, m, .Left, CAP_GRIP, base)
 	view.sleeves = sleeves_of(p, m, motion.hold, base)
 	p.previous_head = head
 	p.is_cut = false

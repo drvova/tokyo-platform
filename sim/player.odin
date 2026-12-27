@@ -7,6 +7,7 @@ package sim
 
 import "core:math"
 
+import "../benches"
 import "../stairs"
 import "../vending"
 
@@ -67,6 +68,12 @@ Output :: struct {
 	carried:                                      Maybe(Carried),
 	hands:                                        Hands,
 	drink_sounds:                                 bit_set[Drink_Sound],
+	button:                                       Maybe(Button),
+	flap:                                         Maybe(Flap),
+	knocks:                                       Knocks,
+	// Of the benches, and how far down on one the player is, from 0 to 1.
+	seat_offer:                                   benches.Offer,
+	seated:                                       f64,
 }
 
 World :: struct {
@@ -77,6 +84,7 @@ World :: struct {
 	obstacles: Obstacles,
 	controls:  Controls,
 	purchase:  Purchase,
+	sitting:   Sitting,
 	input:     Input,
 	output:    Output,
 }
@@ -108,6 +116,7 @@ world_restart :: proc "contextless" (w: ^World) {
 	timeline_restart(&w.timeline)
 	w.controls.crouch_toggle = false
 	purchase_init(&w.purchase)
+	w.sitting = {}
 	player_halt(w)
 }
 
@@ -303,10 +312,18 @@ world_update :: proc "contextless" (w: ^World, dt, time: f64) {
 	}
 	p.yaw = damp(p.yaw, p.aim, 26, dt)
 	p.pitch = damp(p.pitch, p.tilt, 25, dt)
-	p.crouch = damp(p.crouch, 1 if input.crouch && !streaming else 0, 10, dt)
+	wants_away := strafe != 0 || forward != 0
+	fetch_begin(w, wants_away)
+	p.crouch = damp(p.crouch, 1 if (input.crouch || bends_down(w.purchase)) && !streaming && w.sitting.stage == .None else 0, 4.5 if w.purchase.fetch.is_on else 10, dt)
 
 	out.surfaced = w.timeline.future && surface(p)
-	rotation, traveled := walk(w, dt, strafe, forward)
+	rotation, traveled: f64
+	switch {
+	case w.sitting.stage != .None: rotation, traveled = sit(w, dt, wants_away)
+	case w.purchase.fetch.is_on:   rotation, traveled = fetch(w, dt, wants_away)
+	case:                          rotation, traveled = walk(w, dt, strafe, forward)
+	}
+	out.seated = math.smoothstep(0.0, 1.0, w.sitting.lowered)
 	speed := traveled / max(0.0001, dt)
 	out.footfall = steps_advance(steps, dt, traveled, speed, p.crouch, rotation)
 	if out.footfall {
@@ -322,15 +339,17 @@ world_update :: proc "contextless" (w: ^World, dt, time: f64) {
 	out.facing = p.facing + math.PI
 	out.crouch = p.crouch
 	out.motion = steps.weight + 0.39 * steps.run
+	back := benches.BACK * out.seated * [2]f64{math.sin(p.facing), math.cos(p.facing)}
 	lens := chase_update(&w.chase, w.obstacles[:], {
 		dt          = dt,
 		time        = time,
 		fov         = input.fov,
-		subject     = {p.position.x, p.height, p.position.y},
+		subject     = {p.position.x + back.x, p.height, p.position.y + back.y},
 		subject_yaw = out.facing,
 		yaw         = p.yaw,
 		pitch       = p.pitch,
 		crouch      = p.crouch,
+		seated      = out.seated,
 		motion      = out.motion,
 		cycle       = steps.cycle,
 		strafe      = strafe,
@@ -353,4 +372,8 @@ world_update :: proc "contextless" (w: ^World, dt, time: f64) {
 		out.shake_y = 0.058 * kick
 	}
 	purchase_update(w, dt)
+	_, out.seat_offer = seat_aim(w)
+	if out.offer != nil {
+		out.seat_offer = .None
+	}
 }

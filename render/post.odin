@@ -81,12 +81,14 @@ Target :: struct {
 	latest:                                 int, // The history written last.
 	remembered:                             Maybe(Era), // What the history shows.
 	mirrors:                                Mirrors,
-	backdrop:                               Image, // Filmed without the avatar, while it fades.
+	// Filmed without the avatar, while it fades. Before that, what is behind a bottle.
+	backdrop:                               Image,
 	stills:                                 [Era]Image, // Of both years, while one turns into the other.
 	bloom_levels:                           [BLOOM_LEVELS]wgpu.TextureView, // Nil past the smallest.
 	depth_bindings:                         wgpu.BindGroup,
 	water_bindings:                         wgpu.BindGroup,
 	crossing_bindings, fade_bindings:       wgpu.BindGroup,
+	behind_bindings:                        wgpu.BindGroup, // For `bottle_draw`.
 	antialias_bindings:                     [Era][2]wgpu.BindGroup, // Reading that history.
 	bright_bindings:                        [Reel]wgpu.BindGroup,
 	soften_bindings:                        [BLOOM_LEVELS - 1]wgpu.BindGroup, // Reading that level.
@@ -157,8 +159,8 @@ post_init :: proc(p: ^Post) {
 }
 
 @(private, require_results)
-create_image :: proc(format: wgpu.TextureFormat, width, height: u32, levels: u32 = 1) -> (image: Image) {
-	image.texture = create_texture(format, {width, height, 1}, levels, usage = {.RenderAttachment, .TextureBinding})
+create_image :: proc(format: wgpu.TextureFormat, width, height: u32, levels: u32 = 1, copied: wgpu.TextureUsageFlags = {}) -> (image: Image) {
+	image.texture = create_texture(format, {width, height, 1}, levels, usage = {.RenderAttachment, .TextureBinding} + copied)
 	image.view = wgpu.TextureCreateView(image.texture)
 	return
 }
@@ -172,12 +174,12 @@ destroy_image :: proc(image: Image) {
 @(private, require_results)
 target_create :: proc(p: ^Post, width, height: u32) -> (t: Target) {
 	t.size = {f32(width), f32(height)}
-	t.color = create_image(SCENE_FORMAT, width, height)
+	t.color = create_image(SCENE_FORMAT, width, height, copied = {.CopySrc})
 	t.depth = create_image(DEPTH_FORMAT, width, height)
 	t.occlusion = create_image(.RG16Float, (width + 1) / 2, (height + 1) / 2)
 	t.shafts = create_image(.RGBA16Float, (width + 3) / 4, (height + 3) / 4)
 	t.flooded = create_image(SCENE_FORMAT, width, height)
-	t.backdrop = create_image(SCENE_FORMAT, width, height)
+	t.backdrop = create_image(SCENE_FORMAT, width, height, copied = {.CopyDst})
 	t.mirrors = mirrors_create(width, height)
 	for &history in t.history {
 		history = create_image(p.color_format, width, height)
@@ -210,6 +212,7 @@ target_create :: proc(p: ^Post, width, height: u32) -> (t: Target) {
 		{textureView = t.stills[.Present].view},
 		{textureView = t.stills[.Future].view},
 	})
+	t.behind_bindings = bind_group(r.purchase.behind_layout, {{textureView = t.backdrop.view}})
 	t.fade_bindings = bind_group(p.fade_layout, {uniform, depth, {textureView = t.backdrop.view}})
 	for &bindings, era in t.antialias_bindings {
 		for history, i in t.history {
@@ -247,7 +250,7 @@ target_destroy :: proc(t: ^Target) {
 			}
 		}
 	}
-	release(t.depth_bindings, t.water_bindings, t.crossing_bindings, t.fade_bindings)
+	release(t.depth_bindings, t.water_bindings, t.crossing_bindings, t.fade_bindings, t.behind_bindings)
 	release(..t.soften_bindings[:])
 	for bindings in t.antialias_bindings {
 		release(bindings[0], bindings[1])

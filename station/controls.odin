@@ -222,6 +222,7 @@ on_press :: proc(_: rawptr, event: web.Value) {
 	case:         kind = .Pen
 	}
 	id := pointer_of(event)
+	was_locked := is_locked()
 	reactions := sim.pointer_press(&s.world, id, kind, web.get_number(event, "button") == 0, position_of(event))
 	if .Begin in reactions {
 		begin()
@@ -232,7 +233,12 @@ on_press :: proc(_: rawptr, event: web.Value) {
 	if .Capture in reactions {
 		web.attempt(s.canvas, "setPointerCapture", f64(id))
 	}
-	if .Lock in reactions && !is_locked() {
+	if .Lock in reactions && was_locked {
+		// The pointer is the middle of the picture. A click there does not make anybody get up.
+		if o := &s.world.output; o.offer != nil || o.seat_offer == .Sit {
+			use()
+		}
+	} else if .Lock in reactions {
 		// Drag and arrow-key look remain usable in embedded browser windows.
 		locking, ok := web.attempt(s.canvas, "requestPointerLock")
 		if ok && locking != nil {
@@ -324,7 +330,7 @@ travel :: proc() {
 	web.call(s.canvas, "focus")
 }
 
-// Buy what the player looks at, or top up the card.
+// Buy what the player looks at, top up the card, sit down or get up.
 @(private="file")
 use :: proc() {
 	begin()
@@ -390,16 +396,26 @@ walk :: proc(dt: f64) {
 	for sound in o.drink_sounds {
 		switch sound {
 		case .Paid:    audio.pay()
-		case .Dropped: audio.drop_drink()
+		case .Refused: audio.refuse()
+		case .Released: audio.release_drink()
 		case .Opened:  audio.open_drink(o.carried.?.drink in vending.CANS)
 		case .Gulped:  audio.gulp()
 		}
 	}
 	carried: Maybe(render.Carried)
 	if c, ok := o.carried.?; ok {
-		carried = render.Carried{c.drink, c.is_open}
+		carried = render.Carried{c.drink, c.left, c.turned, c.uncapped, c.lifted, c.torn, c.at, c.turn, c.loose}
 	}
 	render.carry_drink(carried)
+	button: Maybe(render.Button)
+	if b, ok := o.button.?; ok {
+		button = render.Button{b.at, b.out, b.is_wide, b.pressed, b.lit, b.is_refused}
+	}
+	render.light_button(button)
+	flap := o.flap.? or_else {}
+	render.swing_flap(flap.at, flap.out, flap.angle)
+	audio.knock_drink(o.knocks.drink, carried.?.drink in vending.CANS if carried != nil else false)
+	audio.knock_flap(o.knocks.flap)
 	audio.update(o.x, o.z, o.view_yaw, t.nose, t.seconds, t.age, t.night)
 	if !s.is_phone {
 		camera_update()
@@ -415,16 +431,21 @@ walk :: proc(dt: f64) {
 			ground   = sim.foothold,
 			yaw      = o.facing,
 			crouch   = o.crouch,
+			seated   = o.seated,
 			hold     = {
 				raised   = o.hands.raised,
 				sipping  = o.hands.sipping,
 				reaching = o.hands.reaching,
 				touching = o.hands.touching,
 				opening  = o.hands.opening,
+				twist    = o.hands.twist,
+				gripping = o.hands.gripping,
+				lifting  = o.hands.lifting,
+				keeps_cap = carried != nil && carried.?.uncapped > 0,
 				tray     = o.hands.tray,
 				button   = o.hands.button,
 				above    = render.above_grip(carried),
-				has_drink = carried != nil,
+				has_drink = carried != nil && carried.?.loose < 1,
 				has_cap  = render.has_cap(carried),
 				inside   = 1 - o.opacity,
 				lens     = linalg.matrix4_from_trs_f64(lens, linalg.quaternion_from_euler_angles_f64(o.camera_yaw, o.camera_pitch, o.camera_roll, .YXZ), 1),

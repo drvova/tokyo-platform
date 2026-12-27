@@ -3,6 +3,7 @@ package puppet
 import "core:math"
 import "core:math/linalg"
 
+import "../../vending"
 import "../vrm"
 
 // What the hands do with a drink and with the machines. Shares run from 0 to 1.
@@ -15,7 +16,12 @@ Hold :: struct {
 	tray, button:              vrm.Vector, // In the station.
 	has_drink:                 bool, // The right hand stays closed around it, wherever it goes.
 	above:                     f64, // How much of the drink is above the hand, in meters.
-	has_cap:                   bool, // A can has a lid.
+	has_cap:                   bool, // A can has a tab.
+	// The left hand at the top: how far its wrist is turned, from -1 to 1 where a cap comes off,
+	// how far its fingers are closed, and whether they keep the cap wherever they go.
+	twist, gripping:           f64,
+	keeps_cap:                 bool,
+	lifting:                   f64, // How far up it has the tab.
 	// How far the player looks out of the avatar's eyes. The arms then follow `lens`, whose
 	// Y is up and which looks along -Z, rather than the body.
 	inside:                    f64,
@@ -23,14 +29,16 @@ Hold :: struct {
 	side:                      f64, // How far to the side a drink is still in the picture there.
 }
 
-// Where the drink stands in the hand, in the station. It stands along its own Y.
+// Where the drink stands in the hand, in the station. It stands along its own Y, and its X is
+// away from the fingers.
 Grip :: struct {
 	position: vrm.Vector,
 	rotation: vrm.Quaternion,
 }
 
-// Height at which a drink is held, in meters.
-GRIP :: .085
+// Height at which a drink is held, in meters. The other hand is at `CAP_GRIP` on a bottle.
+GRIP     :: .085
+CAP_GRIP :: vending.BOTTLE_HEIGHT + ABOVE_CAP
 
 // An arm as the player sees it from inside.
 Sleeve :: struct {
@@ -49,10 +57,9 @@ REACH_OF_TIP :: .1
 // The cap of a bottle and the neck right below it, in meters.
 @(private)
 CAP_RADIUS :: .016
-// How far above the top of a drink the middle of the hand is that opens it, in meters: around
-// the cap, or on the lid.
+// How far above the top of a bottle the middle of the hand is that opens it, in meters.
 @(private)
-ABOVE_CAP, ABOVE_LID :: .012, .045
+ABOVE_CAP :: .012
 
 // The avatar at rest, in its own space, as the player feels it.
 @(private)
@@ -127,7 +134,7 @@ Bend :: [3]vrm.Quaternion
 @(private)
 hold :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold, base: vrm.Matrix) {
 	active := activity(h)
-	if active == {} && !h.has_drink {
+	if active == {} && !h.has_drink && !h.keeps_cap {
 		return
 	}
 	to_body := linalg.matrix4_inverse(base)
@@ -180,13 +187,36 @@ hold :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold, base: vrm.Matrix) {
 	close_hand(m, .Right, grasped, 1 if h.has_drink else active[.Right])
 	opening := p.grasps[.Left].joints
 	pointed := pointing(p, .Left)
-	// It comes with open fingers, which close when they are around the top.
-	closed := math.smoothstep(.9, 1.0, h.opening)
 	for &joint, i in opening {
-		joint = linalg.quaternion_slerp_f64(1, joint, closed)
-		joint = linalg.quaternion_slerp_f64(pointed[i], joint, h.opening / max(h.touching + h.opening, 1e-9))
+		joint = linalg.quaternion_slerp_f64(1, joint, h.gripping)
+		closes := h.opening / max(h.touching + h.opening, 1e-9) if h.has_cap else 0
+		joint = linalg.quaternion_slerp_f64(pointed[i], joint, 1 if h.keeps_cap else closes)
 	}
-	close_hand(m, .Left, opening, active[.Left])
+	close_hand(m, .Left, opening, 1 if h.keeps_cap else active[.Left])
+}
+
+// Lay the hands on the thighs, from where they are, by `share`.
+@(private)
+rest_hands :: proc(p: ^Puppet, m: ^vrm.Model, share: f64) {
+	ALONG, THICK :: .62, .075
+	for side in vrm.Side {
+		inward, up, ahead := expand_values(axes_of(p, side))
+		hip := vrm.position_of(vrm.bone_world(m, vrm.sided(.Left_Upper_Leg, side), 1))
+		knee := vrm.position_of(vrm.bone_world(m, vrm.sided(.Left_Lower_Leg, side), 1))
+		arm := vrm.sided(.Left_Upper_Arm, side)
+		shoulder := vrm.position_of(vrm.bone_world(m, arm, 1))
+		chest := vrm.decompose(vrm.bone_parent_world(m, arm, 1)).rotation
+		to := Reach{
+			point   = math.lerp(hip, knee, ALONG) + THICK * arm_size(m, side) * up,
+			fingers = linalg.normalize(ahead + .35 * inward - .2 * up),
+			thumb   = inward,
+		}
+		bones := [3]vrm.Bone{arm, vrm.sided(.Left_Lower_Arm, side), vrm.sided(.Left_Hand, side)}
+		for turn, i in bend_arm(p, m, side, shoulder, chest, to, .35) {
+			bone := bones[i]
+			m.pose[bone] = linalg.quaternion_slerp_f64(m.pose[bone], turn, share)
+		}
+	}
 }
 
 @(private, require_results)
@@ -214,7 +244,8 @@ reaches_of_body :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold, at: Places) -> (reac
 	right := blend_reaches(held, sip(axes, lips, h.above / m.scale), h.sipping)
 	reaches[.Left] = towards(axes_of(p, .Left), at.shoulders[.Left], at.button, REACH_OF_TIP * size)
 	if h.opening > h.touching {
-		reaches[.Left] = unscrew(axes_of(p, .Left), right, above_top(h) / m.scale)
+		reaches[.Left] = open(p, m, h, right)
+		reaches[.Left].point += arc(LIFT_OF_BODY, h.opening) / m.scale * squared(right).thumb
 	}
 	reaches[.Right] = blend_reaches(right, towards(axes, at.shoulders[.Right], at.tray, 0), h.reaching)
 	return
@@ -235,24 +266,39 @@ reaches_of_view :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold) -> (reaches: [vrm.Si
 	}
 	axes := axes_of(p, .Right)
 	inward, up, ahead := expand_values(axes)
-	held := Reach{fingers = linalg.normalize(ahead + .55 * inward + .25 * up), thumb = linalg.normalize(up - .12 * inward)}
-	held.point = view(p, m, math.lerp(vrm.Vector{h.side, -.205, -.46}, vrm.Vector{-.1 * h.side, -.25, -.38}, h.opening))
+	// To be opened, a drink leans towards the other hand, which then comes from beside it and
+	// leaves its top in sight. A can also leans towards the player, who looks onto its lid.
+	opened, lean := vrm.Vector{-.046, -.18, -.365}, .28 * inward
+	if !h.has_cap {
+		opened, lean = {0, -.195, -.395}, .24 * (inward - ahead)
+	}
+	held := Reach{fingers = linalg.normalize(ahead + .55 * inward + .25 * up), thumb = linalg.normalize(up + math.lerp(-.12 * inward, lean, h.opening))}
+	held.point = view(p, m, math.lerp(vrm.Vector{h.side, -.205, -.46}, opened, h.opening))
 	right := blend_reaches(held, sip(axes, view(p, m, {0, -.085, -.13}), h.above / m.scale), h.sipping)
 
 	left := axes_of(p, .Left)
 	away := Reach{view(p, m, {-.2, -.62, -.3}), ahead, up}
 	// Aslant, or the hand would hide the finger that presses.
 	press := squared({fingers = linalg.normalize(left.ahead + .6 * left.up + .5 * left.inward), thumb = left.inward})
-	press.point = view(p, m, covering(h, h.button)) - arm_size(m, .Left) * REACH_OF_TIP * press.fingers + p.grasps[.Left].depth * palm_of(.Left, press)
+	press.point = with_tip_at(p, m, .Left, view(p, m, covering(h, h.button)), press)
 	reaches[.Left] = blend_reaches(away, press, h.touching)
 	if h.opening > h.touching {
-		reaches[.Left] = blend_reaches(away, unscrew(left, right, above_top(h) / m.scale), h.opening)
-		// Onto the drink from above rather than through it.
-		reaches[.Left].point += .32 / m.scale * h.opening * (1 - h.opening) * up
+		reaches[.Left] = blend_reaches(away, open(p, m, h, right), h.opening)
+		reaches[.Left].point += arc(LIFT_OF_VIEW, h.opening) / m.scale * squared(right).thumb
 	}
 	right.point -= .32 / m.scale * (1 - max(h.raised, h.reaching)) * up
 	reaches[.Right] = blend_reaches(right, towards(axes, view(p, m, 0), view(p, m, covering(h, h.tray)), 0), h.reaching)
 	return
+}
+
+// The hand that opens a drink comes to it and leaves it from above, or it would go through it.
+// It is highest close to the drink. More is needed for an arm that also swings down to the hip.
+@(private)
+LIFT_OF_BODY, LIFT_OF_VIEW :: 2.0, 1.2
+
+@(private, require_results)
+arc :: proc(height, share: f64) -> f64 {
+	return height * share * share * (1 - share)
 }
 
 // The top of the drink is at the lips, and it runs down to them.
@@ -266,21 +312,79 @@ sip :: proc(axes: Axes, lips: vrm.Vector, above: f64) -> (r: Reach) {
 	return
 }
 
-// The other hand on the top of the drink in `right`.
+// The other hand at the top of the drink in `right`.
 @(private, require_results)
-unscrew :: proc(axes: Axes, right: Reach, above: f64) -> Reach {
+open :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold, right: Reach) -> Reach {
+	axes := axes_of(p, .Left)
+	if h.has_cap {
+		return unscrew(axes, right, (h.above + ABOVE_CAP) / m.scale, h.twist)
+	}
+	return pull(p, m, axes, right, h)
+}
+
+// The end of the tab of a can that stands on its origin.
+@(private, require_results)
+tab_end :: proc(lifting: f64) -> vrm.Vector {
+	sin, cos := math.sincos(lifting * vending.TAB_LIFT)
+	return {-vending.TAB_REACH * cos, vending.CAN_LID + vending.TAB_REACH * sin, 0}
+}
+
+// The index finger under the tab, palm down, from beside the can.
+@(private, require_results)
+pull :: proc(p: ^Puppet, m: ^vrm.Model, axes: Axes, right: Reach, h: Hold) -> (r: Reach) {
+	inward, _, ahead := expand_values(axes)
+	can := squared(right)
+	r = squared({fingers = linalg.normalize(inward - .38 * can.thumb + .6 * ahead), thumb = linalg.normalize(-ahead + .6 * can.thumb)})
+	// The can stands with its foot this far below the hand that holds it.
+	SKIN :: .008 // Of the finger, above the tab.
+	end := tab_end(h.lifting)
+	foot := vending.CAN_HEIGHT - h.above
+	at := can.point + ((end.y - foot + SKIN) * can.thumb - end.x * can.fingers) / m.scale
+	r.point = with_tip_at(p, m, .Left, at, r)
+	return
+}
+
+// What a hand with the fingers and thumb of `r` would close around, while the tip of its index
+// finger is at `at`.
+@(private, require_results)
+with_tip_at :: proc(p: ^Puppet, m: ^vrm.Model, side: vrm.Side, at: vrm.Vector, r: Reach) -> vrm.Vector {
+	inward, _, ahead := expand_values(axes_of(p, side))
+	tip := linalg.mul(facing(-inward, ahead, r.fingers, r.thumb), tip_of(p, m, side))
+	return at - tip + arm_size(m, side) * REACH_OF_PALM * r.fingers + p.grasps[side].depth * palm_of(side, r)
+}
+
+// Where the index finger of a hand that points ends, from the wrist of a hand at rest.
+@(private, require_results)
+tip_of :: proc(p: ^Puppet, m: ^vrm.Model, side: vrm.Side) -> (tip: vrm.Vector) {
+	first := vrm.sided(.Left_Index_Proximal, side)
+	if first not_in m.present {
+		// An avatar needs no fingers.
+		return -axes_of(p, side).inward * arm_size(m, side) * (REACH_OF_PALM + REACH_OF_TIP)
+	}
+	joints := pointing(p, side)
+	turn := vrm.Quaternion(1)
+	last: vrm.Vector
+	for i in 0 ..< 3 {
+		if bone := first + vrm.Bone(i); bone in m.present {
+			last = m.rests[bone]
+			tip += linalg.mul(turn, last)
+		}
+		turn *= joints[3 + i]
+	}
+	// The last joint is about as long as the one before.
+	return tip + linalg.mul(turn, last)
+}
+
+// The other hand on the cap of the bottle in `right`, turned around it by `twist`.
+@(private, require_results)
+unscrew :: proc(axes: Axes, right: Reach, above, twist: f64) -> Reach {
 	inward, _, ahead := expand_values(axes)
 	// Along the drink as it stands in the hand, or this one would cut into it.
 	thumb := squared(right).thumb
-	fingers := ahead + .75 * inward
+	fingers := .87 * ahead + inward
 	fingers -= thumb * linalg.dot(fingers, thumb)
-	return {right.point + thumb * above, linalg.normalize(fingers), thumb}
-}
-
-// From the hand that holds the drink to the one that opens it.
-@(private, require_results)
-above_top :: proc(h: Hold) -> f64 {
-	return h.above + (ABOVE_CAP if h.has_cap else ABOVE_LID)
+	turn := linalg.quaternion_angle_axis_f64(twist * vending.CAP_TWIST / 2, thumb)
+	return {right.point + thumb * above, linalg.normalize(linalg.mul(turn, fingers)), thumb}
 }
 
 // Stretched from `from` to `short` of `to`.
@@ -359,15 +463,20 @@ close_hand :: proc(m: ^vrm.Model, side: vrm.Side, joints: [HAND_BONES]vrm.Quater
 	}
 }
 
-// Where the right hand holds the drink, for an avatar that stands at `base`.
+// Where the drink stands that a hand holds at `height`, for an avatar that stands at `base`.
 @(private, require_results)
-grip_of :: proc(p: ^Puppet, m: ^vrm.Model, base: vrm.Matrix) -> (g: Grip) {
-	size := arm_size(m, .Right)
-	hand := vrm.bone_world(m, .Right_Hand, base)
+grip_of :: proc(p: ^Puppet, m: ^vrm.Model, side: vrm.Side, height: f64, base: vrm.Matrix) -> (g: Grip) {
+	size := arm_size(m, side)
+	hand := vrm.bone_world(m, vrm.sided(.Left_Hand, side), base)
+	out := -p.front if side == .Right else p.front
 	// Its Y becomes the thumb's side of the hand.
-	g.rotation = linalg.normalize(vrm.decompose(hand).rotation * linalg.quaternion_angle_axis_f64(p.front * math.PI / 2, {1, 0, 0}))
-	held := vrm.transform_point(hand, {-p.front * REACH_OF_PALM * size, -p.grasps[.Right].depth, 0})
-	g.position = held - linalg.mul(g.rotation, vrm.Vector{0, GRIP, 0})
+	g.rotation = vrm.decompose(hand).rotation * linalg.quaternion_angle_axis_f64(p.front * math.PI / 2, {1, 0, 0})
+	if p.front < 0 {
+		g.rotation *= linalg.quaternion_angle_axis_f64(math.PI, {0, 1, 0})
+	}
+	g.rotation = linalg.normalize(g.rotation)
+	held := vrm.transform_point(hand, {out * REACH_OF_PALM * size, -p.grasps[side].depth, 0})
+	g.position = held - linalg.mul(g.rotation, vrm.Vector{0, height, 0})
 	return
 }
 
