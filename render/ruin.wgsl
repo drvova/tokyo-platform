@@ -30,9 +30,9 @@ fn decay(at: vec2f, metalness: f32) -> Decay {
 }
 
 // The moss at `at`, which changes by `across` and `along` from pixel to pixel.
-fn mossy(d: Decay, at: vec2f, across: vec2f, along: vec2f) -> vec3f {
+fn mossy(d: Decay, at: vec2f, across: vec2f, along: vec2f, sources: Patches) -> vec3f {
   let velvet = vec3f(.098, .233, .019) * (.26 + d.detail.r * .85 + d.grain * 2.24);
-  let sprigs = scattered(moss, at * .39, across * .39, along * .39).rgb;
+  let sprigs = scattered(moss, at * .39, across * .39, along * .39, sources).rgb;
   return mix(sprigs * vec3f(1.08, 1.77, .94), velvet, .43);
 }
 
@@ -55,20 +55,30 @@ fn embossed(normal: vec3f, position: vec3f, height: f32) -> vec3f {
   return normalize(normal - sign(area) * (a * dpdx(height) + b * dpdy(height)) / max(abs(area), .000001));
 }
 
-// A repeating photograph without its repeats: patches of it are taken from different places and
-// blend into each other. After Quilez. `at` changes by `across` and `along` from pixel to pixel, so
-// that only what shows has to be looked up.
-fn scattered(map: texture_2d<f32>, at: vec2f, across: vec2f, along: vec2f) -> vec4f {
-  let patch_at = speckle(at * .8) * 8;
+// Patches in which photographs that repeat are taken from other places, and how far the first has
+// blended into the second. After Quilez.
+struct Patches {
+  first: vec2f,
+  second: vec2f,
+  share: f32,
+}
+
+// All that grows and rusts at a place shares them, as they cost more than the photographs.
+fn patches_at(at: vec2f) -> Patches {
+  let patch_at = speckle(at * .33) * 8;
   let i = floor(patch_at);
   let first = i + SEED;
-  let share = smoothstep(.3, .7, patch_at - i);
+  return Patches(sin(vec2f(3, 7) * first), sin(vec2f(3, 7) * (first + 1)), smoothstep(.3, .7, patch_at - i));
+}
+
+// `at` changes by `across` and `along` from pixel to pixel, so that only what shows has to be looked up.
+fn scattered(map: texture_2d<f32>, at: vec2f, across: vec2f, along: vec2f, sources: Patches) -> vec4f {
   var color = vec4f();
-  if (share < 1) {
-    color += (1 - share) * textureSampleGrad(map, repeating, at + sin(vec2f(3, 7) * first), across, along);
+  if (sources.share < 1) {
+    color += (1 - sources.share) * textureSampleGrad(map, repeating, at + sources.first, across, along);
   }
-  if (share > 0) {
-    color += share * textureSampleGrad(map, repeating, at + sin(vec2f(3, 7) * (first + 1)), across, along);
+  if (sources.share > 0) {
+    color += sources.share * textureSampleGrad(map, repeating, at + sources.second, across, along);
   }
   return color;
 }
@@ -77,8 +87,9 @@ fn overgrown(s: Surface) -> Surface {
   let at = s.position.xz;
   let across = dpdx(at);
   let along = dpdy(at);
+  let sources = patches_at(at);
   let d = decay(at, s.metalness);
-  let earth = scattered(mud, at * .77, across * .77, along * .77);
+  let earth = scattered(mud, at * .77, across * .77, along * .77, sources);
   let edge = abs(at.x);
   let gutters = 1 - smoothstep(.21, 1.23, min(edge, abs(edge - 3.86)));
   let margin = puddle_margin(at);
@@ -91,7 +102,7 @@ fn overgrown(s: Surface) -> Surface {
   let wet = growth * is_mud * (1 - smoothstep(0., .5, abs(margin)));
   var soil = earth.rgb * vec3f(1.25, 1.2, 1.1);
   if (growth > 0 && is_mud < 1) {
-    soil = mix(mossy(d, at, across, along), soil, is_mud);
+    soil = mix(mossy(d, at, across, along, sources), soil, is_mud);
   }
   soil *= 1 - wet * .45;
   let color = mix(s.color * 1.27 * (.57 + d.detail.r), soil, growth * (1 - pool * .81)) * (1 - d.seam * .81);
@@ -116,6 +127,7 @@ fn ruined(s: Surface, wear: u32) -> Surface {
   let at = select(wall, s.position.xz, facing.y > .68);
   let across = dpdx(at);
   let along = dpdy(at);
+  let sources = patches_at(at);
   var d = decay(at, s.metalness);
   let solid = smoothstep(.08, .52, s.metalness);
   let worn = smoothstep(.47, .99, d.damage);
@@ -134,7 +146,7 @@ fn ruined(s: Surface, wear: u32) -> Surface {
   var flaked = d.paint_loss * .94;
   var height = flakes(d);
   if (wear == RUINED_PLASTER) {
-    let left = scattered(moss, at * .4, across * .4, along * .4).a + (.5 - d.stain) * .5;
+    let left = scattered(moss, at * .4, across * .4, along * .4, sources).a + (.5 - d.stain) * .5;
     let fallen = 1 - smoothstep(.6, .72, left);
     flaked = max(flaked, fallen * .85);
     height -= fallen * .02;
@@ -143,11 +155,11 @@ fn ruined(s: Surface, wear: u32) -> Surface {
   var oxide = vec3f();
   if ((flaked > 0 && growth < 1) || bed > 0) {
     const SPAN = vec2f(.445, .42);
-    oxide = scattered(rust, at * SPAN, across * SPAN, along * SPAN).rgb;
+    oxide = scattered(rust, at * SPAN, across * SPAN, along * SPAN, sources).rgb;
   }
   var green = vec3f();
   if (growth > 0 || bed > 0) {
-    green = mossy(d, at, across, along);
+    green = mossy(d, at, across, along, sources);
   }
   let bare = mix(vec3f(.115, .124, .103) * (d.grain * 4 + .5), oxide, corrosion);
   let color = mix(mix(faded, bare, flaked) * shading, green, growth * .94);
