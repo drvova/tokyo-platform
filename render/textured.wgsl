@@ -183,7 +183,11 @@ fn surface(in: Varyings, place: Place, base: vec4f, front: bool) -> Surface {
   let roughness = finish.roughness * measured.x * mix(1, base.a, finish.packed_roughness);
   let metalness = finish.metalness * mix(1, measured.y, finish.packed_metalness);
   let bare = Surface(in.position, geometry_normal, normal, base.rgb * finish.tint, roughness, metalness, glow);
-  let s = scanned(bare, in.position - placement.origin, finish.scan, .8, varied(in.position - placement.origin, f32(finish.scan)));
+  var s = bare;
+  if (finish.scan != 0) {
+    let at = in.position - placement.origin;
+    s = scanned(bare, at, finish.scan, .8, varied(at, f32(finish.scan)));
+  }
   if (finish.wear == 0) {
     return s;
   }
