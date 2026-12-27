@@ -28,10 +28,10 @@ walls := [8]Paint{
 }
 
 City :: struct {
-	rand:                              Random,
-	facades, boards, projecting_signs: Tiles,
-	fan:                               ^Material,
-	next_board:                        int,
+	rand:                                    Random,
+	facades, bays, boards, projecting_signs: Tiles,
+	fan:                                     ^Material,
+	next_board:                              int,
 }
 
 billboard :: proc(city: ^City, g: ^Node, w: f64, h: f64, index: int) {
@@ -144,13 +144,14 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 	} else {
 		box(g, ROOF, .21 * w, h + .98, -.61 * d, .37 * w, 1.96, 4)
 	}
+	fronts := city.bays if detailed else city.facades
 	for floor in 0 ..< floors {
 		y := story * f64(floor)
 		cy := y + story / 2
 		for col in 0 ..< bays {
 			cx := w * ((f64(col) + .5) / f64(bays) - .5)
 			variant := 5 if !office && random(rand) < .12 else pick(rand, 5)
-			panel(g, city.facades, style * 8 + variant, cx, cy, 0, w / f64(bays), story)
+			panel(g, fronts, style * 8 + variant, cx, cy, 0, w / f64(bays), story)
 			if detailed && !terrace && floor > 0 && !office && random(rand) < .27 {
 				ax := cx + w / f64(bays) * .2
 				box(g, BUFF, ax, y + .39, .21, .83, .58, .41)
@@ -161,7 +162,7 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 		for edge in ([?]f64{-1, 1}) {
 			for i in 0 ..< across {
 				variant := pick(rand, 5) if office || i == 0 else (6 if i % 2 == 0 else 7)
-				panel(g, city.facades, style * 8 + variant, edge * w / 2, cy, -d * (f64(i) + .5) / f64(across), d / f64(across), story, edge * HALF_TURN)
+				panel(g, fronts, style * 8 + variant, edge * w / 2, cy, -d * (f64(i) + .5) / f64(across), d / f64(across), story, edge * HALF_TURN)
 			}
 		}
 		if detailed {
@@ -207,6 +208,7 @@ build_city :: proc(scene: ^Node) {
 		projecting_signs = projecting_sign_tiles(),
 		fan              = label(.Air_Conditioner),
 	}
+	city.bays = bay_tiles(city.facades)
 	rand := &city.rand
 	// A whole building per box beyond the first two blocks. This keeps the
 	// disappearing silhouettes dense without thousands of tiny panes.
@@ -262,10 +264,10 @@ build_city :: proc(scene: ^Node) {
 		for floor in 0 ..< stories {
 			y := f64(floor) * 3.1 + 1.55
 			for bay in ([?]f64{-1, 1}) {
-				panel(wing, city.facades, style * 8 + pick(rand, 5), 1.31 * bay, y, 0, 2.62, 3.1)
+				panel(wing, city.bays, style * 8 + pick(rand, 5), 1.31 * bay, y, 0, 2.62, 3.1)
 			}
 			for col in 0 ..< 3 {
-				panel(wing, city.facades, style * 8 + pick(rand, 5), -side * 2.62, y, -1.5 - 3 * f64(col), 3, 3.1, -side * HALF_TURN)
+				panel(wing, city.bays, style * 8 + pick(rand, 5), -side * 2.62, y, -1.5 - 3 * f64(col), 3, 3.1, -side * HALF_TURN)
 			}
 			box(wing, walls[style], 0, y - 1.37, .16, 5.28, .28, .54)
 		}
@@ -292,9 +294,9 @@ build_city :: proc(scene: ^Node) {
 			put(house, gable, walls[style], {side * 2.78, 6.64, -3.25}, {0, side * HALF_TURN, 0})
 			for i in 0 ..< 2 {
 				y := 1.66 + f64(i) * 3.32
-				panel(house, city.facades, style * 8 + pick(rand, 5), 1.39 * side, y, 0, 2.78, 3.32)
+				panel(house, city.bays, style * 8 + pick(rand, 5), 1.39 * side, y, 0, 2.78, 3.32)
 				panel(house, city.facades, style * 8 + 7, side * 2.78, y, -1.27, 2.54, 3.32, side * HALF_TURN)
-				panel(house, city.facades, style * 8 + 6, side * 2.78, y, -3.9, 2.72, 3.32, side * HALF_TURN)
+				panel(house, city.bays, style * 8 + 6, side * 2.78, y, -3.9, 2.72, 3.32, side * HALF_TURN)
 				panel(house, city.facades, style * 8 + 7, side * 2.78, y, -5.88, 1.24, 3.32, side * HALF_TURN)
 			}
 		}

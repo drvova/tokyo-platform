@@ -484,10 +484,16 @@ fn leaving(s: Surface, light: Lit) -> vec3f {
   return add_fog(eclipsed(s, light) + (s.emission + button_light(s.position)) * electricity(s.position), s.position);
 }
 
-// What a surface looks like in `color`, with what the light around it can color.
+// What a surface looks like in `color`, with what the light around it can color. The highlight of
+// smooth metal at a rounded edge is more than half a float holds, and an infinite pixel would
+// spread over the picture through all that is filtered.
 fn seen_surface(color: vec3f, s: Surface, clip: vec4f) -> vec4f {
-  return vec4f(color, pack_color(s.color * (1 - s.metalness), clip.xy));
+  const BRIGHTEST_HIGHLIGHT = 128.;
+  return vec4f(min(color, vec3f(BRIGHTEST_HIGHLIGHT)), pack_color(s.color * (1 - s.metalness), clip.xy));
 }
+
+// How much of the sun gets past the relief of the surface that is being shaded.
+var<private> relief_light = 1.;
 
 // Light reflected towards the eye by daylight, in the sunlight `arriving`.
 fn reflected(s: Surface, arriving: vec3f) -> Lit {
@@ -516,7 +522,7 @@ fn reflected_with(s: Surface, arriving: vec3f, shine: f32) -> Lit {
   let vh = saturate(dot(to_eye, half_way));
   let grazing = exp2((-5.55473 * vh - 6.98316) * vh);
   let transmitted = 1 - mix(DIELECTRIC, 1., grazing);
-  let sun = nl * arriving;
+  let sun = nl * arriving * relief_light;
   let lobe = specular_lobe(roughness, nl, nv, saturate(dot(s.normal, half_way)));
   let repeated = 1 + f0 * (1 / (dfg.x + dfg.y) - 1);
   let direct = sun * (diffuse / PI * transmitted + mix(f0, vec3f(1), grazing) * lobe * repeated);

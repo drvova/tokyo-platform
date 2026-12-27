@@ -4,19 +4,37 @@ const SCAN_SPAN = 1.4; // Meters until it repeats.
 const SCAN_TEXEL = 1 / 384.;
 const SCAN_FINER = 4.3; // How much smaller the other scan of the layer lies in the first. It never lines up.
 const SCAN_STEPS = 10;
+const SCAN_SCULPTED_DEPTH = .012; // Meters from black to white, by scripts/relief.js.
 // The last scan of Metal and of Enamel, by scan_counts in model/scans.odin.
 const SCAN_LAST_METAL = 41u;
 const SCAN_LAST_ENAMEL = 63u;
+// The first of `Sculpt` in model/scans.odin. In 2126 the fifth and sixth take the place of the two before.
+const SCAN_SCULPTED = 105u;
 
 // How far brightness stands for height. Scratches and dust are marks on a smooth surface.
 fn scan_relief(scan: u32) -> f32 {
   return select(select(1., .35, scan <= SCAN_LAST_ENAMEL), .06, scan <= SCAN_LAST_METAL);
 }
 
-// `scan` counts from one, and zero is none. `at` is where the
+// How much of the sun is hidden from a sculpt at `uv` with this `height`. `rise` is how far the
+// sun's ray goes along the surface while it climbs from the lowest to the highest.
+fn sunk(uv: vec2f, height: f32, rise: vec2f, layer: u32, channel: u32, dx: vec2f, dy: vec2f) -> f32 {
+  const STEPS = 6;
+  var most = 0.;
+  for (var k = 1; k <= STEPS; k++) {
+    let climb = (1 - height) * (f32(k) - .5) / f32(STEPS);
+    let there = textureSampleGrad(scans, repeating, uv + rise * climb, layer, dx, dy)[channel];
+    most = max(most, there - height - climb);
+  }
+  return smoothstep(.02, .12, most);
+}
+
+// `kind` is a scan that counts from one, and zero is none. `at` is where the
 // surface is on the body that it moves with. From nearby it has depth: the view goes on below
 // the surface to what it meets there, and finer detail comes in.
-fn scanned(s: Surface, at: vec3f, scan: u32, strength: f32) -> Surface {
+fn scanned(s: Surface, at: vec3f, kind: u32, strength: f32) -> Surface {
+  let is_sculpted = kind >= SCAN_SCULPTED;
+  let scan = kind + select(0u, 2u, frame.is_future != 0 && (kind - SCAN_SCULPTED) / 2 == 1);
   let facing = abs(s.geometry_normal);
   let is_flat = facing.y > .62;
   let right = select(vec3f(1, 0, 0), vec3f(0, 0, 1), facing.x > .7 && !is_flat);
@@ -54,6 +72,10 @@ fn scanned(s: Surface, at: vec3f, scan: u32, strength: f32) -> Surface {
       above = below;
     }
     uv = start + whole * share;
+    if (is_sculpted) {
+      let to_sun = vec2f(dot(frame.sun, right), dot(frame.sun, up));
+      relief_light = 1 - near * sunk(uv, 1 - share, to_sun / max(dot(frame.sun, s.geometry_normal), .1) * depth / SCAN_SPAN, layer, channel, dx, dy);
+    }
   }
 
   let texel = vec2f(SCAN_TEXEL, 0);
@@ -62,7 +84,9 @@ fn scanned(s: Surface, at: vec3f, scan: u32, strength: f32) -> Surface {
   let over = textureSampleGrad(scans, repeating, uv + texel.yx, layer, dx, dy)[channel];
   var detail = here - .5;
   var slope = (vec2f(beside, over) - here) * (.4 + near * relief * 1.6);
-  if (near > 0) {
+  if (is_sculpted) {
+    slope = (vec2f(beside, over) - here) * SCAN_SCULPTED_DEPTH / (SCAN_SPAN * SCAN_TEXEL);
+  } else if (near > 0) {
     let fine = uv * SCAN_FINER;
     let fine_dx = dx * SCAN_FINER;
     let fine_dy = dy * SCAN_FINER;
@@ -78,8 +102,9 @@ fn scanned(s: Surface, at: vec3f, scan: u32, strength: f32) -> Surface {
 
   // Scratches and dust show in how a surface shines, and hardly in its color.
   let is_scratched = scan <= SCAN_LAST_METAL;
+  let color = select(select(1.7, .3, is_scratched), .25, is_sculpted);
   var out = s;
-  out.color *= max(1 + detail * strength * select(1.7, .3, is_scratched), .1) * hollow;
+  out.color *= max(1 + detail * strength * color, .1) * hollow;
   out.roughness = clamp(s.roughness - detail * strength * select(.6, .9, is_scratched), .06, 1.);
   out.normal = normalize(s.normal - (right * slope.x + up * slope.y) * .95);
   return out;

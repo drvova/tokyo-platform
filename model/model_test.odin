@@ -180,6 +180,7 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 		step(&scene)
 	}
 	expect_sound(t, scene.root, 60)
+	expect_bevels_leave_no_gap(t)
 	expect_every_scan(t, scene.root)
 	testing.expect(t, len(obstacles) > 0)
 	expect_stairs_lead_somewhere(t)
@@ -319,4 +320,30 @@ shader_knows_the_kinds_of_scans :: proc(t: ^testing.T) {
 	metal := scan_counts[.Metal]
 	testing.expect(t, strings.contains(SHADER, fmt.tprintf("SCAN_LAST_METAL = %du;", metal)))
 	testing.expect(t, strings.contains(SHADER, fmt.tprintf("SCAN_LAST_ENAMEL = %du;", metal + scan_counts[.Enamel])))
+	testing.expect(t, strings.contains(SHADER, fmt.tprintf("SCAN_SCULPTED = %du;", sculpt(.Boards))))
+}
+
+// Its strips and corners close the box again, facing outwards.
+@(private = "file")
+expect_bevels_leave_no_gap :: proc(t: ^testing.T) {
+	root := new_node()
+	box(root, Paint{0xffffff, .5, 0, 0}, 1, 2, 3, .4, .1, .7, .3, .2)
+	batches, _ := gather(root)
+	mesh := combine(batches[0])
+	defer delete_mesh(mesh)
+	volume: f64
+	sum: [3]f64
+	for i := 0; i < len(mesh.indices); i += 3 {
+		a, b, c := mesh.indices[i], mesh.indices[i + 1], mesh.indices[i + 2]
+		p, q, r := widen(mesh.positions[a]), widen(mesh.positions[b]), widen(mesh.positions[c])
+		face := linalg.cross(q - p, r - p) / 2
+		sum += face
+		volume += linalg.dot(face, p - {1, 2, 3}) / 3
+		for corner in ([?]u32{a, b, c}) {
+			n := mesh.normals[corner]
+			testing.expect(t, linalg.dot(face, [3]f64{f64(n.x), f64(n.y), f64(n.z)}) > 0, "A triangle is turned around")
+		}
+	}
+	testing.expect(t, linalg.length(sum) < 1e-6, "The box is open")
+	testing.expect(t, volume < .028 && volume > .0275)
 }

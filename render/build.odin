@@ -293,8 +293,6 @@ paint_vertices :: proc(mesh: model.Mesh) -> []Paint_Vertex {
 }
 
 @(private="file")
-PLANE_CORNERS :: 4 // Of `model.plane_geometry`.
-@(private="file")
 ROOMS :: 4096 // As many differ from each other.
 
 @(private="file", require_results)
@@ -306,16 +304,16 @@ textured_vertices :: proc(mesh: model.Mesh) -> []Textured_Vertex {
 		v.normal.xyz = mesh.normals[i]
 	}
 	at := 0
-	for run in mesh.runs {
+	for run, i in mesh.runs {
+		if mesh.material.look == .Facade {
+			glow = f32(i % ROOMS)
+		} else if mesh.material.glow_map != nil {
+			glow = f32(run.paint.glow)
+		}
 		for &v in vertices[at:][:run.vertices] {
-			v.glow = f32(run.paint.glow) if mesh.material.glow_map != nil else 0
+			v.glow = glow
 		}
 		at += run.vertices
-	}
-	if mesh.material.look == .Facade {
-		for &v, i in vertices {
-			v.glow = f32(i / PLANE_CORNERS % ROOMS)
-		}
 	}
 	return vertices
 }
@@ -378,6 +376,7 @@ textured_material :: proc(b: ^Builder, m: model.Material, body: Body) -> Texture
 			wear             = wear,
 			packed_metalness = 1 if m.metalness_map != nil else 0,
 			scan             = u32(m.scan),
+			depth            = f32(m.depth),
 		},
 		color      = texture_id(b, m.color_map),
 		normal     = texture_id(b, m.normal_map),

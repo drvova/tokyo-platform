@@ -21,15 +21,17 @@ Google MediaPipe tracking runs with `@mediapipe/tasks-vision` and these local mo
 - [Concrete Floor Worn 001](https://polyhaven.com/a/concrete_floor_worn_001) by Dimitrios Savva and Rico Cilliers
 - [Asphalt 02](https://polyhaven.com/a/asphalt_02) and [Concrete Moss](https://polyhaven.com/a/concrete_moss) by Rob Tuytel
 - [Corrugated Iron](https://polyhaven.com/a/corrugated_iron) by Dimitrios Savva and Jenelle van Heerden
-- [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) and [Gravel Stones](https://polyhaven.com/a/gravel_stones) by Amal Kumar
+- [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) by Amal Kumar
 
 Some of 2126 was grown, not photographed, by [MapSynth](https://github.com/xirtus/mapsynth) at `8b407c5`, with `mapsynth preset <name> --size <size> --out <folder>`, and saved as JPEG, the heights stretched to 8 bits. The presets were fitted to the textures of Poly Haven with the same names. MapSynth is under the MPL 2.0, and none of its code is here.
 
-- `bark_brown_02` at 1024: the bark
+- `bark_brown_02` at 1024: the bark, and its height
 - `brown_mud_03` at 1024: the mud on the platform, and its height
 - `plastered_stone_wall` at 2048: only its height, for where plaster has come off the buildings
 
-Everything painted, the walls and the paving carry the surface detail of all 104 textures of [Textureholic](https://textureholic.com/), which `scripts/wear.py` made even, gray and seamless. Four of them are also the marks on the vending machines and the folds in the posters. They are free to use in projects, but the originals may not be redistributed, so those are not here.
+Everything painted and the walls carry the surface detail of all 104 textures of [Textureholic](https://textureholic.com/), which `scripts/wear.py` made even, gray and seamless. Four of them are also the marks on the vending machines and the folds in the posters. They are free to use in projects, but the originals may not be redistributed, so those are not here.
+
+The height of the paving, of most concrete, plaster, stone and rust, and all of the stones in the track were sculpted for this station by `scripts/relief.js`, and its sleepers, loose stones and windows were modeled by `scripts/kit.js`. Both run in Blender through [Baku](https://github.com/anomalyco/baku).
 
 ## Poster photos and sound
 

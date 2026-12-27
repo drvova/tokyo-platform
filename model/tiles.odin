@@ -1,10 +1,21 @@
 #+private
 package model
 
+import "core:slice"
+
 // A picture cut into equal tiles, for many flat panels.
 Tiles :: struct {
-	material: ^Material,
-	planes:   []^Geometry,
+	material:      ^Material,
+	planes:        []^Geometry,
+	columns, rows: int,
+}
+
+// Where a point of a tile is in the picture. A margin keeps its neighbors out.
+@(private="file", require_results)
+in_tile :: proc(uv: [2]f32, tile, columns, rows: int) -> [2]f32 {
+	u := (f64(tile % columns) + .006 + .988 * f64(uv.x)) / f64(columns)
+	v := 1 - (f64(tile / columns) + .006 + .988 * (1 - f64(uv.y))) / f64(rows)
+	return {f32(u), f32(v)}
 }
 
 @(private="file", require_results)
@@ -13,17 +24,42 @@ cut_tiles :: proc(material: ^Material, columns, rows: int) -> Tiles {
 	for &plane, i in planes {
 		plane = plane_geometry(1, 1)
 		for &uv in plane.uvs {
-			u := (f64(i % columns) + .006 + .988 * f64(uv.x)) / f64(columns)
-			v := 1 - (f64(i / columns) + .006 + .988 * (1 - f64(uv.y))) / f64(rows)
-			uv = {f32(u), f32(v)}
+			uv = in_tile(uv, i, columns, rows)
 		}
 	}
-	return {material, planes}
+	return {material, planes, columns, rows}
 }
 
 panel :: proc(parent: ^Node, tiles: Tiles, tile: int, x, y, z, width, height: f64, yaw := 0.0) {
 	part := put(parent, tiles.planes[tile], tiles.material, {x, y, z}, {0, yaw, 0})
 	part.scale = {width, height, 1}
+}
+
+// The bays of `facade_tiles` with their windows set into the wall, for buildings that one sees well.
+// `room` in art/city.odin paints the same windows.
+@(require_results)
+bay_tiles :: proc(facades: Tiles) -> Tiles {
+	bays := facades
+	bays.planes = slice.clone(facades.planes)
+	for &bay, i in bays.planes {
+		style, variant := i / facades.columns, i % facades.columns
+		is_office := style == 1 || style == 3 || style == 6
+		is_low := style == 4
+		which: Carving
+		switch {
+		case variant == 7: continue // A blind wall.
+		case variant == 6: which = .Bathroom
+		case is_office:    which = .Office
+		case variant == 5: which = .Low_Shutter if is_low else .Shutter
+		case:              which = .Low_Doors if is_low else .Doors
+		}
+		bay = new_clone(carving(which)^)
+		bay.uvs = slice.clone(bay.uvs)
+		for &uv in bay.uvs {
+			uv = in_tile(uv, i, facades.columns, facades.rows)
+		}
+	}
+	return bays
 }
 
 // Bays of eight kinds of buildings, one row each. The last two of a row are a small
@@ -41,7 +77,7 @@ facade_tiles :: proc() -> Tiles {
 		metalness     = 1,
 		glow_map      = picture(.Facade_Lights),
 		glow          = .86,
-		scan          = scan(.Mineral, 9),
+		scan          = sculpt(.Trowel),
 		look          = .Facade,
 	}), 8, 8)
 }

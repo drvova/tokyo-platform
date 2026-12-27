@@ -2,6 +2,7 @@
 package model
 
 import "core:math"
+import "core:math/linalg"
 
 AGED :: Paint{0x605b52, .92, .015, 0}
 RUST :: Paint{0x6e432b, .83, .31, 0}
@@ -15,12 +16,13 @@ YELLOW :: Paint{0xc89235, .61, .17, 0}
 
 
 bed :: proc(group: ^Node, mat: ^Material, x: f64, z: f64, w: f64, d: f64, y: f64, seed: Random) {
+	SPAN :: 2 // Meters until the stones repeat, as in scripts/relief.js.
 	rand := seed
 	geometry := plane_geometry(w, d, 9, int(math.ceil(d * 1.6)))
 	for &position, i in geometry.positions {
 		slope := min(0, w / 2 - .68 - abs(f64(position.x)))
 		position.z = f32(slope * .3 + (random(&rand) - .5) * .04)
-		geometry.uvs[i] = {f32((x + f64(position.x)) / 3), f32((f64(position.y) - z) / 3)}
+		geometry.uvs[i] = {f32((x + f64(position.x)) / SPAN), f32((f64(position.y) - z) / SPAN)}
 	}
 	geometry.normals = average_normals(geometry.positions, geometry.indices)
 	put(group, geometry, mat, {x, y, z}, {-math.PI / 2, 0, 0})
@@ -52,10 +54,14 @@ sleepers :: proc(group: ^Node, x: f64) {
 	rand := Random(43299)
 	for i in -288 ..< 288 {
 		z := (f64(i) + .5) * .625
-		box(group, TIES[pick(&rand, 3)], x, -1.365, z, 2.08, .16, .246, 0, (random(&rand) - .5) * .019)
+		tie := TIES[pick(&rand, 3)]
+		yaw := (random(&rand) - .5) * .019
 		if abs(z) > 61 {
+			box(group, tie, x, -1.365, z, 2.08, .16, .246, 0, yaw)
 			continue
 		}
+		shape := Carving(int(Carving.Sleeper_1) + pick(&rand, SLEEPERS))
+		put(group, carving(shape), tie, {x, -1.365, z}, {0, yaw + math.PI * f64(pick(&rand, 2)), 0})
 		for direction in ([?]f64{-1, 1}) {
 			base := x + direction * .5675
 			box(group, OIL, base, -1.274, z, .325, .024, .187)
@@ -68,31 +74,32 @@ sleepers :: proc(group: ^Node, x: f64) {
 	}
 }
 
-// Irregular loose ballast above the scanned surface.
-ballast :: proc(group: ^Node, x: f64) {
+// Loose stones that stand out of the bed, away from the sleepers and rails.
+stones :: proc(group: ^Node, x: f64) {
+	TONES :: [?]Color{0x4d4e4d, 0x5a5958, 0x545049, 0x74726c}
 	dice := Random(52642)
-	corners := octahedron_corners()
-	for tone in ([?]Color{0x6c6256, 0x494242, 0x88817a}) {
-		stones := new_mold()
-		for _ in 0 ..< 1050 {
-			cx := x + (random(&dice) - .5) * 2.86
-			cz := (random(&dice) - .5) * 112
-			if abs(cz - nearest(cz / .625) * .625) > .21 && abs(cx - x) < 1.06 {
+	for tone in TONES {
+		heap := new_mold()
+		for _ in 0 ..< 1100 {
+			at := [3]f64{x + (random(&dice) - .5) * 3.1, 0, (random(&dice) - .5) * 112}
+			is_by_sleeper := abs(at.z / .625 - math.floor(at.z / .625) - .5) * .625 < .15 && abs(at.x - x) < 1.07
+			if is_by_sleeper || abs(abs(at.x - x) - .5675) < .09 {
 				continue
 			}
-			sin, cos := math.sincos(random(&dice) * 6.283)
-			rx := .017 + random(&dice) * .037
-			rz := .02 + random(&dice) * .042
-			ry := .014 + random(&dice) * .035
-			slope := (random(&dice) - .5) * .025
-			floor := -1.372 + random(&dice) * .022
-			for corner in corners {
-				px := rx * corner.x + slope * corner.y
-				pz := rz * corner.z
-				vertex(&stones, {cx + px * cos - pz * sin, floor + ry * corner.y, cz + pz * cos + px * sin})
+			size := .021 + .021 * random(&dice)
+			at.y = -1.357 + size * .25 * random(&dice)
+			turn := rotation(&Node{angles = {random(&dice), random(&dice), random(&dice)} * math.TAU})
+			stone := carving(Carving(pick(&dice, STONES)))
+			base := u32(len(heap.positions))
+			for position, i in stone.positions {
+				append(&heap.positions, narrow(linalg.quaternion_mul_vector3(turn, widen(position)) * size + at))
+				append(&heap.normals, narrow(linalg.quaternion_mul_vector3(turn, widen(stone.normals[i]))))
+			}
+			for index in stone.indices {
+				append(&heap.indices, base + index)
 			}
 		}
-		put(group, cast_mold(stones), Paint{tone, .91, .025, 0}, 0)
+		put(group, cast_mold(heap), Paint{tone, .95, .02, 0}, 0)
 	}
 }
 
@@ -133,11 +140,12 @@ equipment :: proc(group: ^Node, side: f64) {
 @(private="package")
 build_track :: proc(group: ^Node) {
 	gravel := new_material({
-		color_map  = File("ballast"),
-		normal_map = File("ballast-normal"),
-		relief     = 1.23,
-		roughness  = .92,
-		scan       = scan(.Mineral, 0),
+		color_map     = File("ballast"),
+		normal_map    = File("ballast-normal"),
+		roughness_map = File("ballast-depth"),
+		depth         = .07,
+		relief        = 1,
+		roughness     = .92,
 	})
 	for side in ([?]f64{-1, 1}) {
 		x := 5.99 * side
@@ -172,7 +180,7 @@ build_track :: proc(group: ^Node) {
 		}
 		rails(group, x)
 		sleepers(group, x)
-		ballast(group, x)
+		stones(group, x)
 		equipment(group, side)
 	}
 }

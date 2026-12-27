@@ -12,11 +12,12 @@ struct Finish {
   wear: u32, // As in ruin.wgsl.
   packed_metalness: f32, // One when the roughness map keeps metalness in its blue.
   scan: u32,
+  depth: f32, // Meters that the red of the roughness map goes down from white to black. Zero for none.
 }
 @group(1) @binding(0) var<uniform> finish: Finish;
 @group(1) @binding(1) var color_map: texture_2d<f32>;
 @group(1) @binding(2) var normal_map: texture_2d<f32>;
-@group(1) @binding(3) var roughness_map: texture_2d<f32>; // In green.
+@group(1) @binding(3) var roughness_map: texture_2d<f32>; // In green. The height in red.
 @group(1) @binding(4) var glow_map: texture_2d<f32>;
 @group(1) @binding(5) var texels: sampler;
 @group(1) @binding(6) var scans: texture_2d_array<f32>;
@@ -59,14 +60,81 @@ fn swing(v: vec3f) -> vec3f {
   return v + vec3f(-turn.x * v.y - turn.y * v.x, turn.x * v.x - turn.y * v.y, 0);
 }
 
-fn surface(in: Varyings, base: vec4f, front: bool) -> Surface {
+// Where the view meets the surface when that has depth, in its maps. The sun goes on into it too.
+fn sunk_in(in: Varyings) -> vec2f {
+  const MOST_STEPS = 14.;
+  const MOST_SUN_STEPS = 8.;
+  let dx = dpdx(in.uv);
+  let dy = dpdy(in.uv);
+  let right = dpdx(in.position);
+  let down = dpdy(in.position);
+  if (finish.depth == 0) {
+    return in.uv;
+  }
+  let pixel = min(length(right), length(down));
+  let near = select(1 - smoothstep(finish.depth * .3, finish.depth * .9, pixel), 0., is_reflection());
+  let to_eye = normalize(frame.eye - in.position);
+  let normal = faceForward(normalize(in.normal), -to_eye, in.normal);
+  // How the maps move for each meter along the surface.
+  let along = cross(down, normal);
+  let across = cross(normal, right);
+  let size = dot(right, along);
+  if (near == 0 || abs(size) < 1e-12) {
+    return in.uv;
+  }
+  let u = (along * dx.x + across * dy.x) / size;
+  let v = (along * dx.y + across * dy.y) / size;
+  let depth = finish.depth * near;
+  let ray = -to_eye / max(dot(to_eye, normal), .25) * depth;
+  let whole = vec2f(dot(u, ray), dot(v, ray));
+  // No more than the pixels that lie on the way.
+  let steps = clamp(ceil(length(cross(ray, normal)) / pixel), 2., MOST_STEPS);
+  var share = 1.;
+  var above = 1 - textureSampleGrad(roughness_map, texels, in.uv, dx, dy).r;
+  for (var k = 1.; k <= steps; k += 1) {
+    let next = k / steps;
+    let below = 1 - textureSampleGrad(roughness_map, texels, in.uv + whole * next, dx, dy).r - next;
+    if (below <= 0) {
+      share = next - 1 / steps * below / min(below - above, -.0001);
+      break;
+    }
+    above = below;
+  }
+  let uv = in.uv + whole * share;
+  let sun = dot(frame.sun, normal);
+  if (sun > 0 && share > .02) {
+    let beam = frame.sun / max(sun, .15) * depth;
+    let rise = vec2f(dot(u, beam), dot(v, beam));
+    let sun_steps = clamp(ceil(share * length(cross(beam, normal)) / pixel), 2., MOST_SUN_STEPS);
+    var most = 0.;
+    for (var k = .5; k < sun_steps; k += 1) {
+      let climb = share * k / sun_steps;
+      most = max(most, textureSampleGrad(roughness_map, texels, uv + rise * climb, dx, dy).r - (1 - share) - climb);
+    }
+    relief_light = 1 - near * smoothstep(.02, .14, most);
+  }
+  return uv;
+}
+
+// The color map at `uv`, where `sunk_in` has moved it.
+fn color_at(in: Varyings, uv: vec2f) -> vec4f {
+  if (finish.depth == 0) {
+    return textureSample(color_map, texels, uv);
+  }
+  return textureSampleGrad(color_map, texels, uv, dpdx(in.uv), dpdy(in.uv));
+}
+
+// `uv` is where the maps are looked up.
+fn surface(in: Varyings, uv: vec2f, base: vec4f, front: bool) -> Surface {
+  let dx = dpdx(in.uv);
+  let dy = dpdy(in.uv);
   let geometry_normal = normalize(in.normal) * select(-1., 1., front);
-  let mapped = textureSample(normal_map, texels, in.uv).xy;
+  let mapped = textureSampleGrad(normal_map, texels, uv, dx, dy).xy;
   let bumped = perturb_normal(geometry_normal, in.position, in.uv, mapped, finish.normal_strength);
   // White does not decode to a unit normal.
   let normal = select(bumped, geometry_normal, finish.normal_strength == 0);
-  let measured = textureSample(roughness_map, texels, in.uv).gb;
-  let glow = textureSample(glow_map, texels, in.uv).rgb * in.glow;
+  let measured = textureSampleGrad(roughness_map, texels, uv, dx, dy).gb;
+  let glow = textureSampleGrad(glow_map, texels, uv, dx, dy).rgb * in.glow;
   let roughness = finish.roughness * measured.x * mix(1, base.a, finish.packed_roughness);
   let metalness = finish.metalness * mix(1, measured.y, finish.packed_metalness);
   let plain = Surface(in.position, geometry_normal, normal, base.rgb * finish.tint, roughness, metalness, glow);
@@ -79,20 +147,21 @@ fn surface(in: Varyings, base: vec4f, front: bool) -> Surface {
 
 @fragment
 fn solid(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-  let s = surface(in, textureSample(color_map, texels, in.uv), front);
+  let uv = sunk_in(in);
+  let s = surface(in, uv, color_at(in, uv), front);
   return seen_surface(shade(s, in.clip), s, in.clip);
 }
 
 @fragment
 fn glass(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(color_map, texels, in.uv);
-  return vec4f(shade(surface(in, base, front), in.clip), base.a * finish.opacity);
+  return vec4f(shade(surface(in, in.uv, base, front), in.clip), base.a * finish.opacity);
 }
 
 @fragment
 fn cut_out(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(color_map, texels, in.uv);
-  let s = surface(in, base, front);
+  let s = surface(in, in.uv, base, front);
   let color = shade(s, in.clip);
   if (base.a <= finish.cutoff) {
     discard;
@@ -110,8 +179,9 @@ fn rooms(in: Varyings) -> @location(0) vec4f {
   let lit = textureSample(glow_map, texels, in.uv).r;
   let measured = textureSample(roughness_map, texels, in.uv);
   let across = fwidth(in.uv) * TILES;
-  var s = surface(in, base, true);
-  let glass = smoothstep(.25, .42, measured.b);
+  var s = surface(in, in.uv, base, true);
+  // Sills and heads lie flat, and are never glass.
+  let glass = smoothstep(.25, .42, measured.b) * step(abs(s.geometry_normal.y), .5);
   if (glass > 0) {
     let normal = s.geometry_normal;
     let ray = normalize(s.position - frame.eye);
@@ -137,7 +207,7 @@ fn rooms(in: Varyings) -> @location(0) vec4f {
 @fragment
 fn leaves(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(color_map, texels, in.uv);
-  var s = surface(in, base, front);
+  var s = surface(in, in.uv, base, front);
   // No two sprays are as old, or see as much of the sun.
   let age = textureSample(erosion, tiled, in.position.xz * .047 + in.position.yy * .031).r;
   s.color *= mix(vec3f(.62, .78, .55), vec3f(1.42, 1.16, .82), smoothstep(.15, .7, age));

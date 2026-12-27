@@ -24,6 +24,7 @@ Material :: struct {
 	opacity, roughness, metalness:    f64,
 	glow:                             f64, // Times `glow_map`.
 	relief:                           f64, // Strength of `normal_map`.
+	depth:                            f64, // Meters that the red of `roughness_map` goes down. Zero for none.
 	cutoff:                           f64, // Alpha up to which there is a hole. Zero for none.
 	color_map, normal_map:            Texture,
 	roughness_map, metalness_map:     Texture,
@@ -43,7 +44,7 @@ Look :: enum {
 	Edge,
 	Enamel,
 	Steel, // Brushed, inside a machine. See `tray_geometry`.
-	Facade, // One plane for each bay, with windows where its map has little roughness.
+	Facade, // One part for each bay, with windows where its map has little roughness.
 	Crown,
 	Ground_Cover,
 	River_Grass,
@@ -113,7 +114,7 @@ poster :: proc(artwork: Artwork, glow: f64) -> ^Material {
 }
 
 @(private, require_results)
-concrete :: proc(name: string, tone: Color, roughness, relief: f64, look := Look.Plain) -> ^Material {
+concrete :: proc(name: string, tone: Color, roughness, relief: f64, scan: Scan, look := Look.Plain) -> ^Material {
 	texture := File(name)
 	return new_material({
 		tint          = linear(tone),
@@ -122,7 +123,7 @@ concrete :: proc(name: string, tone: Color, roughness, relief: f64, look := Look
 		roughness_map = texture,
 		normal_map    = File(strings.concatenate({name, "-normal"})),
 		relief        = relief,
-		scan          = scan(.Mineral, u32(tone)),
+		scan          = scan,
 		look          = look,
 	})
 }
