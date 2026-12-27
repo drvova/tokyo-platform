@@ -13,6 +13,9 @@ TRAY_REACH :: 1.7
 // Seconds after reaching for a button.
 @(private)
 PRESSED_AT, TOUCHED_FOR :: .3, .85
+// The button stays lit for longer than the finger covers it.
+@(private)
+LIT_FOR :: 1.3
 // Seconds after paying. A drink in hand goes into the bag first.
 @(private)
 PUT_AWAY_AT, DROPS_AT, REACHES_FROM, TAKEN_AT, RAISED_AT :: .45, 1.0, 1.25, 1.75, 2.4
@@ -78,8 +81,25 @@ Stock :: struct {
 
 @(private)
 Touch :: struct {
-	at:  [3]f64,
-	age: f64,
+	using button: Button_Place,
+	age:          f64,
+	is_refused:   bool,
+}
+
+// On the front of a machine. A button there gives way against `out`, along X.
+@(private)
+Button_Place :: struct {
+	at:       [3]f64,
+	out:      f64,
+	is_wide:  bool, // The field on the screen of a ticket machine.
+}
+
+// The one that the player looks at or presses.
+Button :: struct {
+	using place: Button_Place,
+	pressed:     f64, // How far it is in, from 0 to 1.
+	lit:         f64, // How bright it is, from 0 for as always to 1.
+	is_refused:  bool,
 }
 
 Carried :: struct {
@@ -109,6 +129,7 @@ Hands :: struct {
 
 Drink_Sound :: enum {
 	Paid,
+	Refused,
 	Dropped,
 	Opened,
 	Gulped,
@@ -123,25 +144,25 @@ purchase_init :: proc "contextless" (p: ^Purchase) {
 Aim :: struct {
 	offer:   vending.Offer,
 	machine: int, // In the list of its kind.
-	button:  [3]f64,
+	button:  Button_Place,
 }
 
 // What the machine that the player looks at would do. They are ruins in 2126.
 @(private, require_results)
 purchase_aim :: proc "contextless" (w: ^World) -> (aim: Aim, ok: bool) {
 	p := &w.purchase
-	if w.timeline.age > 0 || p.touch != nil || p.stage != .None && p.stage != .Held {
+	if w.timeline.age > 0 || p.touch != nil || p.stage != .None && p.stage != .Held || w.sitting.stage != .None {
 		return
 	}
 	from, direction := sight(w)
 	if machine, at, meets := vending.charger_at(from, direction); meets {
 		m := vending.ticket_machines[machine]
-		aim = {{kind = .Top_Up, price = vending.TOP_UP}, machine, vending.place_of(m, vending.CHARGE_BUTTON)}
+		aim = {{kind = .Top_Up, price = vending.TOP_UP}, machine, {vending.place_of(m, vending.CHARGE_BUTTON), m.side, true}}
 		return aim, is_near(w.player, at, REACH) && w.player.height == m.position.y && p.card + vending.TOP_UP <= vending.MOST_BALANCE
 	}
 	machine, slot, at := vending.aimed_at(from, direction) or_return
 	m := vending.machines[machine]
-	aim = {{.Sale, vending.stocked(m, slot), vending.price(slot)}, machine, vending.place_of(m, vending.button(slot))}
+	aim = {{.Sale, vending.stocked(m, slot), vending.price(slot)}, machine, {vending.place_of(m, vending.button(slot)), m.side, false}}
 	if p.stage == .Held && p.bagged == len(p.bag) {
 		aim.offer.kind = .Bag_Full
 	} else if aim.offer.price > p.card {
@@ -172,16 +193,33 @@ is_near :: proc "contextless" (p: Player, at: [3]f64, distance: f64) -> bool {
 	return math.hypot(p.position.x - at.x, p.position.y - at.z) < distance
 }
 
-// Take up what the machine offers, if it does.
+// Whether the player is about to take a drink out of the tray. It waits for whoever walks away.
+@(private, require_results)
+is_at_tray :: proc "contextless" (w: ^World) -> bool {
+	p := &w.purchase
+	return p.stage == .Paid && is_near(w.player, vending.place_of(vending.machines[p.machine], vending.TRAY), TRAY_REACH)
+}
+
+// Take up what the machine or the bench offers, if it does. A machine also takes notice of what it
+// refuses.
 world_use :: proc "contextless" (w: ^World) {
 	p := &w.purchase
 	aim, ok := purchase_aim(w)
 	if !ok {
+		seat, offer := seat_aim(w)
+		switch offer {
+		case .None:
+		case .Sit:
+			w.sitting = {seat = seat}
+			sit_stage(&w.sitting, .Coming)
+			player_halt(w)
+		case .Rise:
+			sit_stage(&w.sitting, .Rising)
+		}
 		return
 	}
 	switch aim.offer.kind {
 	case .Too_Dear, .Bag_Full:
-		return
 	case .Top_Up:
 		p.card += aim.offer.price
 	case .Sale:
@@ -195,7 +233,7 @@ world_use :: proc "contextless" (w: ^World) {
 		p.held = {aim.offer.drink, 1 if aim.offer.drink in vending.CANS else SERVINGS}
 		p.machine = aim.machine
 	}
-	p.touch = Touch{at = aim.button}
+	p.touch = Touch{button = aim.button, is_refused = aim.offer.kind == .Too_Dear || aim.offer.kind == .Bag_Full}
 }
 
 // Drink what is in hand, if it is not on its way already.
@@ -256,6 +294,20 @@ unscrew :: proc "contextless" (hands: ^Hands, carried: ^Carried, age: f64, close
 	}
 }
 
+// A button that sells stays lit. One that refuses blinks.
+@(private, require_results)
+pressed_button :: proc "contextless" (touch: Touch) -> (b: Button) {
+	FALLS, RELEASED :: .07, .16
+	BLINK :: .2
+	b = {place = touch.button, is_refused = touch.is_refused}
+	b.pressed = within({PRESSED_AT - FALLS, PRESSED_AT}, touch.age) - within({PRESSED_AT + RELEASED, PRESSED_AT + RELEASED + FALLS}, touch.age)
+	since := touch.age - PRESSED_AT
+	if since >= 0 && (!touch.is_refused || math.mod(since, BLINK) < BLINK / 2) {
+		b.lit = 1 - within({LIT_FOR - .2, LIT_FOR}, touch.age)
+	}
+	return
+}
+
 @(private)
 purchase_update :: proc "contextless" (w: ^World, dt: f64) {
 	p, out := &w.purchase, &w.output
@@ -263,17 +315,19 @@ purchase_update :: proc "contextless" (w: ^World, dt: f64) {
 		return before <= moment && after > moment
 	}
 	out.drink_sounds = {}
+	out.button = nil
 	out.carried = nil
 	hands: Hands
 	if touch, ok := &p.touch.?; ok {
 		before := touch.age
 		touch.age += dt
 		if now(before, touch.age, PRESSED_AT) {
-			out.drink_sounds += {.Paid}
+			out.drink_sounds += {.Refused if touch.is_refused else .Paid}
 		}
 		hands.button = touch.at
 		hands.touching = math.smoothstep(0.0, PRESSED_AT, touch.age) - math.smoothstep(PRESSED_AT + .1, TOUCHED_FOR, touch.age)
-		if touch.age >= TOUCHED_FOR {
+		out.button = pressed_button(touch^)
+		if touch.age >= LIT_FOR {
 			p.touch = nil
 		}
 	}
@@ -294,9 +348,8 @@ purchase_update :: proc "contextless" (w: ^World, dt: f64) {
 			out.carried = closed(p.bag[p.bagged - 1])
 			hands.raised = 1 - math.smoothstep(0.0, PUT_AWAY_AT, p.age)
 		}
-		// It waits for whoever has walked away.
 		hands.tray = vending.place_of(vending.machines[p.machine], vending.TRAY)
-		if before <= REACHES_FROM && !is_near(w.player, hands.tray, TRAY_REACH) {
+		if before <= REACHES_FROM && !is_at_tray(w) {
 			p.age = min(p.age, REACHES_FROM)
 		}
 		if p.age >= TAKEN_AT {
@@ -361,5 +414,9 @@ purchase_update :: proc "contextless" (w: ^World, dt: f64) {
 	out.card = p.card
 	aim, ok := purchase_aim(w)
 	out.offer = aim.offer if ok else nil
+	if ok && out.button == nil {
+		AIMED :: .38
+		out.button = Button{place = aim.button, lit = AIMED}
+	}
 	out.can_drink = p.stage == .Held && p.touch == nil
 }

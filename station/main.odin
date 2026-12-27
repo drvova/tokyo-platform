@@ -176,7 +176,7 @@ frame :: proc(now: f64) {
 		dt := sim.world_advance(&s.world, now)
 		t := &s.world.timeline
 		o := &s.world.output
-		goods := ui.Goods{offer = o.offer, card = o.card, is_aimed = !o.stream}
+		goods := ui.Goods{offer = o.offer, seat = o.seat_offer, card = o.card, is_aimed = !o.stream}
 		if o.can_drink {
 			goods.drink = o.carried.?.drink
 		}

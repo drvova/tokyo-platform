@@ -5,6 +5,7 @@ import "base:runtime"
 import "core:math/linalg"
 import "core:testing"
 
+import "../benches"
 import "../sim"
 import "../stairs"
 
@@ -183,6 +184,7 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 		step(&scene)
 	}
 	expect_sound(t, scene.root, 60)
+	expect_seats_are_where_they_are_said_to_be(t, scene.root)
 	moving := Scene{root = new_node()}
 	for step in train {
 		step(&moving)
@@ -200,6 +202,42 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 			apart := a.x + a.width + GAP <= b.x || b.x + b.width + GAP <= a.x ||
 				a.y + a.height + GAP <= b.y || b.y + b.height + GAP <= a.y
 			testing.expect(t, apart, "Two pictures overlap on a sheet")
+		}
+	}
+}
+
+// In 2126, when some are gone.
+@(private = "file")
+expect_seats_are_where_they_are_said_to_be :: proc(t: ^testing.T, root: ^Node) {
+	batches, _ := gather(root)
+	remaining: [len(benches.places)][2]bit_set[0 ..< benches.SEATS]
+	for batch in batches {
+		for part in batch.parts {
+			// Pieces of others lie flat.
+			if !is_shape(part.node, .Other) || part.node.scale != 1 {
+				continue
+			}
+			at := part.placement.origin
+			for _, bench in benches.places {
+				for i in 0 ..< 2 * benches.SEATS {
+					seat := benches.Seat{bench, i / 2, 1 if i % 2 == 1 else -1}
+					to := at.xz - [2]f64{seat.side * .041, benches.front_of(seat).y}
+					if abs(at.y) < .001 && linalg.length(to) < .001 {
+						remaining[bench][i % 2] += {seat.index}
+					}
+				}
+			}
+		}
+	}
+	for _, bench in benches.places {
+		for i in 0 ..< 2 * benches.SEATS {
+			seat := benches.Seat{bench, i / 2, 1 if i % 2 == 1 else -1}
+			testing.expectf(t, benches.is_missing(seat) == (seat.index not_in remaining[bench][i % 2]), "%v, remaining %v", seat, remaining[bench][i % 2])
+			front := benches.front_of(seat)
+			for o in obstacles {
+				away := linalg.abs(front - [2]f64{o.x, o.z}) - {o.half_width, o.half_depth}
+				testing.expectf(t, o.base != 0 || linalg.length(linalg.max(away, [2]f64{})) >= sim.PLAYER_RADIUS, "Nobody can stand before %v", seat)
+			}
 		}
 	}
 }

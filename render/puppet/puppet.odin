@@ -18,6 +18,7 @@ Motion :: struct {
 	ground:      proc "contextless" (at: [2]f64, height: f64) -> f64,
 	yaw:         f64,
 	crouch:      f64,
+	seated:      f64, // How far down on a seat behind them, as in benches/.
 	hold:        Hold,
 	using steps: Steps,
 }

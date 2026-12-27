@@ -195,6 +195,30 @@ hold :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold, base: vrm.Matrix) {
 	close_hand(m, .Left, opening, 1 if h.keeps_cap else active[.Left])
 }
 
+// Lay the hands on the thighs, from where they are, by `share`.
+@(private)
+rest_hands :: proc(p: ^Puppet, m: ^vrm.Model, share: f64) {
+	ALONG, THICK :: .62, .075
+	for side in vrm.Side {
+		inward, up, ahead := expand_values(axes_of(p, side))
+		hip := vrm.position_of(vrm.bone_world(m, vrm.sided(.Left_Upper_Leg, side), 1))
+		knee := vrm.position_of(vrm.bone_world(m, vrm.sided(.Left_Lower_Leg, side), 1))
+		arm := vrm.sided(.Left_Upper_Arm, side)
+		shoulder := vrm.position_of(vrm.bone_world(m, arm, 1))
+		chest := vrm.decompose(vrm.bone_parent_world(m, arm, 1)).rotation
+		to := Reach{
+			point   = math.lerp(hip, knee, ALONG) + THICK * arm_size(m, side) * up,
+			fingers = linalg.normalize(ahead + .35 * inward - .2 * up),
+			thumb   = inward,
+		}
+		bones := [3]vrm.Bone{arm, vrm.sided(.Left_Lower_Arm, side), vrm.sided(.Left_Hand, side)}
+		for turn, i in bend_arm(p, m, side, shoulder, chest, to, .35) {
+			bone := bones[i]
+			m.pose[bone] = linalg.quaternion_slerp_f64(m.pose[bone], turn, share)
+		}
+	}
+}
+
 @(private, require_results)
 activity :: proc(h: Hold) -> [vrm.Side]f64 {
 	return {.Left = max(h.touching, h.opening), .Right = max(min(h.raised + h.reaching, 1), h.sipping)}
@@ -256,7 +280,7 @@ reaches_of_view :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold) -> (reaches: [vrm.Si
 	away := Reach{view(p, m, {-.2, -.62, -.3}), ahead, up}
 	// Aslant, or the hand would hide the finger that presses.
 	press := squared({fingers = linalg.normalize(left.ahead + .6 * left.up + .5 * left.inward), thumb = left.inward})
-	press.point = view(p, m, covering(h, h.button)) - arm_size(m, .Left) * REACH_OF_TIP * press.fingers + p.grasps[.Left].depth * palm_of(.Left, press)
+	press.point = with_tip_at(p, m, .Left, view(p, m, covering(h, h.button)), press)
 	reaches[.Left] = blend_reaches(away, press, h.touching)
 	if h.opening > h.touching {
 		reaches[.Left] = blend_reaches(away, open(p, m, h, right), h.opening)
@@ -316,18 +340,29 @@ pull :: proc(p: ^Puppet, m: ^vrm.Model, axes: Axes, right: Reach, h: Hold) -> (r
 	end := tab_end(h.lifting)
 	foot := vending.CAN_HEIGHT - h.above
 	at := can.point + ((end.y - foot + SKIN) * can.thumb - end.x * can.fingers) / m.scale
-	// From where its tip is to what the hand would close around.
-	tip := linalg.mul(facing(-inward, ahead, r.fingers, r.thumb), tip_of(p, m, .Left))
-	r.point = at - tip + arm_size(m, .Left) * REACH_OF_PALM * r.fingers + p.grasps[.Left].depth * palm_of(.Left, r)
+	r.point = with_tip_at(p, m, .Left, at, r)
 	return
+}
+
+// What a hand with the fingers and thumb of `r` would close around, while the tip of its index
+// finger is at `at`.
+@(private, require_results)
+with_tip_at :: proc(p: ^Puppet, m: ^vrm.Model, side: vrm.Side, at: vrm.Vector, r: Reach) -> vrm.Vector {
+	inward, _, ahead := expand_values(axes_of(p, side))
+	tip := linalg.mul(facing(-inward, ahead, r.fingers, r.thumb), tip_of(p, m, side))
+	return at - tip + arm_size(m, side) * REACH_OF_PALM * r.fingers + p.grasps[side].depth * palm_of(side, r)
 }
 
 // Where the index finger of a hand that points ends, from the wrist of a hand at rest.
 @(private, require_results)
 tip_of :: proc(p: ^Puppet, m: ^vrm.Model, side: vrm.Side) -> (tip: vrm.Vector) {
+	first := vrm.sided(.Left_Index_Proximal, side)
+	if first not_in m.present {
+		// An avatar needs no fingers.
+		return -axes_of(p, side).inward * arm_size(m, side) * (REACH_OF_PALM + REACH_OF_TIP)
+	}
 	joints := pointing(p, side)
 	turn := vrm.Quaternion(1)
-	first := vrm.sided(.Left_Index_Proximal, side)
 	last: vrm.Vector
 	for i in 0 ..< 3 {
 		if bone := first + vrm.Bone(i); bone in m.present {

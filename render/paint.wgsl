@@ -12,8 +12,16 @@ struct Varyings {
   @location(4) glow: f32,
 }
 
+// Moves the button that the player presses.
+fn pressed(position: vec3f) -> vec3f {
+  const DEEP = .03;
+  let away = abs(position - frame.button);
+  let is_button = away.x < DEEP && all(away.zy * frame.button_per < vec2f(1));
+  return position - vec3f(select(0., frame.button_travel, is_button), 0, 0);
+}
+
 fn painted(position: vec3f, normal_metalness: vec4f, color_roughness: vec4f, glow: f32) -> Varyings {
-  let world = position + placement.origin;
+  let world = pressed(position + placement.origin);
   return Varyings(project(world), world, normal_metalness.xyz, color_roughness.rgb,
     vec2f(color_roughness.a, normal_metalness.w), glow);
 }

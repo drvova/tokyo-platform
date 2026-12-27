@@ -45,6 +45,7 @@ Chase_Input :: struct {
 	subject_yaw:    f64,
 	yaw, pitch:     f64,
 	crouch, motion: f64,
+	seated:         f64,
 	cycle:          f64,
 	strafe, turn:   f64,
 }
@@ -181,7 +182,8 @@ ray_stairs :: proc "contextless" (ray: Ray, clearance: f64) -> f64 {
 
 // Both views cast from the subject towards the lens. The boxes include
 // a margin for the near plane, including when orbiting past a corner.
-// `is_below` is for a subject on the stairs or in the concourse.
+// `is_below` is for a subject on the stairs or in the concourse. One inside a box sits there, and
+// can be seen past it.
 @(private, require_results)
 available_distance :: proc "contextless" (obstacles: []Obstacle, ray: Ray, radius: f64, is_below := false) -> f64 {
 	MARGIN :: 0.09
@@ -204,7 +206,10 @@ available_distance :: proc "contextless" (obstacles: []Obstacle, ray: Ray, radiu
 			{o.x - o.w - MARGIN, o.base - (MARGIN if o.base != 0 else 0), o.z - o.d - MARGIN},
 			{o.x + o.w + MARGIN, o.base + o.height + MARGIN, o.z + o.d + MARGIN},
 		}
-		limit = min(limit, ray_box(ray, wall))
+		is_inside := pivot.x > wall.lo.x && pivot.x < wall.hi.x && pivot.y > wall.lo.y && pivot.y < wall.hi.y && pivot.z > wall.lo.z && pivot.z < wall.hi.z
+		if !is_inside {
+			limit = min(limit, ray_box(ray, wall))
+		}
 	}
 	// A lens above the platform gates can see the face over them even
 	// when the ray from a lower, full-body pivot crosses the railing.
@@ -247,7 +252,7 @@ chase_update :: proc "contextless" (c: ^Chase, obstacles: []Obstacle, input: Cha
 	c.eye = clamp(c.eye + (input.dt if c.mode == .First_Person else -input.dt) / 0.76, 0, 1)
 	shift, bob, beat := math.sin(input.cycle), -math.cos(input.cycle * 2), math.sin(input.cycle * 4)
 	breath := 0.0039 * math.sin(input.time * 1.74)
-	c.height = damp(c.height, EYE_HEIGHT - 0.603 * input.crouch + input.motion * (bob * 0.026 + beat * 0.004) + breath, 39, input.dt)
+	c.height = damp(c.height, EYE_HEIGHT - 0.603 * input.crouch - SEATED_DROP * input.seated + input.motion * (bob * 0.026 + beat * 0.004) + breath, 39, input.dt)
 	c.roll = damp(c.roll, clamp(input.turn * 0.087, -0.048, 0.048) - 0.013 * input.strafe - 0.014 * input.motion * shift, 12, input.dt)
 	c.zoom = damp(c.zoom, c.target, 16, input.dt)
 	focus_lift := 0.28 * clamp((2.5 - c.zoom) / 1.35, 0, 1)
@@ -257,7 +262,7 @@ chase_update :: proc "contextless" (c: ^Chase, obstacles: []Obstacle, input: Cha
 	rise := 1.56 - (1.69 - c.view * 0.37)
 	portrait_pitch := c.orbit.pitch - math.atan2(rise, depth)
 	// Follow the change in stance, not each individual footfall.
-	portrait_height := 1.69 - 0.059 * min(1, input.motion)
+	portrait_height := 1.69 - 0.059 * min(1, input.motion) - SEATED_DROP * input.seated
 	portrait_yaw := input.subject_yaw + c.orbit.yaw
 	portrait_radius := math.hypot(depth, rise)
 	pivot := input.subject
@@ -282,7 +287,7 @@ chase_update :: proc "contextless" (c: ^Chase, obstacles: []Obstacle, input: Cha
 	c.progress = clamp(c.progress + (input.dt if streaming else -input.dt) / 0.9, 0, 1)
 	c.blend = math.smoothstep(0.0, 1.0, c.progress)
 	fps := math.smoothstep(0.0, 1.0, c.eye) * (1 - c.blend)
-	pivot_height := math.lerp(1.045 + focus_lift, portrait_height - c.view * 0.37, c.blend) - 0.32 * input.crouch
+	pivot_height := math.lerp(1.045 + focus_lift, portrait_height - c.view * 0.37, c.blend) - 0.32 * input.crouch - 0.22 * input.seated * (1 - c.blend)
 	pivot.y = input.subject.y + math.lerp(pivot_height, c.height, fps)
 	eye_pitch := input.pitch + 0.134 + input.motion * (bob * 0.005 + 0.0037 * beat) + breath * 0.41
 	lens.pitch = math.lerp(math.lerp(input.pitch, portrait_pitch, c.blend), eye_pitch, fps)

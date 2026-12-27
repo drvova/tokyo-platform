@@ -3,6 +3,7 @@ package puppet
 import "core:math"
 import "core:math/linalg"
 
+import "../../benches"
 import "../vrm"
 
 // Stride of the player, advanced by sim/steps.odin.
@@ -191,13 +192,20 @@ gait :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, portrait: f64) {
 	bias := size * .023 * steps.lateral * travel
 	shift := size * (.039 * balance + transfer * along) + bias
 	depth := sit + size * transfer * across
-	m.hips = m.rests[.Hips] + {front * shift, -drop, -front * depth}
+	standing := m.rests[.Hips] + {front * shift, -drop, -front * depth}
+	// Between the hip joints and what they sit on.
+	FLESH :: .085
+	seated := motion.seated
+	seat := vrm.Vector{0, benches.CUSHION / m.scale + FLESH * size, -front * benches.BACK / m.scale}
+	m.hips = math.lerp(standing, seat, seated)
+	// The chest comes forward to keep the balance over the feet, on the way down and up.
+	bow := .62 * sin(math.PI * seated)
 	turn := hip_yaw - .115 * twist - .046 * balance - .045 * steer
 	roll := .052 * balance + .028 * sway
 	m.pose[.Hips] = vrm.turn(0, turn, front * roll)
 
 	// Counter-rotate the ribcage and let the head stay nearly level.
-	lean := .028 + (.063 * walk + .22 * drive) * lerp(1, .34 + .52 * steps.forward, portrait) + .52 * crouch + .012 * breath
+	lean := .028 + (.063 * walk + .22 * drive) * lerp(1, .34 + .52 * steps.forward, portrait) + .52 * crouch + .012 * breath + bow - .05 * seated
 	chest := (.094 + .054 * run) * twist * (1 - .59 * side) + .031 * balance
 	tilt := lerp(f64(.015), -.024, portrait) * sway + .032 * balance + steer * (.012 + .025 * travel)
 	m.pose[.Spine] = conj(m.pose[.Hips]) * vrm.turn(lean * front, chest + .095 * steer, -tilt * front)
@@ -269,6 +277,8 @@ gait :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, portrait: f64) {
 		y := limb.ankle.y + drop + clearance + rise + footing(motion, m.scale, x, z, arc)
 		tracking := (.027 * walk + .016 * run) * (1 - crouch) - .04 * idle - .11 * side * walk
 		target := vrm.Vector{front * (x - shift + roll_forward * sin(yaw)), y, front * (depth + z + roll_forward * cos(yaw))}
+		// The feet stay before the seat, a little back and apart.
+		target += standing - m.hips + seated * front * size * vrm.Vector{.035 * sign, 0, -.13}
 		leg_solve(m, limb, front, target, pitch, yaw, leg_yaw, tracking)
 
 		// The elbow trails the shoulder, folding more as the hand comes forward.
@@ -298,6 +308,9 @@ gait :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, portrait: f64) {
 		)
 		m.pose[vrm.sided(.Left_Thumb_Proximal, limb_side)] = twisted(0, .54 * sign * drive, 0)
 		m.pose[vrm.sided(.Left_Thumb_Distal, limb_side)] = 1
+	}
+	if seated > 0 {
+		rest_hands(p, m, seated)
 	}
 	blink := math.mod(t + .3 * sin(1.12 * t) + .19 * sin(.54 * t), 4.35)
 	vrm.expression_set(m, .Blink, math.smoothstep(f64(4.13), 4.21, blink) * (1 - math.smoothstep(f64(4.22), 4.35, blink)))

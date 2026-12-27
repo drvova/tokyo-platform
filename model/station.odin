@@ -3,6 +3,8 @@ package model
 
 import "core:math"
 
+import "../benches"
+
 METAL :: Paint{0x989c9a, .34, .72, 0}
 STEEL :: Paint{0x575b59, .55, .53, 0}
 ENAMEL :: Paint{0xb8b6a9, .52, .31, 0}
@@ -96,9 +98,9 @@ shell :: proc() -> ^Geometry {
 }
 
 seating :: proc(parent: ^Node, z: f64, count: int, seat: ^Geometry, tint: Paint) {
-	length := f64(count) * .53
+	length := f64(count) * benches.PITCH
 	if parent.position.x == 0 {
-		block(0, z, 1.28, length + .11, 1)
+		block(0, z, 2 * benches.HALF_DEPTH, length + .11, benches.HEIGHT)
 	}
 	g := group(parent, 0, 0, z, math.PI / 2)
 	for x in ([?]f64{length * .382, -length * .382}) {
@@ -115,7 +117,7 @@ seating :: proc(parent: ^Node, z: f64, count: int, seat: ^Geometry, tint: Paint)
 		box(row, STEEL, 0, .34, .266, length + .047, .079, .193)
 		box(row, METAL, 0, .342, .373, length + .038, .019, .025)
 		for i in 0 ..< count {
-			x := (f64(i) - (f64(count) - 1) * .5) * .53
+			x := (f64(i) - (f64(count) - 1) * .5) * benches.PITCH
 			middle := AMBER if i % 2 == 1 else OCHRE
 			put(row, seat, tint if i == 0 || i == count - 1 else middle, {x, 0, 0})
 			box(row, STEEL, x, .386, .245, .285, .044, .199)
@@ -127,7 +129,7 @@ seating :: proc(parent: ^Node, z: f64, count: int, seat: ^Geometry, tint: Paint)
 			if i != 0 && i != count && i % 2 == 1 {
 				continue
 			}
-			x := (f64(i) - f64(count) * .5) * .53
+			x := (f64(i) - f64(count) * .5) * benches.PITCH
 			box(row, STEEL, x, .403, .271, .039, .124, .138)
 			rod(row, METAL, x, .401, .24, x, .608, .129, .019)
 			rod(row, METAL, x, .421, .309, x, .614, .405, .019)
@@ -174,8 +176,8 @@ build_station :: proc(scene, local: ^Node) -> (equipment: ^Node) {
 	for z, i in ([?]f64{-35, -28, -11, 5, 12, 20, 35}) {
 		display(local, z, prints, i % 4)
 	}
-	for z in ([?]f64{-43.84, -34.8, -4, 20.33, 35.7, 45.6}) {
-		seating(g, z, 5, seat, STRAW if z < 0 else AMBER)
+	for z in benches.places {
+		seating(g, z, benches.SEATS, seat, STRAW if z < 0 else AMBER)
 	}
 	newspaper(g)
 	umbrella(g, .394, 7.917, -.3)

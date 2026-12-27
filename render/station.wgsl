@@ -33,6 +33,11 @@ struct Frame {
   // Around the splats of the exhibit. Both are the same without any.
   splats_low: vec3f,
   splats_high: vec3f,
+  // The button of a machine that the player looks at or presses, and how far it is in, along X.
+  button: vec3f,
+  button_travel: f32,
+  button_light: vec3f,
+  button_per: vec2f, // One over its size from the middle, along the platform and up.
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<uniform> sun_projection: mat4x4f;
@@ -327,12 +332,20 @@ fn shade(s: Surface, clip: vec4f) -> vec3f {
   return leaving(s, reflected(s, sun), clip);
 }
 
+// The light of the pressed button at `position`, which shines a little around it.
+fn button_light(position: vec3f) -> vec3f {
+  const DEEP = .03;
+  let away = position - frame.button;
+  let across = away.zy * frame.button_per;
+  return frame.button_light * exp(-dot(across, across)) * step(abs(away.x), DEEP);
+}
+
 // The same for a surface whose reflected light is known.
 fn leaving(s: Surface, light: Lit, clip: vec4f) -> vec3f {
   if (s.position.y < frame.mirror_level) {
     discard;
   }
-  return add_fog(eclipsed(s, light) + s.emission * electricity(s.position), clip);
+  return add_fog(eclipsed(s, light) + (s.emission + button_light(s.position)) * electricity(s.position), clip);
 }
 
 // Light reflected towards the eye by daylight, in the sunlight `arriving`.

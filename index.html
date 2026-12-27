@@ -85,6 +85,7 @@
     #goods button[hidden],body:not(.ready) #goods,.mobile #goods kbd{display:none}
     .aiming #goods:before{content:"";position:absolute;left:50%;top:-12vh;width:6px;height:6px;margin:-3px;border-radius:50%;background:#ffce91;box-shadow:0 0 0 1.5px #101713b0;pointer-events:none}
     #goods button:hover{background:#ffce91;color:#22170e}
+    #goods button:active{transform:scale(.95);filter:brightness(.85)}
     .dropping canvas{outline:3px solid #ffce91;outline-offset:-6px}
     #date{position:fixed;top:max(28px,calc(12px + env(safe-area-inset-top)));left:50%;display:flex;align-items:center;gap:15px;color:#fff9eb;filter:drop-shadow(0 2px 5px #000b);pointer-events:none;opacity:0;transform:translate(-50%,-5px);transition:opacity .62s,transform .75s}
     #year{font:500 28px Consolas,monospace;letter-spacing:.13em}

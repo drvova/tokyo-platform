@@ -93,8 +93,20 @@ Frame :: struct {
 	_:                f32,
 	splats_high:      [3]f32,
 	_:                f32,
+	button:           Button_Frame,
 }
-#assert(size_of(Frame) == 384)
+#assert(size_of(Frame) == 432)
+
+// The button of a machine that the player looks at or presses.
+@(private)
+Button_Frame :: struct {
+	at:     [3]f32,
+	travel: f32, // How far it is pushed in, along X.
+	light:  [3]f32,
+	_:      f32,
+	per:    [2]f32, // One over its size from the middle, along the platform and up.
+	_:      [2]f32,
+}
 
 // As in sim/timeline.odin.
 @(private)
@@ -175,6 +187,7 @@ Renderer :: struct {
 	dust:           Dust,
 	exhibit:        Exhibit,
 	purchase:       Purchase,
+	button:         Button_Frame,
 	plants:         Plants,
 	drifters:       Drifters,
 	water:          Water,
@@ -588,6 +601,7 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		uses_mirrors = b32(r.uses_mirrors),
 		splats_low   = r.exhibit.low,
 		splats_high  = r.exhibit.high,
+		button       = r.button,
 	}, size_of(Frame))
 	train := Placement{origin = {model.TRAIN_X, 0, scene.train_nose}, is_train = true}
 	wgpu.QueueWriteBuffer(r.queue, r.placements[.Train], 0, &train, size_of(train))

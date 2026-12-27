@@ -145,6 +145,12 @@ pay :: proc() {
 	beep(2637, .085, .16)
 }
 
+// The machine wants more than is on the card.
+refuse :: proc() {
+	beep(415, 0, .09)
+	beep(330, .13, .2)
+}
+
 // A drink rolls off its shelf and drops into the tray.
 drop_drink :: proc() {
 	if s.master == 0 || s.is_muted {

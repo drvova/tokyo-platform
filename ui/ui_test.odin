@@ -86,7 +86,12 @@ offers_name_the_drink_and_its_price :: proc(t: ^testing.T) {
 	testing.expect_value(t, shows(u, 5), Shows{.Offer, .Aim, .Drink})
 	u.offer = vending.Offer{kind = .Top_Up, price = 1000}
 	testing.expect_value(t, texts(u, buffer[:])[.Offer], "Top up ¥1000 (card ¥1000)")
-	u.offer, u.is_aimed = nil, false
+	u.offer, u.seat = nil, .Sit
+	testing.expect_value(t, texts(u, buffer[:])[.Offer], "Sit down")
+	testing.expect_value(t, shows(u, 5), Shows{.Offer, .Aim, .Drink})
+	u.seat = .Rise
+	testing.expect_value(t, shows(u, 5), Shows{.Offer, .Drink})
+	u.seat, u.is_aimed = .None, false
 	testing.expect_value(t, shows(u, 5), Shows{.Drink})
 	// Every one of them fits: whole letters only, and all of the template after the last number.
 	for drink in vending.Drink {
