@@ -425,7 +425,7 @@ expect_letters_stand_on_their_print :: proc(t: ^testing.T) {
 		}
 		// Letters of 70 pixels are about .07 of that deep, on top of a poster that may be flatter than usual.
 		depth := HEIGHT * 70 * .07 / f64(print.color_map.(Picture).size.y)
-		on_flat := highest > .799 * depth && highest < 1.401 * depth
+		on_flat := highest > .549 * depth && highest < 1.001 * depth
 		testing.expectf(t, on_flat if sign == signs[0] else highest > .75 * depth, "%v high, not %v", highest, depth)
 		// Slivers in the narrowest corners are.
 		testing.expectf(t, front > .001 && turned < front * .01, "%v of %v is turned around", turned, front)

@@ -131,7 +131,8 @@ raise :: proc(sheet: ^Node, back := false) {
 		return
 	}
 	print := put(sheet, raised[key], material, 0)
-	depth := height * seeded(sheet.position + sheet.parent.position, .8, 1.4) / sheet.scale.z
+	// From below, the sides of deeper ones would hide the openings of a kanji.
+	depth := height * seeded(sheet.position + sheet.parent.position, .55, 1) / sheet.scale.z
 	if below != nil {
 		// It has to go up and down with the paper.
 		depth = height
