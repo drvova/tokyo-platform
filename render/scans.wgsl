@@ -33,8 +33,8 @@ fn varied(at: vec3f, kind: f32) -> Variation {
   let patch_id = floor(patches);
   let first = seeded(vec2f(patch_id, kind));
   let second = seeded(vec2f(patch_id + 1, kind));
-  let share = smoothstep(.4, .6, fract(patches));
-  return Variation(first.xy, second.xy, share, mix(.55, 1.4, mix(first.w, second.w, share)));
+  // The depth has to change slowly, or stains would show where the parts meet.
+  return Variation(first.xy, second.xy, smoothstep(.35, .65, fract(patches)), .975 + .425 * sin(patches * 1.7 + kind));
 }
 
 fn scan_at(uv: vec2f, varies: Variation, layer: u32, channel: u32, dx: vec2f, dy: vec2f) -> f32 {
