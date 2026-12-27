@@ -2,23 +2,46 @@
 package model
 
 import "core:math"
+import "core:math/linalg"
 
 tree :: proc(scene: ^Node, rand: ^Random, crown: ^Material, x, y, z, height: f64) {
 	BRANCH :: Paint{0x45372a, .82, .1, 0}
 	rod(scene, BRANCH, x, y, z, x, y + .81 * height, z, .18, 7)
+	middle := [3]f64{x, y + .62 * height, z}
 	for i in 0 ..< 12 {
 		angle := 2.4 * f64(i)
-		reach := (1 - f64(i) / 15) * height * (.175 + .107 * random(rand))
+		// Boughs that grew unevenly.
+		lobe := 1 + .3 * math.sin(f64(i) * 5.1 + x + z)
+		reach := (1 - f64(i) / 15) * height * (.175 + .107 * random(rand)) * lobe
 		px := x + reach * math.cos(angle)
 		pz := z + reach * math.sin(angle)
-		py := y + height * (.5 + .032 * f64(i))
+		py := y + height * (.5 + .032 * f64(i) * (2 - lobe))
+		// Each bough is round by itself, too.
+		core := linalg.lerp(middle, [3]f64{px, py, pz}, .5)
 		rod(scene, BRANCH, x, py - .17 * height, z, px, py, pz, .069, 5)
 		for j in 0 ..< 5 {
 			size := (.19 + random(rand) * .23) * height
 			angles := [3]f64{random(rand) * 1.6 - .8, f64(j) * .79 + angle, random(rand) * 2 - 1}
-			spray := put(scene, plane_geometry(1, 1), crown, {px, py + .074 * height, pz}, angles)
+			quad := plane_geometry(1, 1)
+			spray := put(scene, quad, crown, {px, py + .074 * height, pz}, angles)
 			spray.scale = {size, size, 1}
+			round_off(spray, quad, core)
 		}
+	}
+}
+
+// Light the leaves on `spray` as part of something round about `middle`, rather than as a flat card,
+// which also turns its front to the outside.
+round_off :: proc(spray: ^Node, quad: ^Geometry, middle: [3]f64) {
+	if linalg.dot(placement(spray).axes[2], spray.position - middle) < 0 {
+		spray.scale.z = -1
+	}
+	place := placement(spray)
+	for &normal, i in quad.normals {
+		outward := linalg.normalize(place.axes * widen(quad.positions[i]) + place.origin - middle)
+		card := linalg.normalize(place.axes[2])
+		// The inverse of how `gather` turns normals.
+		normal = narrow(linalg.normalize(linalg.transpose(place.axes) * (outward + card * .4)))
 	}
 }
 

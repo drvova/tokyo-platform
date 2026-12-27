@@ -95,8 +95,10 @@ Frame :: struct {
 	_:                f32,
 	button:           Button_Frame,
 	flap:             Flap_Frame,
+	fog_glow:         [3]f32,
+	fog_fall:         f32,
 }
-#assert(size_of(Frame) == 464)
+#assert(size_of(Frame) == 480)
 
 // The flap of a machine that moves. Zero is one that hangs still.
 @(private)
@@ -618,6 +620,8 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		splats_high  = r.exhibit.high,
 		button       = r.button,
 		flap         = r.flap,
+		fog_glow     = daylight.fog_glow * (1 - eclipse.night),
+		fog_fall     = 1 / daylight.fog_height,
 	}, size_of(Frame))
 	train := Placement{origin = {model.TRAIN_X, 0, scene.train_nose}, is_train = true}
 	wgpu.QueueWriteBuffer(r.queue, r.placements[.Train], 0, &train, size_of(train))

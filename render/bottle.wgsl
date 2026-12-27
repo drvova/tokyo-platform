@@ -132,5 +132,5 @@ fn bottle(in: Varyings, @builtin(front_facing) is_front: bool) -> @location(0) v
   if (in.position.y < frame.mirror_level) {
     discard;
   }
-  return vec4f(add_fog(eclipsed(s, light) + s.color * tray_lamp(normal) + passed * (1 - fresnel(nv)), in.clip), 1);
+  return vec4f(add_fog(eclipsed(s, light) + s.color * tray_lamp(normal) + passed * (1 - fresnel(nv)), in.position), 1);
 }

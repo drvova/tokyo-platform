@@ -68,6 +68,12 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
     wall *= vec3f(.55, .66, .45);
   }
   let color = mix(wall, vec3f(.07, .09, .11), windows);
-  let s = Surface(in.position, in.normal, in.normal, color, mix(.85, .4, windows), 0, vec3f());
+  // Some are at home, and behind some the blinds are down.
+  let room = vec2u(vec2i(floor(cell)) + 4096);
+  let owner = random(room, u32(in.seed * 65535));
+  let is_lit = step(.86, owner) * f32(frame.is_future == 0);
+  let glow = windows * is_lit * vec3f(1, .68, .36) * .8;
+  let blinds = windows * step(owner, .3) * .16;
+  let s = Surface(in.position, in.normal, in.normal, color + blinds, mix(.85, .16, windows), 0, glow);
   return seen_surface(shade(s, in.clip), s, in.clip);
 }

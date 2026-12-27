@@ -32,7 +32,7 @@ fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let place = flip(at.xy / frame.viewport);
   let away = distance_at(floor(at.xy));
   let more = unpack_color(here.a) * bounced(place, away);
-  let clear = exp(-frame.fog_density * frame.fog_density * away * away);
+  let clear = haze((post.camera * vec4f(seen(place), 1)).xyz).clear;
   // Something always gets in.
   return vec4f(max(here.rgb + more * clear * (1 - .9 * frame.night), here.rgb * .2), 1);
 }

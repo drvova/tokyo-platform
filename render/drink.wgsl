@@ -132,5 +132,5 @@ fn fragment(in: Varyings, @builtin(front_facing) is_front: bool) -> @location(0)
     }
   }
   let s = Surface(in.position, normal, normal, color, roughness, metalness, color * tray_lamp(normal));
-  return vec4f(leaving(s, sheltered(s, in.clip), in.clip), 1);
+  return vec4f(leaving(s, sheltered(s, in.clip)), 1);
 }

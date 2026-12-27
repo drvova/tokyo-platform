@@ -7,7 +7,7 @@ import "../vending"
 import "core:math"
 
 ORANGE :: Paint{0xc4602a, .36, .05, 0}
-PANEL :: Paint{0xc7c7be, .7, .08, 0}
+PANEL :: Paint{0xc7c7be, .46, .08, 0}
 STEEL :: Paint{0xa3a7a5, .32, .72, 0}
 DARK :: Paint{0x2a2e2f, .5, .2, 0}
 YELLOW :: Paint{0xdba61c, .55, .06, 0}
@@ -51,7 +51,7 @@ shell :: proc(g: ^Node) {
 	// Bark or rock would make a cave of it.
 	ceiling := new_material({
 		tint      = linear(PANEL.color),
-		roughness = PANEL.roughness,
+		roughness = .7,
 		metalness = PANEL.metalness,
 		scan      = scan(.Mineral, 4),
 	})

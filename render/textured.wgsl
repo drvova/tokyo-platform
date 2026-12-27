@@ -96,7 +96,10 @@ fn cut_out(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec
 @fragment
 fn leaves(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(color_map, texels, in.uv);
-  let s = surface(in, base, front);
+  var s = surface(in, base, front);
+  // No two sprays are as old, or see as much of the sun.
+  let age = textureSample(erosion, tiled, in.position.xz * .047 + in.position.yy * .031).r;
+  s.color *= mix(vec3f(.62, .78, .55), vec3f(1.42, 1.16, .82), smoothstep(.15, .7, age));
   let color = shade_leaf(s, twig_thickness(base), 0, in.clip);
   if (base.a <= finish.cutoff) {
     discard;
@@ -144,5 +147,5 @@ fn steel(in: Varyings) -> @location(0) vec4f {
   s.emission = s.color * in.uv.y * LED;
   var light = reflected(s, sunlight(s.position, s.position + s.normal * .008, in.clip.xy));
   light.bounce *= in.uv.x;
-  return seen_surface(leaving(s, light, in.clip), s, in.clip);
+  return seen_surface(leaving(s, light), s, in.clip);
 }

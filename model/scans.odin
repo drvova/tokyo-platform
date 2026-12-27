@@ -37,11 +37,17 @@ scan :: proc(kind: Scan_Kind, seed: u32) -> Scan {
 	unreachable()
 }
 
+// Moulded plastic and powder coating, which get scratched and dusty but do not flake.
+@(private, require_results)
+is_coated :: proc(paint: Paint) -> bool {
+	return paint.metalness <= .2 && paint.roughness < .5
+}
+
 @(private, require_results)
 kind_of :: proc(paint: Paint) -> Scan_Kind {
 	light := linear(paint.color)
 	switch {
-	case paint.metalness >= .4:
+	case paint.metalness >= .4, is_coated(paint):
 		return .Metal
 	case paint.metalness > .12:
 		return .Enamel

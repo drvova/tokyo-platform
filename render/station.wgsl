@@ -41,6 +41,9 @@ struct Frame {
   // The hinge of the flap that moves, and the sine and one minus the cosine of how far it is open.
   flap: vec3f,
   flap_turn: vec2f,
+  // What the haze adds to its color towards the sun, and how fast it thins out with height.
+  fog_glow: vec3f,
+  fog_fall: f32,
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<uniform> sun_projection: mat4x4f;
@@ -234,23 +237,62 @@ fn probe_light(position: vec3f, normal: vec3f) -> vec3f {
   return mix(light, sky, outdoors);
 }
 
-// Share of the sun left by the static station. Five filtered taps on a spiral,
-// turned differently at each pixel so banding becomes fine noise.
-fn station_shadow(position: vec3f, pixel: vec2f) -> f32 {
+// How far a unit of distance to what blocks the sun widens the edge of its shadow, to each side.
+const SUN_RADIUS = .00465;
+const WIDEST_SHADE = .12; // Of an edge, in meters to each side.
+const SHADE_TAPS = 8;
+
+// Share of the sun left by the static station, by percentage-closer soft shadows: the farther
+// away what blocks the sun, the softer its shadow. After Fernando. `lean` is along the normal of
+// the surface or, for one that faces the sun as far as shadows go, along the sun. The taps follow
+// the plane of the surface, so that low light does not shade it by itself. They are turned
+// differently at each pixel so that banding becomes fine noise. Zero looks up a single one.
+fn station_shadow(position: vec3f, lean: vec3f, pixel: vec2f) -> f32 {
   let clip = (sun_projection * vec4f(position, 1)).xyz;
   let at = vec2f(clip.x, -clip.y) * .5 + .5;
   if (any(at < vec2f()) || any(at > vec2f(1)) || clip.z > 1) {
     return 1;
   }
-  let radius = 1.58 / vec2f(textureDimensions(shadow_map));
-  let turn = pixel_noise(pixel) * 2 * PI;
-  var lit = 0.;
-  for (var i = 0.; i < 5; i += 1) {
-    let angle = i * 2.399963229728653 + turn;
-    let tap = at + vec2f(cos(angle), sin(angle)) * sqrt((i + .5) / 5) * radius;
-    lit += textureSampleCompareLevel(shadow_map, shadow_sampler, tap, clip.z + .000013);
+  const BIAS = .000013;
+  if (dot(lean, lean) == 0) {
+    return textureSampleCompareLevel(shadow_map, shadow_sampler, at, clip.z + BIAS);
   }
-  return lit / 5;
+  // The sun's axes in the world are the rows of its projection, which stretches them.
+  let axes = transpose(mat3x3f(sun_projection[0].xyz, sun_projection[1].xyz, sun_projection[2].xyz));
+  let stretch = vec3f(length(axes[0]), length(axes[1]), length(axes[2]));
+  let leaning = normalize(lean) * axes / stretch;
+  let slope = -leaning.xy / max(leaning.z, .1) * stretch.z;
+  let to_map = vec2f(stretch.x, -stretch.y) * .5;
+  let size = vec2f(textureDimensions(shadow_map));
+  let turn = pixel_noise(pixel) * 2 * PI;
+
+  var found = 0.;
+  var away = 0.;
+  for (var i = 0; i < SHADE_TAPS; i++) {
+    let offset = spiral(i, turn) * WIDEST_SHADE;
+    let gap = textureLoad(shadow_map, vec2u(saturate(at + offset * to_map) * (size - 1)), 0)
+      - clip.z - dot(slope, offset) - BIAS;
+    if (gap > 0) {
+      found += 1;
+      away += gap / stretch.z;
+    }
+  }
+  if (found == 0) {
+    return 1;
+  }
+  let radius = clamp(away / found * SUN_RADIUS, .014, WIDEST_SHADE);
+  var lit = 0.;
+  for (var i = 0; i < SHADE_TAPS; i++) {
+    let offset = spiral(i, turn) * radius;
+    lit += textureSampleCompareLevel(shadow_map, shadow_sampler, at + offset * to_map, clip.z + dot(slope, offset) + BIAS);
+  }
+  return lit / f32(SHADE_TAPS);
+}
+
+// The place of a tap in a circle that they fill evenly.
+fn spiral(i: i32, turn: f32) -> vec2f {
+  let angle = f32(i) * 2.399963229728653 + turn;
+  return vec2f(cos(angle), sin(angle)) * sqrt((f32(i) + .5) / f32(SHADE_TAPS));
 }
 
 // Four filtered taps around `at`, whose z is the depth to compare.
@@ -311,6 +353,22 @@ fn reflected_light(to_eye: vec3f, normal: vec3f, roughness: f32) -> vec3f {
   return textureSampleLevel(reflections, clamped, vec3f(-toward.x, toward.yz), level).rgb * frame.mirror;
 }
 
+// Specular occlusion: how much of what the cube map has that way is there to be seen at
+// `position`, as the probes know it. The cube map was taken from one place in the light. Sharp
+// reflections keep what they show.
+fn seen_shine(position: vec3f, toward: vec3f, roughness: f32) -> f32 {
+  const BRIGHTNESS = vec3f(.2126, .7152, .0722);
+  let is_far = abs(position.x) > 7.6 || abs(position.z) > 55.5 || position.y > 4.4 || position.y < -.9;
+  let rough = smoothstep(.12, .55, roughness);
+  if (is_far || rough == 0) {
+    return 1;
+  }
+  let whole = f32(textureNumLevels(reflections) - 1);
+  let there = dot(textureSampleLevel(reflections, clamped, vec3f(-toward.x, toward.yz), whole).rgb, BRIGHTNESS);
+  let here = dot(probe_light(position, toward), BRIGHTNESS);
+  return mix(1., clamp(here / max(there, .001), .15, 1.), rough);
+}
+
 struct Surface {
   position: vec3f,
   geometry_normal: vec3f, // Before normal mapping.
@@ -335,22 +393,41 @@ fn scatter(f0: vec3f, dfg: vec2f) -> Scattering {
   return Scattering(single, single * average / (1 - escaped * average) * escaped);
 }
 
-// Sunlight reaching `position`, looking up the station's shadow at `shaded`.
+// Sunlight reaching `position`, looking up the station's shadow at `shaded`, off its surface.
 fn sunlight(position: vec3f, shaded: vec3f, pixel: vec2f) -> vec3f {
-  return frame.sun_power * train_shadow(position) * avatar_shadow(position) * station_shadow(shaded, pixel);
+  return frame.sun_power * train_shadow(position) * avatar_shadow(position) * station_shadow(shaded, shaded - position, pixel);
 }
 
-// `clip` is the fragment's position builtin, whose w holds the reciprocal of the
-// distance in front of the eye.
-fn add_fog(color: vec3f, clip: vec4f) -> vec3f {
-  let depth = 1 / clip.w;
-  return mix(color, frame.fog_color, 1 - exp(-frame.fog_density * frame.fog_density * depth * depth));
+// The air between the eye and something.
+struct Haze {
+  clear: vec3f, // Share of the light that gets through it.
+  light: vec3f, // What an endless depth of it looks like that way.
+}
+
+// Aerial perspective: haze that thins out with height and lets red through before blue. It
+// scatters sunlight forwards, after Henyey and Greenstein.
+fn haze(position: vec3f) -> Haze {
+  const FORWARDS = .62;
+  const BY_COLOR = vec3f(.84, 1, 1.22);
+  let path = position - frame.eye;
+  let away = length(path);
+  let rise = path.y * frame.fog_fall;
+  let along = select(1., (1 - exp(-rise)) / rise, abs(rise) > .001) * exp(-max(frame.eye.y, -2.) * frame.fog_fall);
+  let depth = frame.fog_density * away;
+  let ahead = dot(path, frame.sun) / max(away, .001);
+  let phase = pow((1 - FORWARDS) * (1 - FORWARDS) / (1 + FORWARDS * FORWARDS - 2 * FORWARDS * ahead), 1.5);
+  return Haze(exp(-depth * depth * along * BY_COLOR), frame.fog_color + frame.fog_glow * phase);
+}
+
+fn add_fog(color: vec3f, position: vec3f) -> vec3f {
+  let air = haze(position);
+  return mix(air.light, color, air.clear);
 }
 
 // Radiance leaving a surface towards the eye, after fog.
 fn shade(s: Surface, clip: vec4f) -> vec3f {
   let sun = sunlight(s.position, s.position + s.normal * .008, clip.xy);
-  return leaving(s, reflected(s, sun), clip);
+  return leaving(s, reflected(s, sun));
 }
 
 // The light of the pressed button at `position`, which shines a little around it.
@@ -362,11 +439,11 @@ fn button_light(position: vec3f) -> vec3f {
 }
 
 // The same for a surface whose reflected light is known.
-fn leaving(s: Surface, light: Lit, clip: vec4f) -> vec3f {
+fn leaving(s: Surface, light: Lit) -> vec3f {
   if (s.position.y < frame.mirror_level) {
     discard;
   }
-  return add_fog(eclipsed(s, light) + (s.emission + button_light(s.position)) * electricity(s.position), clip);
+  return add_fog(eclipsed(s, light) + (s.emission + button_light(s.position)) * electricity(s.position), s.position);
 }
 
 // What a surface looks like in `color`, with what the light around it can color.
@@ -403,11 +480,15 @@ fn reflected_with(s: Surface, arriving: vec3f, shine: f32) -> Lit {
 
   let dielectric = scatter(vec3f(DIELECTRIC), dfg);
   let metal = scatter(s.color, dfg);
+  // What a bump would mirror from inside the surface is dark.
+  let mirrored = reflect(-to_eye, s.normal);
+  let above = saturate(1 + 1.3 * dot(mirrored, s.geometry_normal));
+  let open = above * above * (1 - .8 * concourse(s.position)) * seen_shine(s.position, mirrored, roughness);
   let gain = select(1., 1.28, frame.is_future != 0);
   let lit = gain * probe_light(s.position, s.normal) + lamplight(s.position, s.normal, 0);
   let indirect = lit * (diffuse * (1 - dielectric.single - dielectric.multiple)
     + mix(dielectric.multiple, metal.multiple, s.metalness))
-    + shine * (1 - .8 * concourse(s.position)) * reflected_light(to_eye, s.normal, roughness) * mix(dielectric.single, metal.single, s.metalness)
+    + shine * open * reflected_light(to_eye, s.normal, roughness) * mix(dielectric.single, metal.single, s.metalness)
     + lampshine(s, to_eye, f0, roughness);
   return Lit(direct, indirect);
 }

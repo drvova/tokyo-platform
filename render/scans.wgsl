@@ -76,9 +76,11 @@ fn scanned(s: Surface, at: vec3f, scan: u32, strength: f32) -> Surface {
   // Little light gets into what lies deep.
   let hollow = 1 - near * relief * strength * .5 * smoothstep(.02, .3, -detail) * (1 - s.metalness * .7);
 
+  // Scratches and dust show in how a surface shines, and hardly in its color.
+  let is_scratched = scan <= SCAN_LAST_METAL;
   var out = s;
-  out.color *= max(1 + detail * strength * 1.7, .1) * hollow;
-  out.roughness = clamp(s.roughness - detail * strength * .6, .06, 1.);
+  out.color *= max(1 + detail * strength * select(1.7, .3, is_scratched), .1) * hollow;
+  out.roughness = clamp(s.roughness - detail * strength * select(.6, .9, is_scratched), .06, 1.);
   out.normal = normalize(s.normal - (right * slope.x + up * slope.y) * .95);
   return out;
 }

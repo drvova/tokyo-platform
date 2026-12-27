@@ -47,6 +47,33 @@ The site runs on [Odin](https://odin-lang.org), compiled to WebAssembly by `npm 
 
 After editing any of them, run `npm run station`, or `npm run tracking` for that one, and reload the page. `npm run sim:test`, `npm run model:test`, `npm run render:test`, `npm run audio:test`, `npm run ui:test` and `npm run shapes:test` test them natively. The rest needs a browser.
 
+### The renderer in the usual terms
+
+The code says plainly what it does. This is what others call it, and where it is, in `render/` unless a path says otherwise.
+
+| Term | What it is here | Where |
+| --- | --- | --- |
+| PBR, GGX microfacet BRDF | Metallic and roughness materials, with multi-scatter energy compensation after Fdez-Agüera | `station.wgsl` |
+| IBL, split-sum approximation | A prefiltered reflection probe and a table of its response | `reflections.wgsl`, `dfg.odin` |
+| Baked GI, irradiance volume | Path-traced light probes with an ambient cube each | `scripts/bake/`, `probe_light` in `station.wgsl` |
+| Hybrid GI: SSGI and voxel cone tracing | Rays along the screen, then through mipmapped voxels, gathered over several frames | `bounces.wgsl`, `voxels/`, `relight.wgsl` |
+| Shadow map, PCSS | Contact hardening from a blocker search, with the slope of the receiver as bias | `station_shadow` in `station.wgsl` |
+| SSAO | Ambient occlusion at half resolution with a bilateral upsample | `occlusion.wgsl` |
+| Specular occlusion, horizon occlusion | Reflections weighed by the probes, and none from below the surface | `reflected_with` in `station.wgsl` |
+| Aerial perspective, exponential height fog | Extinction by color, and Henyey-Greenstein scattering towards the sun | `haze` in `station.wgsl` |
+| Volumetric light, god rays | Marched through the shadow map | `shafts.wgsl` |
+| CLOD, virtual geometry | Clusters simplified by quadric error in groups with locked borders | `cull/detail.odin` |
+| Frustum and occlusion culling, depth pre-pass | What hides the rest is drawn first, for its depth alone | `cull/`, `paint.odin` |
+| Voxel LOD | Far plants | `plants_far.odin` |
+| Procedural geometry, vertex pulling | The far city, without any vertex or instance buffer | `skyline.wgsl` |
+| POM, triplanar mapping, detail normals | Height-mapped wear on painted surfaces, by the axis that a surface faces | `scans.wgsl` |
+| Foliage translucency, spherical normals | Leaves that let the sun through, and crowns lit as if they were round | `leaves.wgsl`, `round_off` in `model/street.odin` |
+| SSR and planar reflections | The water of 2126 | `water.wgsl`, `mirrors.odin` |
+| Caustics, Beer-Lambert absorption, Fresnel | Water and drinks | `water.wgsl`, `bottle.wgsl` |
+| TAA | Jittered, with reprojected and clamped history | `antialias.wgsl` |
+| HDR, bloom, motion blur, film grain | A linear pipeline in half floats up to the film | `bloom.wgsl`, `film.wgsl` |
+| AgX tone mapping | Highlights that pale without a shift in hue | `agx` in `film.wgsl` |
+
 ### Splats, meshes and triangles on every GPU
 
 `shapes/kernels.odin` has the structs of splats, vertices and triangles and the math that draws them, once. Odin compiles it for the processor, where the tests check it. `shapes/shaders/` reads the same file with Odin's own parser and writes it in the languages of GPUs. `npm run shaders` does so by itself, and `npm run dev` and `npm run build` start with it. The result is in `shapes/generated/`:

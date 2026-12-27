@@ -157,12 +157,12 @@ fn look(in: Varyings, side: f32, outward: f32) -> vec4f {
 @fragment
 fn surface(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let seen = look(in, select(-1., 1., front), 1);
-  return vec4f(add_fog(seen.rgb, in.clip), seen.a);
+  return vec4f(add_fog(seen.rgb, in.position), seen.a);
 }
 
 @fragment
 fn outline(in: Varyings) -> @location(0) vec4f {
   // The inside of a shell around the avatar, lit as its outside.
   let seen = look(in, -1, -1);
-  return vec4f(add_fog(toon.outline_color * mix(vec3f(1), seen.rgb, toon.outline_lit), in.clip), seen.a);
+  return vec4f(add_fog(toon.outline_color * mix(vec3f(1), seen.rgb, toon.outline_lit), in.position), seen.a);
 }
