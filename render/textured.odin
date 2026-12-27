@@ -21,6 +21,7 @@ Variant :: enum i32 {
 	Cut_Out,
 	Leaves,
 	Steel,
+	Rooms, // See rooms.wgsl.
 	Glass,
 	Two_Sided_Glass,
 }
@@ -32,7 +33,7 @@ Textured_Vertex :: struct {
 	position: [3]f32,
 	normal:   [4]i16, // Signed normalized. The last is unused.
 	uv:       [2]f32,
-	glow:     f32, // Times the glow map.
+	glow:     f32, // Times the glow map. For `Rooms`, the number of the room.
 }
 #assert(size_of(Textured_Vertex) == 32)
 
@@ -48,7 +49,7 @@ Textured_Finish :: struct {
 	packed_roughness: f32,
 	wear:             Wear,
 	packed_metalness: f32,
-	_:                f32,
+	scan:             u32,
 }
 
 // What 2126 has done to a surface. Matches `finish.wear` in textured.wgsl.
@@ -91,6 +92,7 @@ textured_init :: proc(t: ^Textured) {
 		texture_entry(3, ._2D),
 		texture_entry(4, ._2D),
 		sampler_entry(5),
+		texture_entry(6, ._2DArray),
 	})
 	attributes := [?]wgpu.VertexAttribute {
 		{format = .Float32x3, offset = u64(offset_of(Textured_Vertex, position)), shaderLocation = 0},
@@ -104,9 +106,11 @@ textured_init :: proc(t: ^Textured) {
 		case .Cut_Out: fragment = "cut_out"
 		case .Leaves:  fragment = "leaves"
 		case .Steel:   fragment = "steel"
+		case .Rooms:   fragment = "rooms"
+		case .Glass, .Two_Sided_Glass: fragment = "glass"
 		}
 		pipeline = create_pipeline(
-			STATION_SHADER + RUIN_SHADER + #load("leaves.wgsl", string) + #load("textured.wgsl", string),
+			STATION_SHADER + RUIN_SHADER + #load("scans.wgsl", string) + #load("leaves.wgsl", string) + #load("sway.wgsl", string) + #load("rooms.wgsl", string) + #load("textured.wgsl", string),
 			{r.frame_layout, t.layout},
 			{{
 				stepMode       = .Vertex,
@@ -119,6 +123,7 @@ textured_init :: proc(t: ^Textured) {
 			fragment,
 			cull = .None if variant == .Leaves || variant == .Two_Sided_Glass else .Back,
 			depth_bias = 4 if variant == .Decal else 0,
+			vertex = "rustling" if variant == .Leaves else "vertex",
 			blend = .Over if variant == .Glass || variant == .Two_Sided_Glass else .None,
 		)
 	}
@@ -166,13 +171,13 @@ textured_add :: proc(t: ^Textured, vertices: []Textured_Vertex, indices: []u32, 
 	switch material.variant {
 	case .Glass, .Two_Sided_Glass:
 		chunks = cull.whole(vertices, indices, 0)
-	case .Solid, .Decal, .Cut_Out, .Leaves, .Steel:
+	case .Solid, .Decal, .Cut_Out, .Leaves, .Steel, .Rooms:
 		chunks = cull.chop(
 			vertices, indices, 0,
 			can_turn_away = material.variant != .Leaves && body != .Train,
 		)
 	}
-	if material.variant == .Solid && body != .Train {
+	if (material.variant == .Solid || material.variant == .Rooms) && body != .Train {
 		occluders_add(&r.occluders, body, vertices, indices)
 	}
 	finish := wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform}}, material.finish)
@@ -187,13 +192,14 @@ textured_add :: proc(t: ^Textured, vertices: []Textured_Vertex, indices: []u32, 
 			{textureView = texture_view(material.rough)},
 			{textureView = texture_view(material.glow)},
 			{sampler = surface_sampler(.Repeat if material.repeats else .ClampToEdge, u16(material.anisotropy))},
+			{textureView = r.textures[.Scans]},
 		}),
 		variant  = material.variant,
 		body     = body,
 	}
 	switch material.variant {
-	case .Solid, .Decal, .Cut_Out, .Leaves, .Steel: append(&t.opaque, mesh)
-	case .Glass, .Two_Sided_Glass:                  append(&t.transparent, mesh)
+	case .Solid, .Decal, .Cut_Out, .Leaves, .Steel, .Rooms: append(&t.opaque, mesh)
+	case .Glass, .Two_Sided_Glass:                          append(&t.transparent, mesh)
 	}
 }
 

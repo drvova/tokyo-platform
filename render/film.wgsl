@@ -4,6 +4,7 @@
 @group(1) @binding(3) var occlusion: texture_2d<f32>;
 @group(1) @binding(4) var shafts: texture_2d<f32>;
 @group(1) @binding(5) var bloom: texture_2d<f32>; // One level for each radius.
+@group(1) @binding(6) var exposure: texture_2d<f32>; // One texel, from meter.wgsl.
 
 // How each year is graded.
 struct Grade {
@@ -18,12 +19,33 @@ struct Grade {
   lift: vec3f, // Added to the darkest tones.
   grain: f32,
 }
-const DAWN = Grade(1.08, .105, 1, vec3f(1), .204, .868, vec3f(1), vec3f(1), vec3f(.0015, .006, .012), .025);
-const SUMMER = Grade(1.15, .063, .82, vec3f(.71, 1.26, 2.1), .109, 1.086, vec3f(.78, .996, 1.17),
+const DAWN = Grade(1.82, .105, 1, vec3f(1), .204, .868, vec3f(1), vec3f(1), vec3f(.0015, .006, .012), .025);
+const SUMMER = Grade(1.95, .063, .82, vec3f(.71, 1.26, 2.1), .109, 1.086, vec3f(.78, .996, 1.17),
   vec3f(1.014, 1.005, .978), vec3f(.0075, .018, .025), .016);
 
 fn scene_at(place: vec2f) -> vec3f {
   return textureSampleLevel(scene, clamped, flip(place), 0).rgb;
+}
+
+// Contrast-adaptive sharpening of what the antialiasing has softened, after Lottes: by how much
+// to brighten the picture at `place`, less where it has much contrast already.
+fn crispness(place: vec2f) -> f32 {
+  const STRENGTH = .7;
+  let texel = 1 / frame.viewport;
+  let middle = toned(place);
+  let around = vec4f(toned(place + vec2f(texel.x, 0)), toned(place - vec2f(texel.x, 0)),
+    toned(place + vec2f(0, texel.y)), toned(place - vec2f(0, texel.y)));
+  let low = min(middle, min(min(around.x, around.y), min(around.z, around.w)));
+  let high = max(middle, max(max(around.x, around.y), max(around.z, around.w)));
+  let room = sqrt(saturate(min(low, 1 - high) / max(high, .001)));
+  let sharp = clamp(middle + (middle - dot(around, vec4f(.25))) * room * STRENGTH, low * .94, min(high * 1.05, .99));
+  return sharp * (1 - middle) / max(middle * (1 - sharp), .0001);
+}
+
+// Brightness below one.
+fn toned(place: vec2f) -> f32 {
+  let y = max(dot(scene_at(place), vec3f(.2126, .7152, .0722)), .0001);
+  return y / (1 + y);
 }
 
 // Smears `color` along its path since the last frame, as far as the shutter is open.
@@ -70,12 +92,21 @@ fn glare(place: vec2f) -> vec3f {
   return (halo + vec3f(.002, .003, .001) * ring) * visible;
 }
 
-// Film's response to light, rolling off into white.
-fn shoulder(light: vec3f) -> vec3f {
-  let above = max(light - .004, vec3f());
-  let y = dot(above, vec3f(.24, .68, .08));
-  let x = mix(above, vec3f(y), smoothstep(1., 4., y) * .09);
-  return saturate(x * (x * 2.46 + .04) / (x * (x * 2.43 + .76) + .147));
+// The AgX display transform by Troy Sobotka, as fitted by Benjamin Wrensch: what is bright pales
+// towards white like on film, rather than turning yellow or cyan as each channel clips by itself.
+fn agx(light: vec3f) -> vec3f {
+  const INSET = mat3x3f(.842479062, .0423282423, .0423756549, .0784336, .878468636, .0784336, .0792237451, .0791661275, .879142974);
+  const OUTSET = mat3x3f(1.19687901, -.0528968518, -.0529716355, -.0980208811, 1.15190313, -.0980434501, -.0990297441, -.0989611768, 1.15107367);
+  const DARKEST = -12.47393; // In stops.
+  const BRIGHTEST = 4.026069;
+  let x = saturate((log2(max(INSET * light, vec3f(1e-10))) - DARKEST) / (BRIGHTEST - DARKEST));
+  let x2 = x * x;
+  let x4 = x2 * x2;
+  let curve = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + .4298 * x2 + .1191 * x - .00232;
+  // More contrast and color, as a print has.
+  let print = pow(saturate(curve), vec3f(1.36));
+  let luma = dot(print, vec3f(.2126, .7152, .0722));
+  return pow(saturate(OUTSET * max(mix(vec3f(luma), print, 1.3), vec3f())), vec3f(2.2));
 }
 
 struct Developed {
@@ -84,7 +115,7 @@ struct Developed {
   grain: f32,
 }
 
-fn develop(at: vec2f) -> Developed {
+fn develop(at: vec2f, metered: f32) -> Developed {
   var grade = DAWN;
   if (frame.is_future != 0) {
     grade = SUMMER;
@@ -110,6 +141,7 @@ fn develop(at: vec2f) -> Developed {
   }
 
   var color = vec3f(scene_at(place + fringe).r, scene_at(place).g, scene_at(place - fringe).b);
+  color *= crispness(place);
   let p = seen(place);
   if (post.is_moving != 0) {
     color = blurred(place, p, color);
@@ -135,9 +167,9 @@ fn develop(at: vec2f) -> Developed {
   color += (1 - hole * .94)
     * (glow * (grade.bloom + frame.night * .046) + air * mix(vec3f(grade.shafts), vec3f(.42, .17, .074) * frame.disk, frame.night));
   color += (1 - frame.night) * glare(place) * grade.glare + vec3f(.19, .154, .102) * flash;
-  color *= 1 - grade.vignette * edge;
+  color *= (1 - grade.vignette * edge) * metered;
 
-  var tone = shoulder(color * grade.exposure);
+  var tone = agx(color * grade.exposure);
   let luma = dot(tone, vec3f(.23, .69, .08));
   tone = mix(vec3f(luma), tone, grade.saturation) * mix(grade.shadows, grade.highlights, smoothstep(.03, .55, luma));
   tone += grade.lift * (1 - smoothstep(0., .32, luma));
@@ -145,16 +177,27 @@ fn develop(at: vec2f) -> Developed {
   return Developed(max(tone, vec3f()), place, grain * (grade.grain - luma * .012));
 }
 
+struct Exposed {
+  @builtin(position) clip: vec4f,
+  @location(0) @interpolate(flat) metered: f32,
+}
+
+// Reads the exposure for all of the picture. The fragments have no texture left to spare.
+@vertex
+fn expose(@builtin(vertex_index) i: u32) -> Exposed {
+  return Exposed(corner(i), textureLoad(exposure, vec2u(), 0).r);
+}
+
 @fragment
-fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
-  let shot = develop(at.xy);
+fn fragment(in: Exposed) -> @location(0) vec4f {
+  let shot = develop(in.clip.xy, in.metered);
   return vec4f(encode(shot.color) + shot.grain, 1);
 }
 
 // Leaves the light linear for crossing.wgsl, with the distance to what is seen.
 @fragment
-fn still(@builtin(position) at: vec4f) -> @location(0) vec4f {
-  let shot = develop(at.xy);
+fn still(in: Exposed) -> @location(0) vec4f {
+  let shot = develop(in.clip.xy, in.metered);
   var away = max(1., -seen(shot.place).z);
   if (frame.is_future != 0) {
     away = textureSampleLevel(scene, clamped, flip(shot.place), 0).a;

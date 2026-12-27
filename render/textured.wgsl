@@ -11,6 +11,7 @@ struct Finish {
   packed_roughness: f32, // One when the color map keeps roughness in its alpha.
   wear: u32, // Matches `Wear` in textured.odin.
   packed_metalness: f32, // One when the roughness map keeps metalness in its blue.
+  scan: u32,
 }
 @group(1) @binding(0) var<uniform> finish: Finish;
 @group(1) @binding(1) var color_map: texture_2d<f32>;
@@ -18,6 +19,7 @@ struct Finish {
 @group(1) @binding(3) var roughness_map: texture_2d<f32>; // In green.
 @group(1) @binding(4) var glow_map: texture_2d<f32>;
 @group(1) @binding(5) var texels: sampler;
+@group(1) @binding(6) var scans: texture_2d_array<f32>;
 
 struct Varyings {
   @builtin(position) clip: vec4f,
@@ -36,6 +38,14 @@ fn vertex(@location(0) position: vec3f, @location(1) normal: vec4f, @location(2)
     return Varyings(project(swung), swung, swing(normal.xyz), uv, glow);
   }
   return Varyings(project(world), world, normal.xyz, uv, glow);
+}
+
+// Leaves along the streets, in the breeze. They are lit where they rest, as the shadow map has them.
+@vertex
+fn rustling(@location(0) position: vec3f, @location(1) normal: vec4f, @location(2) uv: vec2f,
+            @location(3) glow: f32) -> Varyings {
+  let world = position + placement.origin;
+  return Varyings(project(rustle(world, uv.y, frame.time)), world, normal.xyz, uv, glow);
 }
 
 // The flap that a drink or a hand moves hangs from `frame.flap`, along the platform.
@@ -59,7 +69,8 @@ fn surface(in: Varyings, base: vec4f, front: bool) -> Surface {
   let glow = textureSample(glow_map, texels, in.uv).rgb * in.glow;
   let roughness = finish.roughness * measured.x * mix(1, base.a, finish.packed_roughness);
   let metalness = finish.metalness * mix(1, measured.y, finish.packed_metalness);
-  let s = Surface(in.position, geometry_normal, normal, base.rgb * finish.tint, roughness, metalness, glow);
+  let plain = Surface(in.position, geometry_normal, normal, base.rgb * finish.tint, roughness, metalness, glow);
+  let s = scanned(plain, in.position - placement.origin, finish.scan, .8);
   if (finish.wear == 0) {
     return s;
   }
@@ -68,6 +79,12 @@ fn surface(in: Varyings, base: vec4f, front: bool) -> Surface {
 
 @fragment
 fn solid(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+  let s = surface(in, textureSample(color_map, texels, in.uv), front);
+  return seen_surface(shade(s, in.clip), s, in.clip);
+}
+
+@fragment
+fn glass(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(color_map, texels, in.uv);
   return vec4f(shade(surface(in, base, front), in.clip), base.a * finish.opacity);
 }
@@ -75,39 +92,60 @@ fn solid(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f
 @fragment
 fn cut_out(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(color_map, texels, in.uv);
-  let color = shade(surface(in, base, front), in.clip);
+  let s = surface(in, base, front);
+  let color = shade(s, in.clip);
   if (base.a <= finish.cutoff) {
     discard;
   }
-  return vec4f(color, 1);
+  return seen_surface(color, s, in.clip);
+}
+
+// The front of a building, with rooms behind its glass. `in.glow` is the number of the room, but for
+// what interpolation leaves of it.
+@fragment
+fn rooms(in: Varyings) -> @location(0) vec4f {
+  const TILES = 8.; // Along each side of the map. See `facade_tiles` in model/tiles.odin.
+  const LAMPS = .86;
+  let base = textureSample(color_map, texels, in.uv);
+  let lit = textureSample(glow_map, texels, in.uv).r;
+  let measured = textureSample(roughness_map, texels, in.uv);
+  let across = fwidth(in.uv) * TILES;
+  var s = surface(in, base, true);
+  let glass = smoothstep(.25, .42, measured.b);
+  if (glass > 0) {
+    let normal = s.geometry_normal;
+    let ray = normalize(s.position - frame.eye);
+    let right = normalize(cross(vec3f(0, 1, 0), normal));
+    let row = floor((1 - in.uv.y) * TILES);
+    let is_office = row == 1 || row == 3 || row == 6;
+    // Nobody is left in 2126.
+    let is_lit = smoothstep(.02, .2, lit) * f32(finish.wear == 0);
+    let room = room_behind(fract(in.uv * TILES), vec3f(dot(ray, right), ray.y, max(-dot(ray, normal), .02)),
+      round(in.glow), is_office, is_lit, max(across.x, across.y));
+    s.color = mix(s.color, room.color, glass);
+    s.normal = normalize(mix(s.normal, normal, glass));
+    s.roughness = mix(s.roughness, .1, glass);
+    s.metalness *= 1 - glass;
+    s.emission = room.light * glass * LAMPS;
+  } else {
+    s.emission = vec3f();
+  }
+  return seen_surface(shade(s, in.clip), s, in.clip);
 }
 
 // Cut-out leaves that also let light through from behind.
 @fragment
 fn leaves(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(color_map, texels, in.uv);
-  let s = surface(in, base, front);
+  var s = surface(in, base, front);
+  // No two sprays are as old, or see as much of the sun.
+  let age = textureSample(erosion, tiled, in.position.xz * .047 + in.position.yy * .031).r;
+  s.color *= mix(vec3f(.62, .78, .55), vec3f(1.42, 1.16, .82), smoothstep(.15, .7, age));
   let color = shade_leaf(s, twig_thickness(base), 0, in.clip);
   if (base.a <= finish.cutoff) {
     discard;
   }
-  return vec4f(color, 1);
-}
-
-// Smooth noise from 0 to 1, with a value for each whole number.
-fn speckle(at: vec2f) -> f32 {
-  let cell = floor(at);
-  let f = at - cell;
-  let ease = f * f * (3 - 2 * f);
-  let row = mix(vec2f(scramble(cell), scramble(cell + vec2f(0, 1))),
-    vec2f(scramble(cell + vec2f(1, 0)), scramble(cell + vec2f(1, 1))), ease.x);
-  return mix(row.x, row.y, ease.y);
-}
-
-fn scramble(cell: vec2f) -> f32 {
-  var h = bitcast<vec2u>(vec2i(cell)) * vec2u(0x9e3779b1, 0x85ebca77);
-  h.x = (h.x ^ h.y ^ (h.x >> 15)) * 0xc2b2ae3d;
-  return f32((h.x ^ (h.x >> 13)) >> 8) / 16777215.;
+  return seen_surface(color, s, in.clip);
 }
 
 // Steel as it came to be: a belt has brushed it along the machine, and then drinks have slid down
@@ -134,5 +172,5 @@ fn steel(in: Varyings) -> @location(0) vec4f {
   s.emission = s.color * in.uv.y * LED;
   var light = reflected(s, sunlight(s.position, s.position + s.normal * .008, in.clip.xy));
   light.bounce *= in.uv.x;
-  return vec4f(leaving(s, light, in.clip), 1);
+  return seen_surface(leaving(s, light), s, in.clip);
 }

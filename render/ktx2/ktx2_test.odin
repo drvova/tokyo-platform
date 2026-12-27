@@ -20,6 +20,17 @@ reads_every_mip :: proc(t: ^testing.T) {
 }
 
 @(test)
+reads_every_layer :: proc(t: ^testing.T) {
+	texture, err := read(#load("../../public/textures/scans.ktx2"))
+	defer destroy(texture)
+	testing.expect_value(t, err, Error.None)
+	testing.expect_value(t, texture.format, Format.BC5_Unorm)
+	testing.expect_value(t, texture.layers, 104 / 2)
+	testing.expect_value(t, len(texture.levels[0]), 384 * 384 * 104 / 2)
+	testing.expect_value(t, len(texture.levels[5]), 3 * 3 * BLOCK_BYTES * 104 / 2)
+}
+
+@(test)
 rejects_a_truncated_file :: proc(t: ^testing.T) {
 	for size in ([?]int{0, 40, 100, 400, len(BALLAST) / 2}) {
 		_, err := read(BALLAST[:size])

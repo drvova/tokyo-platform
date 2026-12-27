@@ -1,6 +1,5 @@
 package render
 
-import "core:slice"
 import "vendor:wgpu"
 
 import "ktx2"
@@ -44,7 +43,7 @@ upload_decoded :: proc(source: ktx2.Texture) -> wgpu.Texture {
 	first := 0 if is_halved || len(source.levels) == 1 else 1
 	levels := source.levels[first:1] if is_halved else source.levels[first:]
 	extent :: proc(source: ktx2.Texture, level: int) -> wgpu.Extent3D {
-		return {ktx2.mip_extent(source.width, level), ktx2.mip_extent(source.height, level), 1}
+		return {ktx2.mip_extent(source.width, level), ktx2.mip_extent(source.height, level), source.layers}
 	}
 	size := extent(source, 1 if is_halved else first)
 	format := wgpu.TextureFormat.RGBA16Float if is_halved else .RGBA8Unorm
@@ -67,20 +66,24 @@ upload_decoded :: proc(source: ktx2.Texture) -> wgpu.Texture {
 			columns = ktx2.blocks(ktx2.mip_extent(source.width, first + i)),
 		})
 		defer wgpu.BufferRelease(numbers)
-		packed := wgpu.DeviceCreateBufferWithDataSlice(r.device, &{usage = {.Storage}}, blocks)
-		defer wgpu.BufferRelease(packed)
-		view := level_view(decoded, format, u32(i))
-		defer wgpu.TextureViewRelease(view)
-		bindings := bind_group(layout, {
-			{buffer = packed, size = u64(slice.size(blocks))},
-			{textureView = view},
-			{buffer = numbers, size = size_of(Block_Level)},
-		})
-		defer wgpu.BindGroupRelease(bindings)
-		wgpu.ComputePassEncoderSetBindGroup(pass, 0, bindings)
 		groups_x := (target.width + DECODER_GROUP - 1) / DECODER_GROUP
 		groups_y := (target.height + DECODER_GROUP - 1) / DECODER_GROUP
-		wgpu.ComputePassEncoderDispatchWorkgroups(pass, groups_x, groups_y, 1)
+		size := len(blocks) / int(source.layers)
+		for layer in 0 ..< source.layers {
+			// A buffer each, because a binding cannot start at any block of one.
+			packed := wgpu.DeviceCreateBufferWithDataSlice(r.device, &{usage = {.Storage}}, blocks[size * int(layer):][:size])
+			defer wgpu.BufferRelease(packed)
+			view := level_view(decoded, format, u32(i), layer)
+			defer wgpu.TextureViewRelease(view)
+			bindings := bind_group(layout, {
+				{buffer = packed, size = u64(size)},
+				{textureView = view},
+				{buffer = numbers, size = size_of(Block_Level)},
+			})
+			defer wgpu.BindGroupRelease(bindings)
+			wgpu.ComputePassEncoderSetBindGroup(pass, 0, bindings)
+			wgpu.ComputePassEncoderDispatchWorkgroups(pass, groups_x, groups_y, 1)
+		}
 	}
 	wgpu.ComputePassEncoderEnd(pass)
 

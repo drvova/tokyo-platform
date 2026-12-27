@@ -19,6 +19,12 @@ switch_off :: proc(node: ^Node) {
 		}
 		finish.glow = 0
 		finish.glow_map = nil
+		// Many parts share a material.
+		if finish.aging > 0 {
+			finish.opacity = min(finish.opacity * finish.aging, 1)
+			finish.relief *= finish.aging
+			finish.aging = 0
+		}
 	}
 	for child in node.children {
 		switch_off(child)

@@ -212,7 +212,7 @@ build_city :: proc(scene: ^Node) {
 	// disappearing silhouettes dense without thousands of tiny panes.
 	towers: [4]^Material
 	for tower, i in ([4]Artwork{.High_Rise_1, .High_Rise_4, .High_Rise_5, .High_Rise_6}) {
-		towers[i] = new_material({color_map = picture(tower, rand), roughness = .48, metalness = .24})
+		towers[i] = new_material({color_map = picture(tower, rand), roughness = .48, metalness = .24, scan = scan(.Mineral, u32(i))})
 	}
 	for side in ([?]f64{1, -1}) {
 		// North plaza and the low-rise blocks west of it leave a view of the

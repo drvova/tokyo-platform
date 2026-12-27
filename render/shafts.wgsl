@@ -20,5 +20,6 @@ fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let towards_sun = 1 / (.056 + max(0., 1 - dot(direction, post.sun_direction)));
   let air = lit / f32(STEPS) * reach * (.00052 + towards_sun * .0004);
   let tint = select(vec3f(1, .557, .187), vec3f(.94, .98, .89), frame.is_future != 0);
-  return vec4f(tint * air, -p.z);
+  let halfway = (post.camera * vec4f(direction * reach * .5, 1)).xyz;
+  return vec4f(tint * air * cloud_shade(halfway), -p.z);
 }

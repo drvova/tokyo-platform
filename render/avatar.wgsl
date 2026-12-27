@@ -137,7 +137,7 @@ fn openness(in: Varyings) -> f32 {
   let p = in.position + normalize(in.normal) * .008;
   let clip = (sun_projection * vec4f(p, 1)).xyz;
   let station = four_taps(shadow_map, vec3f(vec2f(clip.x, -clip.y) * .5 + .5, clip.z + .000013), .75);
-  return station * mix(avatar_shadow(p), 1, soften(in.position, .68, .42));
+  return station * cloud_shade(p) * mix(avatar_shadow(p), 1, soften(in.position, .68, .42));
 }
 
 // `side` is negative where the back is seen, and `outward` where the normal is to be
@@ -157,12 +157,12 @@ fn look(in: Varyings, side: f32, outward: f32) -> vec4f {
 @fragment
 fn surface(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let seen = look(in, select(-1., 1., front), 1);
-  return vec4f(add_fog(seen.rgb, in.clip), seen.a);
+  return vec4f(add_fog(seen.rgb, in.position), seen.a);
 }
 
 @fragment
 fn outline(in: Varyings) -> @location(0) vec4f {
   // The inside of a shell around the avatar, lit as its outside.
   let seen = look(in, -1, -1);
-  return vec4f(add_fog(toon.outline_color * mix(vec3f(1), seen.rgb, toon.outline_lit), in.clip), seen.a);
+  return vec4f(add_fog(toon.outline_color * mix(vec3f(1), seen.rgb, toon.outline_lit), in.position), seen.a);
 }

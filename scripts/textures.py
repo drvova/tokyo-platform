@@ -76,6 +76,8 @@ def mip(pixels):
 
 def pack(job):
     name, path, mask = job
+    if name == 'scans':
+        return pack_scans(path)
     with TemporaryDirectory(dir='.cache') as folder:
         root = Path(folder)
         if path.suffix == '.hdr':
@@ -104,13 +106,34 @@ def pack(job):
             f = root / str(i)
             f.write_bytes(encode(image, fmt))
             files.append(f)
-        dest = output/(name+'.ktx2')
-        run(['ktx', 'create', '--raw', '--format', fmt, '--width', str(w), '--height', str(h),
-             '--levels', str(levels), '--zstd', '14', '--assign-texcoord-origin', 'bottom-left',
-             *files, root/'out.ktx2'], check=True)
-        run(['ktx', 'validate', root/'out.ktx2'], check=True)
-        (root/'out.ktx2').replace(dest)
-        return name, fmt, dest.stat().st_size
+        return finish(name, files, root, fmt, w, h, levels)
+
+def pack_scans(path):
+    """An array of squares, which hold two of the squares in `path` each, in red and green."""
+    LEVELS = 6  # The last whose blocks are whole.
+    gray = np.asarray(Image.open(path).convert('L'))
+    side = gray.shape[1]
+    pairs = gray.reshape(-1, 2, side, side)[:, :, ::-1].transpose(0, 2, 3, 1)
+    with TemporaryDirectory(dir='.cache') as folder:
+        root = Path(folder)
+        files = []
+        for level in range(LEVELS):
+            if level:
+                pairs = [mip(pair) for pair in pairs]
+            for i, pair in enumerate(pairs):
+                files.append(root/f'{level}-{i}')
+                files[-1].write_bytes(encode(np.ascontiguousarray(pair), 'BC5_UNORM_BLOCK'))
+        return finish(path.stem, files, root, 'BC5_UNORM_BLOCK', side, side, LEVELS, len(pairs))
+
+def finish(name, files, root, fmt, w, h, levels, layers=0):
+    dest = output/(name+'.ktx2')
+    run(['ktx', 'create', '--raw', '--format', fmt, '--width', str(w), '--height', str(h),
+         '--levels', str(levels), *(['--layers', str(layers)] if layers else []),
+         '--zstd', '14', '--assign-texcoord-origin', 'bottom-left',
+         *files, root/'out.ktx2'], check=True)
+    run(['ktx', 'validate', root/'out.ktx2'], check=True)
+    (root/'out.ktx2').replace(dest)
+    return name, fmt, dest.stat().st_size
 
 def inputs():
     yield 'summer', next(source.glob('kloofendal*.hdr')), None
@@ -123,6 +146,9 @@ def inputs():
             yield key+'-normal', path.with_name(path.name.replace('_diff_', '_nor_gl_')), None
     yield 'ballast', source/'rails/Diffuse.jpg', source/'rails/AO.jpg'
     yield 'ballast-normal', source/'rails/nor_gl.jpg', None
+    # Made by scripts/wear.py.
+    for path in sorted((source/'wear').glob('*.[jp][pn]g')):
+        yield path.stem, path, None
 
 if __name__ == '__main__':
     Path('.cache').mkdir(exist_ok=True)

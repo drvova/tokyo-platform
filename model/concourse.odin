@@ -7,7 +7,7 @@ import "../vending"
 import "core:math"
 
 ORANGE :: Paint{0xc4602a, .36, .05, 0}
-PANEL :: Paint{0xc7c7be, .7, .08, 0}
+PANEL :: Paint{0xc7c7be, .46, .08, 0}
 STEEL :: Paint{0xa3a7a5, .32, .72, 0}
 DARK :: Paint{0x2a2e2f, .5, .2, 0}
 YELLOW :: Paint{0xdba61c, .55, .06, 0}
@@ -46,12 +46,20 @@ shell :: proc(g: ^Node) {
 		relief        = .8,
 		roughness_map = picture(.Tile_Gloss, srgb = false, repeats = true, anisotropy = 8),
 		roughness     = 1,
+		scan          = scan(.Metal, 29),
+	})
+	// Bark or rock would make a cave of it.
+	ceiling := new_material({
+		tint      = linear(PANEL.color),
+		roughness = .7,
+		metalness = PANEL.metalness,
+		scan      = scan(.Mineral, 4),
 	})
 	box(g, DARK, 0, -.11, MIDDLE, WIDTH, .2, LENGTH)
 	paving(g, floor, 0, MIDDLE, WIDTH, LENGTH, 3.54)
-	box(g, PANEL, 0, HEIGHT + .05, MIDDLE, WIDTH, .1, LENGTH)
+	box(g, ceiling, 0, HEIGHT + .05, MIDDLE, WIDTH, .1, LENGTH)
 	// Under the platform, over the last of the stairs.
-	box(g, PANEL, 0, HEIGHT + .085, (stairs.OPENING_END + stairs.BOTTOM) / 2, 1.94, .03, stairs.OPENING_END - stairs.BOTTOM)
+	box(g, ceiling, 0, HEIGHT + .085, (stairs.OPENING_END + stairs.BOTTOM) / 2, 1.94, .03, stairs.OPENING_END - stairs.BOTTOM)
 	for z := stairs.BOTTOM - 1.2; z > BACK; z -= 1.2 {
 		box(g, DARK, 0, HEIGHT - .001, z, WIDTH, .006, .03)
 	}

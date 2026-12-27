@@ -2,7 +2,10 @@
 package model
 
 import "base:runtime"
+import "core:fmt"
 import "core:math/linalg"
+import "core:reflect"
+import "core:strings"
 import "core:testing"
 
 import "../benches"
@@ -177,6 +180,7 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 		step(&scene)
 	}
 	expect_sound(t, scene.root, 60)
+	expect_every_scan(t, scene.root)
 	testing.expect(t, len(obstacles) > 0)
 	expect_stairs_lead_somewhere(t)
 	expect_concourse_is_lit(t)
@@ -184,6 +188,7 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 		step(&scene)
 	}
 	expect_sound(t, scene.root, 60)
+	expect_every_scan(t, scene.root)
 	expect_seats_are_where_they_are_said_to_be(t, scene.root)
 	moving := Scene{root = new_node()}
 	for step in train {
@@ -204,6 +209,31 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 			testing.expect(t, apart, "Two pictures overlap on a sheet")
 		}
 	}
+}
+
+// Each lies on paint somewhere, and is of the kind that the list of them says.
+@(private = "file")
+expect_every_scan :: proc(t: ^testing.T, root: ^Node, loc := #caller_location) {
+	SCANS :: #load("../texture-sources/wear/textureholic.txt", string)
+	used: [Scan_Kind]map[Scan]int
+	batches, _ := gather(root)
+	for batch in batches {
+		for part in batch.parts {
+			paint := part.node.finish.(Paint) or_continue
+			if paint.glow == 0 {
+				used[kind_of(paint)][scan_of(paint, part.placement.origin)] += 1
+			}
+		}
+	}
+	lines := SCANS
+	number: Scan
+	for line in strings.split_lines_iterator(&lines) {
+		number += 1
+		kind, ok := reflect.enum_from_name(Scan_Kind, line[strings.index_byte(line, ' ') + 1:])
+		testing.expect(t, ok, loc = loc)
+		testing.expectf(t, used[kind][number] > 0, "Nothing has scan %v, %v", number, kind, loc = loc)
+	}
+	testing.expect_value(t, number, 104, loc)
 }
 
 // In 2126, when some are gone.
@@ -267,4 +297,26 @@ the_tray_is_a_hollow :: proc(t: ^testing.T) {
 		}
 	}
 	testing.expectf(t, deepest < .05 && shallowest > .4, "%v %v", deepest, shallowest)
+}
+
+// What ages does so once, however many parts share it.
+@(test)
+paper_ages_once :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	print := new_material({opacity = .2, relief = .5, aging = 3, transparent = true})
+	root := new_node()
+	for _ in 0 ..< 3 {
+		sheet(root, print, 0, 0, 0, 1, 1)
+	}
+	switch_off(root)
+	testing.expectf(t, abs(print.opacity - .6) < 1e-9 && abs(print.relief - 1.5) < 1e-9, "%v %v", print.opacity, print.relief)
+}
+
+// The shader knows the kind of a scan by its number.
+@(test)
+shader_knows_the_kinds_of_scans :: proc(t: ^testing.T) {
+	SHADER :: #load("../render/scans.wgsl", string)
+	metal := scan_counts[.Metal]
+	testing.expect(t, strings.contains(SHADER, fmt.tprintf("SCAN_LAST_METAL = %du;", metal)))
+	testing.expect(t, strings.contains(SHADER, fmt.tprintf("SCAN_LAST_ENAMEL = %du;", metal + scan_counts[.Enamel])))
 }

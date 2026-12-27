@@ -41,11 +41,45 @@ npm ci
 npm run dev
 ```
 
-The site runs on [Odin](https://odin-lang.org), compiled to WebAssembly by `npm run dev` and `npm run build`. `stairs/` has the measures of the stairs that the model and the player share, `benches/` where one can sit, and `vending/` where the vending machines stand and what they sell. `sim/` holds the timetable, the controls, movement, collision, camera, purchases, how a drink falls into the tray, and sitting down. `model/` builds the station in both years and the train. `art/` paints its signs, posters and facades on canvases of the browser, which has the fonts for them. `render/` is the WebGPU renderer: it draws what `model/` builds, the eclipse, the crossing into 2126, the water and the avatar, whose VRM files it reads and animates itself, also after what MediaPipe sees of the presenter. It bends what is behind a clear bottle through the liquid in it, which `render/liquid/` keeps level and lets slosh. It also measures the frames for the performance panel. `audio/` makes the sound, from the traffic and the rails to the music of the crossing, out of noise and sine waves that the browser mixes. `ui/` has the texts around the picture that change, in Japanese and English. Only what the camera or the water can see is drawn, and what is nearest hides the rest before it is shaded.
+The site runs on [Odin](https://odin-lang.org), compiled to WebAssembly by `npm run dev` and `npm run build`. `stairs/` has the measures of the stairs that the model and the player share, `benches/` where one can sit, and `vending/` where the vending machines stand and what they sell. `sim/` holds the timetable, the controls, movement, collision, camera, purchases, how a drink falls into the tray, and sitting down. `model/` builds the station in both years and the train. `art/` paints its signs, posters and facades on canvases of the browser, which has the fonts for them. `render/` is the WebGPU renderer: it draws what `model/` builds, the eclipse, the crossing into 2126, the water and the avatar, whose VRM files it reads and animates itself, also after what MediaPipe sees of the presenter. It bends what is behind a clear bottle through the liquid in it, which `render/liquid/` keeps level and lets slosh. It also measures the frames for the performance panel. `audio/` makes the sound, from the traffic and the rails to the music of the crossing, out of noise and sine waves that the browser mixes. `ui/` has the texts around the picture that change, in Japanese and English. Only what the camera or the water can see is drawn, and what is nearest hides the rest before it is shaded. Clusters of triangles that are smaller than a pixel give way to coarser ones, far plants to voxels, and the city beyond the last building to boxes that the vertex shader makes up. Light bounces along the screen, then through voxels of the station, on top of what the baked probes hold.
 
 `station/` starts them all and is the page around them: its buttons, keys and pointers, the webcam and dropped avatars. `tracking/` is a second, small program that asks MediaPipe about the pictures of the webcam, in workers. A browser only lets WebAssembly out through JavaScript, so `web/web.js` hands both programs whatever they ask of it, and knows nothing of the station. `station/main.js` and `tracking/tracking.js` only start them.
 
 After editing any of them, run `npm run station`, or `npm run tracking` for that one, and reload the page. `npm run sim:test`, `npm run model:test`, `npm run render:test`, `npm run audio:test`, `npm run ui:test` and `npm run shapes:test` test them natively. The rest needs a browser.
+
+### The renderer in the usual terms
+
+The code says plainly what it does. This is what others call it, and where it is, in `render/` unless a path says otherwise.
+
+| Term | What it is here | Where |
+| --- | --- | --- |
+| PBR, GGX microfacet BRDF | Metallic and roughness materials, with multi-scatter energy compensation after Fdez-Agüera | `station.wgsl` |
+| IBL, split-sum approximation | A prefiltered reflection probe and a table of its response | `reflections.wgsl`, `dfg.odin` |
+| Baked GI, irradiance volume | Path-traced light probes with an ambient cube each | `scripts/bake/`, `probe_light` in `station.wgsl` |
+| Hybrid GI: SSGI and voxel cone tracing | Rays along the screen, then through mipmapped voxels, gathered over several frames | `bounces.wgsl`, `voxels/`, `relight.wgsl` |
+| Shadow map, PCSS | Contact hardening from a blocker search, with the slope of the receiver as bias. Early-outs in full light, in the umbra and on what faces away | `station_shadow` in `station.wgsl` |
+| SSAO | Ambient occlusion at half resolution with a bilateral upsample | `occlusion.wgsl` |
+| Specular occlusion, horizon occlusion | Reflections weighed by the probes, and none from below the surface | `reflected_with` in `station.wgsl` |
+| Aerial perspective, exponential height fog | Extinction by color, and Henyey-Greenstein scattering towards the sun | `haze` in `station.wgsl` |
+| Volumetric light, god rays | Marched through the shadow map | `shafts.wgsl` |
+| Cloud shadows | Drifting patches of value noise, projected along the sun onto the ground and into the air | `cloud_shade` in `station.wgsl` |
+| CLOD, virtual geometry | Clusters simplified by quadric error in groups with locked borders | `cull/detail.odin` |
+| Frustum and occlusion culling, depth pre-pass | What hides the rest is drawn first, for its depth alone | `cull/`, `paint.odin` |
+| Draw call batching | Runs of clusters go on over a few that are out of view, which costs less than another draw | `next_run` in `cull/cull.odin` |
+| Voxel LOD | Far plants | `plants_far.odin` |
+| Procedural geometry, vertex pulling | The far city, without any vertex or instance buffer | `skyline.wgsl` |
+| POM, triplanar mapping, detail normals | Height-mapped wear on painted surfaces, by the axis that a surface faces | `scans.wgsl` |
+| Interior mapping | Furnished rooms behind the windows of the city, by a ray into a box without geometry | `rooms.wgsl` |
+| Clear coat | A second, sharper specular lobe over plastic and lacquered steel | `coated` in `paint.wgsl` |
+| Foliage translucency, spherical normals | Leaves that let the sun through, and crowns lit as if they were round | `leaves.wgsl`, `round_off` in `model/street.odin` |
+| Vertex animation, wind | Gusts lean plants and crowns in the vertex shader | `sway.wgsl` |
+| SSR and planar reflections | The water of 2126 | `water.wgsl`, `mirrors.odin` |
+| Caustics, Beer-Lambert absorption, Fresnel | Water and drinks | `water.wgsl`, `bottle.wgsl` |
+| TAA | Jittered, with reprojected and clamped history | `antialias.wgsl` |
+| HDR, bloom, motion blur, film grain | A linear pipeline in half floats up to the film | `bloom.wgsl`, `film.wgsl` |
+| AgX tone mapping | Highlights that pale without a shift in hue | `agx` in `film.wgsl` |
+| Auto-exposure, eye adaptation | A weighted log average of the picture, followed slowly and only in part | `meter.wgsl` |
+| CAS, contrast-adaptive sharpening | What TAA softened, held within the range of its neighbors | `crispness` in `film.wgsl` |
 
 ### Splats, meshes and triangles on every GPU
 

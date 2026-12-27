@@ -5,11 +5,14 @@ struct Finish {
   roughness: f32,
   tile: vec2f, // Metres.
   normal_strength: f32,
+  first_scan: u32, // Of those that the tiles have.
+  scan_count: u32,
 }
 @group(1) @binding(0) var<uniform> finish: Finish;
 @group(1) @binding(1) var color_map: texture_2d<f32>; // Roughness in alpha.
 @group(1) @binding(2) var normal_map: texture_2d<f32>;
 @group(1) @binding(3) var abrasions: texture_2d<f32>;
+@group(1) @binding(4) var scans: texture_2d_array<f32>;
 
 struct Varyings {
   @builtin(position) clip: vec4f,
@@ -60,8 +63,9 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let normal = normalize(mapped + vec3f(slope.x, 0, slope.y) * .184);
 
   var s = Surface(in.position, geometry_normal, normal, color, roughness, 0, vec3f());
+  s = scanned(s, in.position, finish.first_scan + u32(random * f32(finish.scan_count)), .5);
   if (frame.is_future != 0) {
     s = overgrown(s);
   }
-  return vec4f(shade(s, in.clip), 1);
+  return seen_surface(shade(s, in.clip), s, in.clip);
 }

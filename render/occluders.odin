@@ -3,9 +3,10 @@ package render
 import "cull"
 import "vendor:wgpu"
 
-// The large triangles of the station, drawn before anything else and only for their
-// depth. What they hide is then never shaded, in whichever order it is drawn. They are
-// the actual triangles, as what shows through the gaps matters.
+// The large triangles of the station's textured surfaces, drawn before anything else and
+// only for their depth. What they hide is then never shaded, in whichever order it is drawn.
+// They are the actual triangles, as what shows through the gaps matters. Paint, which has
+// levels of detail, does the same for itself.
 @(private)
 Occluders :: struct {
 	pipeline: wgpu.RenderPipeline,

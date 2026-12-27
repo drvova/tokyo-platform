@@ -31,7 +31,7 @@ fn splat_of_exhibit(@builtin(vertex_index) corner: u32, @location(0) index: u32)
   let gain = select(1., 1.28, frame.is_future != 0);
   let bounce = gain * probe_light(splat.center, normal) + lamplight(splat.center, normal, .5);
   let light = eclipsed(surface, Lit(surface.color * key, surface.color * bounce));
-  point.color = vec4f(add_fog(light, vec4f(0, 0, 0, 1 / point.clip.w)), point.color.a);
+  point.color = vec4f(add_fog(light, splat.center), point.color.a);
   return point;
 }
 

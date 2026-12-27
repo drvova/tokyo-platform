@@ -75,5 +75,5 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
   if (base.a <= finish.cutoff) {
     discard;
   }
-  return vec4f(color, 1);
+  return seen_surface(color, s, in.clip);
 }

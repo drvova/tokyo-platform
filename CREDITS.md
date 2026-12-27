@@ -23,6 +23,8 @@ Google MediaPipe tracking runs with `@mediapipe/tasks-vision` and these local mo
 - [Corrugated Iron](https://polyhaven.com/a/corrugated_iron) by Dimitrios Savva and Jenelle van Heerden
 - [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) and [Gravel Stones](https://polyhaven.com/a/gravel_stones) by Amal Kumar
 
+Everything painted, the walls and the paving carry the surface detail of all 104 textures of [Textureholic](https://textureholic.com/), which `scripts/wear.py` made even, gray and seamless. Four of them are also the marks on the vending machines and the folds in the posters. They are free to use in projects, but the originals may not be redistributed, so those are not here.
+
 ## Poster photos and sound
 
 - [Mount Fuji](https://commons.wikimedia.org/wiki/File:0_fuji.JPG) by Shellparakeet and [Spicy miso ramen](https://commons.wikimedia.org/wiki/File:Spicy_miso_ramen.jpg) by Douglas Perkins, both CC0 via Wikimedia Commons

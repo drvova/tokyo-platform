@@ -451,7 +451,7 @@ build_wreck :: proc(root: ^Node) {
 			two_sided   = true,
 			transparent = true,
 		}),
-		metal = new_material({roughness = .83, metalness = .27, two_sided = true, colored_vertices = true}),
+		metal = new_material({roughness = .83, metalness = .27, scan = scan(.Enamel, 0), two_sided = true, colored_vertices = true}),
 	}
 	dice := &wreck.dice
 	train := group(root, -5.99, 0, -12.25)

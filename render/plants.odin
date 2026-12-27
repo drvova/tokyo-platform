@@ -7,6 +7,7 @@ import "vendor:wgpu"
 Plants :: struct {
 	layout:   wgpu.BindGroupLayout,
 	pipeline: wgpu.RenderPipeline,
+	far:      wgpu.RenderPipeline,
 	meshes:   [dynamic]Plant_Mesh,
 }
 
@@ -42,6 +43,8 @@ Plant_Mesh :: struct {
 	vertices, indices: wgpu.Buffer,
 	chunks:            []cull.Chunk,
 	bindings:          wgpu.BindGroup,
+	cells:             wgpu.Buffer, // Of plants_far.odin. Nil without.
+	far:               []cull.Chunk, // Of those.
 }
 
 @(private)
@@ -66,6 +69,7 @@ plants_init :: proc(p: ^Plants) {
 		true,
 		cull = .None,
 	)
+	p.far = plants_far_pipeline()
 }
 
 @(private)
@@ -80,10 +84,22 @@ plants_draw :: proc(p: ^Plants, pass: wgpu.RenderPassEncoder, view: cull.View) {
 		wgpu.RenderPassEncoderSetIndexBuffer(pass, mesh.indices, .Uint32, 0, wgpu.BufferGetSize(mesh.indices))
 		draw_chunks(pass, view, mesh.chunks)
 	}
+	wgpu.RenderPassEncoderSetPipeline(pass, p.far)
+	for mesh in p.meshes {
+		if mesh.cells == nil {
+			continue
+		}
+		wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, mesh.cells, 0, wgpu.BufferGetSize(mesh.cells))
+		at := 0
+		for {
+			first, count := cull.next_run(view, mesh.far, &at) or_break
+			draw(pass, 6, count, first)
+		}
+	}
 }
 
 // Grow a mesh in every later frame of 2126. Takes ownership of the arrays. A mesh without
-// a picture has a negative cutoff.
+// a picture has a negative cutoff. `rgba` is that picture, with its `size`.
 @(private)
 plants_add :: proc(
 	p: ^Plants,
@@ -92,9 +108,13 @@ plants_add :: proc(
 	finish: Plant_Finish,
 	picture: Texture_Id,
 	anisotropy: i32,
+	rgba: []byte,
+	size: [2]i32,
 ) {
 	SWAY :: .07 // Meters, farther than sway.wgsl bends anything.
 	chunks := cull.chop(vertices, indices, SWAY, can_turn_away = false)
+	cells, far := plants_fill(vertices, indices, chunks, rgba, size, finish.cutoff)
+	defer delete(cells)
 	uniform := wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform}}, finish)
 	append(&p.meshes, Plant_Mesh{
 		vertices = upload_buffer({.Vertex}, vertices),
@@ -105,5 +125,7 @@ plants_add :: proc(
 			{textureView = texture_view(picture)},
 			{sampler = surface_sampler(.ClampToEdge, u16(anisotropy))},
 		}),
+		cells    = copy_buffer({.Vertex}, cells[:]) if len(cells) > 0 else nil,
+		far      = far[:],
 	})
 }

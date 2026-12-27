@@ -51,6 +51,7 @@ build :: proc(train_nose: f32, obstacle: proc(model.Obstacle)) -> f32 {
 	case .Station_Light:
 		lamps_place(model.lamps[:])
 		shadows_draw(&r.shadows, .Present)
+		bounces_fill(&r.bounces, .Present)
 		reflect_station(.Present, train_nose)
 		for o in model.obstacles {
 			obstacle(o)
@@ -61,6 +62,7 @@ build :: proc(train_nose: f32, obstacle: proc(model.Obstacle)) -> f32 {
 		steps = build_meshes(b, .Ruins)
 	case .Ruin_Light:
 		shadows_draw(&r.shadows, .Future)
+		bounces_fill(&r.bounces, .Future)
 		reflect_station(.Future, train_nose)
 		b.scene = {}
 	case .Train:
@@ -109,6 +111,9 @@ build_meshes :: proc(b: ^Builder, body: Body) -> int {
 	mesh := model.combine(b.batches[b.step])
 	if body != .Train && !mesh.material.transparent && mesh.material.look != .River_Grass {
 		cast_shadow(mesh)
+	}
+	if body != .Train {
+		bounces_add(&r.bounces, mesh, .Future if body == .Ruins else .Present)
 	}
 	add_mesh(b, &mesh, body)
 	model.delete_mesh(mesh)
@@ -209,7 +214,7 @@ add_mesh :: proc(b: ^Builder, mesh: ^model.Mesh, body: Body) {
 	switch material.look {
 	case .Floor, .Edge:
 		return // pavings.odin draws these.
-	case .Plain, .Enamel, .Steel:
+	case .Plain, .Enamel, .Steel, .Facade:
 		if mesh.painted || material.colored_vertices {
 			paint_add(&r.paint, paint_vertices(mesh^), take_indices(mesh), body, material.two_sided)
 		} else {
@@ -217,7 +222,7 @@ add_mesh :: proc(b: ^Builder, mesh: ^model.Mesh, body: Body) {
 		}
 		return
 	case .Crown:
-		// The trees along the streets of 2026 have no colors, and stand still.
+		// The trees along the streets of 2026 have no colors.
 		if !material.colored_vertices {
 			textured_add(&r.textured, textured_vertices(mesh^), take_indices(mesh), textured_material(b, material, body), body)
 			return
@@ -234,7 +239,12 @@ add_mesh :: proc(b: ^Builder, mesh: ^model.Mesh, body: Body) {
 		cutoff    = f32(material.cutoff) if has_color else -1,
 	}
 	anisotropy := color.anisotropy if has_color else 1
-	plants_add(&r.plants, plant_vertices(mesh^), take_indices(mesh), finish, texture_id(b, material.color_map), anisotropy)
+	rgba := art.read(color.id) if has_color else nil
+	defer delete(rgba)
+	plants_add(
+		&r.plants, plant_vertices(mesh^), take_indices(mesh), finish,
+		texture_id(b, material.color_map), anisotropy, rgba, color.size,
+	)
 }
 
 // The rest of the mesh is free after this.
@@ -259,6 +269,7 @@ paint_vertices :: proc(mesh: model.Mesh) -> []Paint_Vertex {
 			color := mesh.colors[i]
 			v.normal_metalness.w = snorm(f32(mesh.material.metalness))
 			v.color_roughness = {unorm(color.r), unorm(color.g), unorm(color.b), unorm(f32(mesh.material.roughness))}
+			v.glow = -f32(mesh.material.scan)
 		}
 		return vertices
 	}
@@ -274,12 +285,17 @@ paint_vertices :: proc(mesh: model.Mesh) -> []Paint_Vertex {
 		for &v in vertices[at:][:run.vertices] {
 			v.normal_metalness.w = snorm(f32(metalness))
 			v.color_roughness = finish
-			v.glow = f32(run.paint.glow)
+			v.glow = f32(run.paint.glow) if run.paint.glow > 0 else -f32(run.scan)
 		}
 		at += run.vertices
 	}
 	return vertices
 }
+
+@(private="file")
+PLANE_CORNERS :: 4 // Of `model.plane_geometry`.
+@(private="file")
+ROOMS :: 4096 // As many differ from each other.
 
 @(private="file", require_results)
 textured_vertices :: proc(mesh: model.Mesh) -> []Textured_Vertex {
@@ -295,6 +311,11 @@ textured_vertices :: proc(mesh: model.Mesh) -> []Textured_Vertex {
 			v.glow = f32(run.paint.glow) if mesh.material.glow_map != nil else 0
 		}
 		at += run.vertices
+	}
+	if mesh.material.look == .Facade {
+		for &v, i in vertices {
+			v.glow = f32(i / PLANE_CORNERS % ROOMS)
+		}
 	}
 	return vertices
 }
@@ -324,6 +345,8 @@ textured_material :: proc(b: ^Builder, m: model.Material, body: Body) -> Texture
 		variant = .Two_Sided_Glass if m.two_sided else .Glass
 	case m.look == .Steel:
 		variant = .Steel
+	case m.look == .Facade:
+		variant = .Rooms
 	case m.look == .Crown:
 		variant = .Leaves
 	case m.cutoff > 0:
@@ -350,6 +373,7 @@ textured_material :: proc(b: ^Builder, m: model.Material, body: Body) -> Texture
 			packed_roughness = 1 if is_packed else 0,
 			wear             = wear,
 			packed_metalness = 1 if m.metalness_map != nil else 0,
+			scan             = u32(m.scan),
 		},
 		color      = texture_id(b, m.color_map),
 		normal     = texture_id(b, m.normal_map),
