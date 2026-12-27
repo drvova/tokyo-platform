@@ -7,6 +7,7 @@ package puppet
 import "core:math"
 import "core:math/linalg"
 
+import "../../vending"
 import "../vrm"
 
 // How the player moves.
@@ -17,6 +18,7 @@ Motion :: struct {
 	ground:      proc "contextless" (at: [2]f64, height: f64) -> f64,
 	yaw:         f64,
 	crouch:      f64,
+	hold:        Hold,
 	using steps: Steps,
 }
 
@@ -52,11 +54,15 @@ Landmark :: struct {
 View :: struct {
 	eyes, neck, head: vrm.Vector,
 	head_motion:      vrm.Matrix, // From where the head is to where it was.
+	grip:             Grip,
+	sleeves:          [vrm.Side]Sleeve,
 }
 
 Puppet :: struct {
 	front:             f64, // Along Z.
 	eyes, throat:      vrm.Vector, // From the head and the neck.
+	stance:            Stance,
+	grasps:            [vrm.Side]Grasp, // Of a drink in the right hand, and of its cap in the left.
 	limbs:             [vrm.Side]Limb,
 	is_cut:            bool, // Whether the avatar has jumped here. Set it whenever it does.
 	previous_head:     vrm.Matrix,
@@ -97,6 +103,11 @@ puppet_init :: proc(p: ^Puppet, m: ^vrm.Model) {
 		p.eyes = (m.rests[.Left_Eye] + m.rests[.Right_Eye]) / 2
 	}
 	p.eyes.z = front * max(.065 / m.scale, front * p.eyes.z)
+	p.stance = stance_of(p, m)
+	p.grasps = {
+		.Left  = grasp_of(p, m, .Left, CAP_RADIUS / m.scale),
+		.Right = grasp_of(p, m, .Right, vending.DRINK_RADIUS / m.scale),
+	}
 	for &limb, side in p.limbs {
 		limb = limb_init(m, side)
 	}
@@ -129,6 +140,7 @@ advance :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, stream: ^Stream) -> (
 		}
 		performance_init(&p.performance)
 	}
+	hold(p, m, motion.hold, base)
 	vrm.animate(m, player, motion.dt, p.is_cut)
 
 	head := vrm.bone_world(m, .Head, base)
@@ -139,6 +151,8 @@ advance :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, stream: ^Stream) -> (
 	}
 	view.head = math.lerp(vrm.position_of(head), view.eyes, .4)
 	view.head_motion = 1 if p.is_cut else p.previous_head * linalg.matrix4_inverse(head)
+	view.grip = grip_of(p, m, base)
+	view.sleeves = sleeves_of(p, m, motion.hold, base)
 	p.previous_head = head
 	p.is_cut = false
 	return

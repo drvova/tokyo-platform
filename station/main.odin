@@ -86,11 +86,7 @@ is_touched :: proc() -> bool {
 @(private="file")
 prepare :: proc() {
 	s.is_building = true
-	if s.is_phone {
-		s.avatar.has_loaded = true
-	} else {
-		avatar_init()
-	}
+	avatar_init()
 	art.load_photos(nil, proc(_: rawptr, _: web.Value) {
 		build()
 	}, proc(_: rawptr, error: web.Value) {
@@ -179,7 +175,12 @@ frame :: proc(now: f64) {
 	if !web.get_bool(web.get(web.global, "document"), "hidden") {
 		dt := sim.world_advance(&s.world, now)
 		t := &s.world.timeline
-		show(ui.display(t.time, t.age, t.future))
+		o := &s.world.output
+		goods := ui.Goods{offer = o.offer, card = o.card, is_aimed = !o.stream}
+		if o.can_drink {
+			goods.drink = o.carried.?.drink
+		}
+		show(ui.display(t.time, t.age, t.future, goods))
 		render.perf_begin(now)
 		draw(dt)
 		render.perf_end(now, used_memory(), t.age >= .5)

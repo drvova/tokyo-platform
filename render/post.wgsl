@@ -15,11 +15,14 @@ struct Post {
   walking: f32, // The viewer's speed.
   train_speed: f32,
   is_first: u32, // Whether there is no last frame to draw on.
-  is_moving: u32, // Whether the viewer or the train has moved since.
+  is_moving: u32, // Whether the viewer, the train or a drink has moved since.
   age: f32, // From 0 in 2026 to 1 in 2126.
   opacity: f32, // Of the avatar.
   head_motion: mat4x4f, // From where the avatar's head is to where it was.
   head: vec3f, // Its middle.
+  drink_motion: mat4x4f, // The same of what the player holds, or far below without.
+  drink: vec3f,
+  drink_radius: f32,
 }
 
 @group(1) @binding(0) var<uniform> post: Post;
@@ -99,6 +102,9 @@ fn previous_clip(position: vec3f) -> vec4f {
   if (frame.is_future == 0 && abs(now.x - TRAIN_X) < 1.55 && now.y > -.9 && now.y < 3.99
     && now.z < frame.train_nose && now.z > frame.train_nose - TRAIN_LENGTH) {
     world.z -= post.train_speed * post.elapsed;
+  }
+  if (distance(now, post.drink) < post.drink_radius) {
+    world = (post.drink_motion * vec4f(now, 1)).xyz;
   }
   return post.previous * vec4f(world, 1);
 }

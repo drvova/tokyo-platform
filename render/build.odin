@@ -71,6 +71,7 @@ build :: proc(train_nose: f32, obstacle: proc(model.Obstacle)) -> f32 {
 		seed: model.Random
 		ticket, size := art.paint(.Return_Ticket, &seed)
 		debris_print(&r.debris, create_picture(art.element(ticket), .Bottom, u32(size.x), u32(size.y), srgb = true, mipmapped = true))
+		stock_drinks(b)
 		// The GPU has its copies.
 		art.forget()
 		model.forget()
@@ -112,6 +113,42 @@ build_meshes :: proc(b: ^Builder, body: Body) -> int {
 	add_mesh(b, &mesh, body)
 	model.delete_mesh(mesh)
 	return len(b.batches)
+}
+
+// What the vending machines sell, to be carried around.
+@(private="file")
+stock_drinks :: proc(b: ^Builder) {
+	vertices: [dynamic]Drink_Vertex
+	indices: [dynamic]u32
+	labels: Texture_Id
+	for batches, drink in model.goods {
+		first := u32(len(indices))
+		for batch in batches {
+			mesh := model.combine(batch)
+			defer model.delete_mesh(mesh)
+			base := u32(len(vertices))
+			for index in mesh.indices {
+				append(&indices, base + index)
+			}
+			// Only the lights of the machines make them glow.
+			if mesh.painted {
+				painted := paint_vertices(mesh)
+				defer delete(painted)
+				for v in painted {
+					append(&vertices, Drink_Vertex{v.position, v.normal_metalness, -1, v.color_roughness})
+				}
+			} else {
+				labels = texture_id(b, mesh.material.color_map)
+				finish := [4]u16{0 ..< 3 = 65535, 3 = unorm(f32(mesh.material.roughness))}
+				for position, i in mesh.positions {
+					n := mesh.normals[i]
+					append(&vertices, Drink_Vertex{position, {n.x, n.y, n.z, snorm(f32(mesh.material.metalness))}, mesh.uvs[i], finish})
+				}
+			}
+		}
+		r.purchase.runs[drink] = {first, u32(len(indices)) - first}
+	}
+	purchase_print(&r.purchase, vertices[:], indices[:], labels)
 }
 
 // Only the studs of the tactile paving are drawn as copies.

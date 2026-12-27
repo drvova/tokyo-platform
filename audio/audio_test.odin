@@ -11,6 +11,7 @@ import "core:testing"
 soundscape :: proc(t: ^testing.T) {
 	context.allocator = context.temp_allocator
 	step(1.5, 0, 1, false, 0)
+	sell_a_drink()
 	update(0, 0, 0, 0, -1, 0, 0)
 	testing.expect(t, len(heard.played) == 0, "silent before a click")
 
@@ -25,6 +26,7 @@ soundscape :: proc(t: ^testing.T) {
 	testing.expect(t, s == first_buses, "a second click only continues")
 
 	mutes(t)
+	drinks_are_heard(t)
 	splashes_vary(t)
 	wheels_pass_joints(t)
 	music_follows_the_crossing(t)
@@ -48,9 +50,29 @@ mutes :: proc(t: ^testing.T) {
 	testing.expect_value(t, heard.levels[s.master], 0)
 	clear(&heard.played)
 	step(1.5, 0, 1, false, 1)
+	sell_a_drink()
 	testing.expect_value(t, len(heard.played), 0)
 	testing.expect(t, !toggle_mute())
 	testing.expect_value(t, heard.levels[s.master], LOUDNESS)
+}
+
+sell_a_drink :: proc() {
+	pay()
+	drop_drink()
+	open_drink(true)
+	open_drink(false)
+	gulp()
+}
+
+drinks_are_heard :: proc(t: ^testing.T) {
+	clear(&heard.played)
+	sell_a_drink()
+	testing.expect(t, len(heard.played) > 5)
+	for voice in heard.played {
+		testing.expect(t, voice.start >= heard.time, "a sound of the past")
+		check_curve(t, voice.pitch)
+		check_curve(t, voice.level)
+	}
 }
 
 splashes_vary :: proc(t: ^testing.T) {

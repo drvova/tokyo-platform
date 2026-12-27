@@ -174,6 +174,7 @@ Renderer :: struct {
 	debris:         Debris,
 	dust:           Dust,
 	exhibit:        Exhibit,
+	purchase:       Purchase,
 	plants:         Plants,
 	drifters:       Drifters,
 	water:          Water,
@@ -306,6 +307,7 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	debris_init(&r.debris)
 	dust_init(&r.dust)
 	exhibit_init(&r.exhibit)
+	purchase_init(&r.purchase)
 	plants_init(&r.plants)
 	drifters_init(&r.drifters)
 	water_init(&r.water)
@@ -456,6 +458,8 @@ draw_frame :: proc(x, y, z, yaw, pitch, roll, time, walking, train_nose, train_s
 		train_speed = train_speed,
 		age         = age,
 	}
+	purchase_move(&r.purchase, &r.avatar, shot.view)
+	sleeves_move(&r.avatar, shot.view)
 	presence := avatar_presence(r.avatar)
 	is_fading := presence == .Seen && r.avatar.pose.opacity < 1
 	is_crossing := age > 0 && age < 1
@@ -492,7 +496,7 @@ draw_frame :: proc(x, y, z, yaw, pitch, roll, time, walking, train_nose, train_s
 			age        = age,
 			dust_time  = dust_time if era == .Present else time,
 		}
-		needs_cast := presence != .Absent
+		needs_cast := presence != .Absent && !r.avatar.is_sleeves
 		if era == .Future && r.uses_mirrors {
 			below := scene
 			below.projection = shot.projection
@@ -646,7 +650,12 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		avatar_draw(&r.avatar, pass, scene.era, false)
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
 	}
+	if !is_reflected && sleeves_seen(&r.avatar) {
+		sleeves_draw(&r.avatar, pass, scene.era)
+		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
+	}
 	exhibit_draw_mesh(&r.exhibit, pass)
+	purchase_draw(&r.purchase, pass)
 	sky_draw(&r.sky, pass, scene.era)
 	farther := sort_transparent(&r.textured, scene.view, train.origin)
 	textured_draw(&r.textured, r.textured.transparent[:farther], pass, views)

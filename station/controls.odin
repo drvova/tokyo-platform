@@ -7,8 +7,10 @@ import "../audio"
 import "../render"
 import "../sim"
 import "../ui"
+import "../vending"
 import "../web"
 import "core:fmt"
+import "core:math/linalg"
 import "core:strings"
 
 // The `code` of each in keyboard events.
@@ -21,6 +23,8 @@ key_codes := [sim.Key]string {
 	.Shift_Left  = "ShiftLeft",
 	.Shift_Right = "ShiftRight",
 	.C           = "KeyC",
+	.E           = "KeyE",
+	.Q           = "KeyQ",
 	.Up          = "ArrowUp",
 	.Down        = "ArrowDown",
 	.Left        = "ArrowLeft",
@@ -113,6 +117,8 @@ controls_init :: proc() {
 		on_click(web.element("mode"), next_mode)
 	}
 	on_click(web.element("btnRestart"), restart)
+	on_click(s.offer, use)
+	on_click(s.drink, drink)
 	on_click(s.crouch, proc() {
 		begin()
 		c := &s.world.controls
@@ -159,6 +165,8 @@ on_key_down :: proc(_: rawptr, event: web.Value) {
 		help(true)
 	case .Next_Mode:          next_mode()
 	case .Center_Face:        camera_center()
+	case .Use:                use()
+	case .Drink:              drink()
 	case .Restart:            restart()
 	}
 }
@@ -316,6 +324,21 @@ travel :: proc() {
 	web.call(s.canvas, "focus")
 }
 
+// Buy what the player looks at, or top up the card.
+@(private="file")
+use :: proc() {
+	begin()
+	sim.world_use(&s.world)
+	web.call(s.canvas, "focus")
+}
+
+@(private="file")
+drink :: proc() {
+	begin()
+	sim.world_drink(&s.world)
+	web.call(s.canvas, "focus")
+}
+
 @(private="file")
 toggle_mute :: proc() {
 	set_attribute(s.mute, "aria-pressed", audio.toggle_mute())
@@ -364,12 +387,26 @@ walk :: proc(dt: f64) {
 		PAVING_EDGE :: 2.95
 		audio.step(o.foot_speed, f64(wet), o.foot_side, abs(o.x) > PAVING_EDGE, t.age)
 	}
-	audio.update(o.x, o.z, o.view_yaw, t.nose, t.seconds, t.age, t.night)
-	if s.is_phone {
-		return
+	for sound in o.drink_sounds {
+		switch sound {
+		case .Paid:    audio.pay()
+		case .Dropped: audio.drop_drink()
+		case .Opened:  audio.open_drink(o.carried.?.drink in vending.CANS)
+		case .Gulped:  audio.gulp()
+		}
 	}
-	camera_update()
+	carried: Maybe(render.Carried)
+	if c, ok := o.carried.?; ok {
+		carried = render.Carried{c.drink, c.is_open}
+	}
+	render.carry_drink(carried)
+	audio.update(o.x, o.z, o.view_yaw, t.nose, t.seconds, t.age, t.night)
+	if !s.is_phone {
+		camera_update()
+	}
 	c := &w.steps
+	// The avatar looks at the lens, not at its shaking.
+	lens := [3]f64{o.camera_x, o.camera_y, o.camera_z}
 	render.move_avatar(
 		{
 			time     = t.time,
@@ -378,13 +415,26 @@ walk :: proc(dt: f64) {
 			ground   = sim.foothold,
 			yaw      = o.facing,
 			crouch   = o.crouch,
+			hold     = {
+				raised   = o.hands.raised,
+				sipping  = o.hands.sipping,
+				reaching = o.hands.reaching,
+				touching = o.hands.touching,
+				opening  = o.hands.opening,
+				tray     = o.hands.tray,
+				button   = o.hands.button,
+				above    = render.above_grip(carried),
+				has_cap  = render.has_cap(carried),
+				inside   = 1 - o.opacity,
+				lens     = linalg.matrix4_from_trs_f64(lens, linalg.quaternion_from_euler_angles_f64(o.camera_yaw, o.camera_pitch, o.camera_roll, .YXZ), 1),
+				side     = render.held_aside(),
+			},
 			steps    = {c.cycle, c.stride, c.weight, c.run, c.turn, c.pivot, c.direction, c.lateral, c.forward, c.heading},
 		},
 		f32(o.opacity),
 		s.avatar.is_cut || o.surfaced,
 		max(0, o.blend),
-		// The avatar looks at the lens, not at its shaking.
-		{o.camera_x, o.camera_y, o.camera_z},
+		lens,
 		&s.camera.sight,
 	)
 	s.avatar.is_cut = false

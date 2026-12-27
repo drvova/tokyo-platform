@@ -139,6 +139,63 @@ step :: proc(foot_speed, water, side: f64, on_tiles: bool, age: f64) {
 	}
 }
 
+// A card is touched to the reader of a vending machine.
+pay :: proc() {
+	beep(1976, 0, .07)
+	beep(2637, .085, .16)
+}
+
+// A drink rolls off its shelf and drops into the tray.
+drop_drink :: proc() {
+	if s.master == 0 || s.is_muted {
+		return
+	}
+	for delay in ([?]f64{-.23, -.16, -.1}) {
+		impact(s.master, 1150, .25 + delay, .1, .05, 4)
+	}
+	impact(s.master, 190, .25, 1.9, .24, 5)
+	impact(s.master, 1480, .253, .42, .11, 7)
+	impact(s.master, 620, .37, .3, .13, 6)
+}
+
+// The ring of a can, or the seal of a bottle.
+open_drink :: proc(is_can: bool) {
+	if s.master == 0 || s.is_muted {
+		return
+	}
+	if is_can {
+		impact(s.master, 3900, 0, .55, .035, 5)
+		impact(s.master, 6200, .05, .3, .3, 1)
+		return
+	}
+	for i in 0 ..< 5 {
+		impact(s.master, 2700, .032 * f64(i), .2, .022, 5)
+	}
+}
+
+gulp :: proc() {
+	if s.master == 0 || s.is_muted {
+		return
+	}
+	impact(s.master, 330, 0, .75, .09, 11)
+	impact(s.master, 520, .07, .4, .07, 13)
+}
+
+@(private="file")
+beep :: proc(pitch, delay, length: f64) {
+	if s.master == 0 || s.is_muted {
+		return
+	}
+	at := clock(s.master) + delay
+	play(&{
+		bus      = s.master,
+		start    = at,
+		duration = length,
+		pitch    = always(pitch),
+		level    = {{.0001, at, .Jump}, {.16, at + .004, .Linear}, {.0001, at + length, .Exponential}, {}},
+	})
+}
+
 // Follow whoever listens at `x` and `z`, for each frame. `nose` is the front of the train,
 // `seconds` the time since the crossing, negative outside one, and `night` its darkness.
 update :: proc(x, z, yaw, nose, seconds, age, night: f64) {

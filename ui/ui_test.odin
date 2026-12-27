@@ -1,11 +1,13 @@
 #+build !js
 package ui
 
+import "../vending"
+import "core:strings"
 import "core:testing"
 
 @(test)
 texts_follow_the_crossing :: proc(t: ^testing.T) {
-	buffer: [8]byte
+	buffer: [BUFFER_SIZE]byte
 	u: Ui
 	ui_init(&u, .English, has_touch = false, in_future = false, knows_way = false)
 	s := texts(u, buffer[:])
@@ -39,7 +41,7 @@ starting_in_the_future_does_not_prompt :: proc(t: ^testing.T) {
 
 @(test)
 nothing_is_left_untranslated :: proc(t: ^testing.T) {
-	buffer: [8]byte
+	buffer: [BUFFER_SIZE]byte
 	for has_touch in ([?]bool{false, true}) {
 		for age in ([?]f64{0, .4, 1}) {
 			for status in Camera {
@@ -49,6 +51,7 @@ nothing_is_left_untranslated :: proc(t: ^testing.T) {
 					ui_init(&u, language, has_touch, false, false)
 					travel(&u, 0, age, age > 0)
 					u.camera = status
+					u.offer, u.drink = vending.Offer{.Sale, .Cola, 130}, .Cola
 					said[language] = texts(u, buffer[:])
 				}
 				for place in Place {
@@ -63,5 +66,36 @@ nothing_is_left_untranslated :: proc(t: ^testing.T) {
 	}
 	for words, status in avatar {
 		testing.expectf(t, words[.Japanese] != "" && words[.English] != "", "%v", status)
+	}
+}
+
+@(test)
+offers_name_the_drink_and_its_price :: proc(t: ^testing.T) {
+	buffer: [BUFFER_SIZE]byte
+	u: Ui
+	ui_init(&u, .English, has_touch = false, in_future = false, knows_way = false)
+	testing.expect_value(t, texts(u, buffer[:])[.Offer], "")
+	testing.expect_value(t, shows(u, 5), Shows{})
+	u.goods = {offer = vending.Offer{.Sale, .Green_Tea, 160}, card = 1000, is_aimed = true}
+	testing.expect_value(t, texts(u, buffer[:])[.Offer], "Buy green tea · ¥160 (card ¥1000)")
+	testing.expect_value(t, shows(u, 5), Shows{.Offer, .Aim})
+	u.drink = .Black_Tea
+	said := texts(u, buffer[:])
+	testing.expect_value(t, said[.Offer], "Buy green tea · ¥160 (card ¥1000)")
+	testing.expect_value(t, said[.Drink], "Drink the black tea")
+	testing.expect_value(t, shows(u, 5), Shows{.Offer, .Aim, .Drink})
+	u.offer = vending.Offer{kind = .Top_Up, price = 1000}
+	testing.expect_value(t, texts(u, buffer[:])[.Offer], "Top up ¥1000 (card ¥1000)")
+	u.offer, u.is_aimed = nil, false
+	testing.expect_value(t, shows(u, 5), Shows{.Drink})
+	// Every one of them fits: whole letters only, and all of the template after the last number.
+	for drink in vending.Drink {
+		for words, language in too_dear {
+			u.language, u.card, u.drink = language, 20000, drink
+			u.offer = vending.Offer{.Too_Dear, drink, 160}
+			said = texts(u, buffer[:])
+			testing.expect(t, strings.has_suffix(said[.Offer], words[strings.last_index(words, "%d") + 2:]))
+			testing.expect(t, strings.contains(said[.Drink], drinks[drink][language]))
+		}
 	}
 }

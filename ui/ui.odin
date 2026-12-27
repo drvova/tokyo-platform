@@ -6,6 +6,8 @@ index.html.
 */
 package ui
 
+import "../vending"
+import "core:fmt"
 import "core:math"
 import "core:strconv"
 
@@ -19,6 +21,15 @@ Ui :: struct {
 	knows_way:   bool, // Has once travelled by hand.
 	travels_to:  f64, // Seconds.
 	camera:      Maybe(Camera), // Nil until there is one.
+	using goods: Goods,
+}
+
+// What the visitor can do about drinks.
+Goods :: struct {
+	offer:    Maybe(vending.Offer),
+	card:     int, // What is left on it, in yen.
+	drink:    Maybe(vending.Drink), // In hand, to drink.
+	is_aimed: bool, // The middle of the picture chooses what is offered.
 }
 
 // What only shows at times.
@@ -27,6 +38,9 @@ Show :: enum {
 	Way_Back, // The button of phones that travels.
 	Return_Hint,
 	Date,
+	Offer,
+	Aim, // The middle of the picture.
+	Drink,
 }
 Shows :: bit_set[Show]
 
@@ -71,10 +85,19 @@ shows :: proc(u: Ui, seconds: f64) -> (s: Shows) {
 	if seconds < u.travels_to {
 		s += {.Date}
 	}
+	if u.offer != nil {
+		s += {.Offer, .Aim} if u.is_aimed else {.Offer}
+	}
+	if u.drink != nil {
+		s += {.Drink}
+	}
 	return
 }
 
-// All but that of the avatar, which passes. The year is in `buffer`.
+// Room for the texts with numbers or names in them.
+BUFFER_SIZE :: 320
+
+// All but that of the avatar, which passes. Some are in `buffer`, of `BUFFER_SIZE`.
 @(require_results)
 texts :: proc(u: Ui, buffer: []byte) -> (t: [Place]string) {
 	l := u.language
@@ -83,7 +106,7 @@ texts :: proc(u: Ui, buffer: []byte) -> (t: [Place]string) {
 	}
 	t[.Title] = (future_title if u.age >= .5 else present_title)[l]
 	t[.Canvas] = (touch_canvas if u.has_touch else canvas)[l]
-	t[.Year] = strconv.write_int(buffer, 2026 + i64(math.round(u.age * 100)), 10)
+	t[.Year] = strconv.write_int(buffer[:8], 2026 + i64(math.round(u.age * 100)), 10)
 	switch u.age {
 	case 0: t[.Era] = present[l]
 	case 1: t[.Era] = future[l]
@@ -93,6 +116,19 @@ texts :: proc(u: Ui, buffer: []byte) -> (t: [Place]string) {
 	t[.Mobile_Destination] = t[.Destination]
 	if status, ok := u.camera.?; ok {
 		t[.Camera] = camera[status][l]
+	}
+	if offer, ok := u.offer.?; ok {
+		name := drinks[offer.drink][l]
+		room := buffer[8:200]
+		switch offer.kind {
+		case .Sale:     t[.Offer] = fmt.bprintf(room, buying[l], name, offer.price, u.card)
+		case .Too_Dear: t[.Offer] = fmt.bprintf(room, too_dear[l], name, offer.price, u.card)
+		case .Bag_Full: t[.Offer] = bag_full[l]
+		case .Top_Up:   t[.Offer] = fmt.bprintf(room, topping_up[l], offer.price, u.card)
+		}
+	}
+	if drink, ok := u.drink.?; ok {
+		t[.Drink] = fmt.bprintf(buffer[200:], drinking[l], drinks[drink][l])
 	}
 	return
 }

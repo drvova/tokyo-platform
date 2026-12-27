@@ -1,5 +1,7 @@
 package ui
 
+import "../vending"
+
 Language :: enum {
 	Japanese,
 	English,
@@ -48,6 +50,8 @@ Place :: enum {
 	Stats,
 	Camera,
 	Avatar,
+	Offer,
+	Drink,
 }
 
 @(private, rodata)
@@ -63,14 +67,14 @@ labels := #partial [Place]Words{
 
 @(private, rodata)
 canvas := Words{
-	.Japanese = "高円寺駅のホーム。クリックして開始。マウスで視点を回転。TPS と配信ではホイールでズーム。WASD で移動、Shift で走る、C でかがむ、V で FPS、TPS、配信の順に視点を切り替え、N で顔の正面を設定、T で時代を切り替え、R で最初から、M で消音、P で負荷表示、H で操作表示、Esc でマウスを解放。VRM ファイルをドロップしてアバターを変更。PLY ファイルをドロップして立体を目の前に置く。2126年は F で水面反射を切り替え。",
-	.English  = "Kōenji Station platform. Click to start. Look around with the mouse. Zoom with the wheel in third-person and stream modes. Use WASD to move, Shift to run, C to crouch, V to cycle through first-person, third-person and stream modes, N to recenter your face, T to switch years, R to restart, M to mute, P to toggle stats, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars, or a PLY file to place its splats or mesh in front of you. In 2126, press F to switch water reflections.",
+	.Japanese = "高円寺駅のホーム。クリックして開始。マウスで視点を回転。TPS と配信ではホイールでズーム。WASD で移動、Shift で走る、C でかがむ、V で FPS、TPS、配信の順に視点を切り替え、N で顔の正面を設定、T で時代を切り替え、R で最初から、M で消音、P で負荷表示、E で自動販売機の飲み物を買い、券売機でカードにチャージ、Q で飲む、H で操作表示、Esc でマウスを解放。VRM ファイルをドロップしてアバターを変更。PLY ファイルをドロップして立体を目の前に置く。2126年は F で水面反射を切り替え。",
+	.English  = "Kōenji Station platform. Click to start. Look around with the mouse. Zoom with the wheel in third-person and stream modes. Use WASD to move, Shift to run, C to crouch, V to cycle through first-person, third-person and stream modes, N to recenter your face, T to switch years, R to restart, M to mute, P to toggle stats, E to buy a drink from a vending machine or top up your card at a ticket machine, Q to drink, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars, or a PLY file to place its splats or mesh in front of you. In 2126, press F to switch water reflections.",
 }
 
 @(private, rodata)
 touch_canvas := Words{
-	.Japanese = "高円寺駅のホーム。左のスティックで移動、画面をドラッグして見回します。",
-	.English  = "Kōenji Station platform. Move with the left stick and drag to look around.",
+	.Japanese = "高円寺駅のホーム。左のスティックで移動、画面をドラッグして見回します。自動販売機の前で飲み物を買えます。カードは改札横の券売機でチャージできます。",
+	.English  = "Kōenji Station platform. Move with the left stick and drag to look around. You can buy drinks at the vending machines, and top up your card at the ticket machines.",
 }
 
 @(private, rodata)
@@ -112,3 +116,35 @@ avatar := [Avatar]Words{
 	.Shape_Failed    = {.Japanese = "読み込めませんでした。別の PLY をドロップしてください。", .English = "Could not load it. Drop another PLY file."},
 	.Shape_Too_Large = {.Japanese = "PLY が大きすぎます。", .English = "This PLY file is too large."},
 }
+
+@(private, rodata)
+drinks := [vending.Drink]Words{
+	.Water        = {.Japanese = "天然水", .English = "spring water"},
+	.Green_Tea    = {.Japanese = "緑茶", .English = "green tea"},
+	.Strong_Tea   = {.Japanese = "濃い茶", .English = "strong green tea"},
+	.Soda         = {.Japanese = "ソーダ", .English = "soda"},
+	.Black_Coffee = {.Japanese = "ブラックコーヒー", .English = "black coffee"},
+	.Latte        = {.Japanese = "カフェラテ", .English = "latte"},
+	.Apple        = {.Japanese = "林檎ジュース", .English = "apple juice"},
+	.Lemon        = {.Japanese = "レモンスカッシュ", .English = "lemon squash"},
+	.Coffee       = {.Japanese = "微糖コーヒー", .English = "sweetened coffee"},
+	.Cola         = {.Japanese = "コーラ", .English = "cola"},
+	.Sport        = {.Japanese = "スポーツドリンク", .English = "sports drink"},
+	.Black_Tea    = {.Japanese = "紅茶", .English = "black tea"},
+}
+
+// With the drink, its price and what is left on the card.
+@(private, rodata)
+buying := Words{.Japanese = "%sを買う　¥%d　（残高 ¥%d）", .English = "Buy %s · ¥%d (card ¥%d)"}
+@(private, rodata)
+too_dear := Words{
+	.Japanese = "%s ¥%d　残高不足 ¥%d　改札横の券売機でチャージ",
+	.English  = "Not enough for %s · ¥%d (card ¥%d). Top up by the ticket gates",
+}
+@(private, rodata)
+bag_full := Words{.Japanese = "かばんがいっぱいです", .English = "Your bag is full"}
+// With the sum and what is left on the card.
+@(private, rodata)
+topping_up := Words{.Japanese = "¥%d チャージ　（残高 ¥%d）", .English = "Top up ¥%d (card ¥%d)"}
+@(private, rodata)
+drinking := Words{.Japanese = "%sを飲む", .English = "Drink the %s"}

@@ -24,6 +24,8 @@ places := [Place]struct {
 	.Stats              = {"#btnPerf", true},
 	.Camera             = {"#cameraStatus", false},
 	.Avatar             = {"#avatarStatus", false},
+	.Offer              = {"#offerText", false},
+	.Drink              = {"#drinkText", false},
 }
 
 @(private)
@@ -44,7 +46,7 @@ write :: proc(place: Place, text: string) {
 
 @(private)
 write_all :: proc() {
-	buffer: [8]byte
+	buffer: [BUFFER_SIZE]byte
 	for text, place in texts(u, buffer[:]) {
 		if place != .Avatar {
 			write(place, text)
@@ -64,8 +66,10 @@ speak :: proc(language: Language) {
 }
 
 // For each frame. Returns what to show.
-display :: proc(seconds, age: f64, future: bool) -> Shows {
-	if travel(&u, seconds, age, future) {
+display :: proc(seconds, age: f64, future: bool, goods: Goods) -> Shows {
+	has_changed := u.goods != goods
+	u.goods = goods
+	if travel(&u, seconds, age, future) || has_changed {
 		write_all()
 	}
 	return shows(u, seconds)

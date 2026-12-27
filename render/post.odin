@@ -28,8 +28,11 @@ Post_Frame :: struct {
 	head_motion:                   matrix[4, 4]f32,
 	head:                          [3]f32,
 	_:                             f32,
+	drink_motion:                  matrix[4, 4]f32,
+	drink:                         [3]f32,
+	drink_radius:                  f32,
 }
-#assert(size_of(Post_Frame) == 352)
+#assert(size_of(Post_Frame) == 432)
 
 // What the camera sees, and what has moved.
 @(private)
@@ -352,11 +355,14 @@ write_post_frame :: proc(p: ^Post, era: Era, shot: Shot, is_first: bool) {
 		walking           = shot.walking,
 		train_speed       = shot.train_speed,
 		is_first          = b32(is_first),
-		is_moving         = current != p.previous || (era == .Present && shot.train_speed != 0),
+		is_moving         = current != p.previous || (era == .Present && shot.train_speed != 0) || r.purchase.middle != NO_DRINK,
 		age               = shot.age,
 		opacity           = r.avatar.pose.opacity,
 		head_motion       = r.avatar.pose.head_motion,
 		head              = r.avatar.pose.head,
+		drink_motion      = r.purchase.motion,
+		drink             = r.purchase.middle,
+		drink_radius      = r.purchase.radius,
 	}, size_of(Post_Frame))
 }
 
