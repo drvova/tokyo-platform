@@ -422,7 +422,8 @@ function letter(font, character) {
   // Blender makes fonts smaller by how much room their lines take, but every kanji is one em wide.
   const em = step('高'), advance = step(character) / em;
   const o = written(character, 1 / em);
-  Object.assign(o.data, {extrude: DEPTH - CHAMFER, bevel_depth: CHAMFER, bevel_resolution: 0, offset: -CHAMFER * .6});
+  // The base is as wide as the font has it, or the narrow openings of kanji would close.
+  Object.assign(o.data, {extrude: DEPTH - CHAMFER, bevel_depth: CHAMFER, bevel_resolution: 0, offset: -CHAMFER});
   // It is as deep behind the sign, where nothing is needed.
   const part = cast([[o]], .6, 1e-4);
   part.positions = part.positions.map((p, i) => i % 3 === 2 ? Math.max(p, 0) : p);

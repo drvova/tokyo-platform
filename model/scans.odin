@@ -61,7 +61,7 @@ sculpt :: proc(sculpt: Sculpt) -> Scan {
 // Moulded plastic and powder coating, which get scratched and dusty but do not flake.
 @(private, require_results)
 is_coated :: proc(paint: Paint) -> bool {
-	return paint.metalness <= .2 && paint.roughness < .5
+	return paint.metalness <= .2 && paint.roughness <= .5
 }
 
 @(private, require_results)

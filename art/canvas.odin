@@ -248,13 +248,12 @@ carve :: proc(c: Canvas, words: string, x, y, most: f64) -> bool {
 	transform := web.ask(context_2d, "getTransform")
 	scale := [2]f64{web.get_number(transform, "a"), web.get_number(transform, "d")}
 	origin := [2]f64{web.get_number(transform, "e"), web.get_number(transform, "f")}
-	// A little beyond the fronts, or the background would show through at the edges of the solid
-	// letters, whose base is that much wider than their front.
-	BASE :: .03
+	// A pixel beyond the fronts, or the background would show through at the edges of the solid
+	// letters. More would close the narrow openings of kanji.
 	save(c)
 	web.set(context_2d, "strokeStyle", web.get_text(context_2d, "fillStyle"))
 	web.set(context_2d, "lineJoin", "round")
-	line_width(c, BASE * em.x + 2)
+	line_width(c, 2)
 	for character in words {
 		letter, ok := model.find_letter(character, pen.serif)
 		if !ok {
