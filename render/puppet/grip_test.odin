@@ -9,17 +9,17 @@ import "../../vending"
 import "../vrm"
 import "../vrm/reader"
 
-// How deep a hand is inside the drink, in meters. `to_drink` is from the station to where the
+// How deep an arm with its sleeve is inside the drink, in meters. `to_drink` is from the station to where the
 // drink stands on the origin, and `outline` has the height and the radius of its rings.
 @(private="file")
 depth_in :: proc(m: ^vrm.Model, side: vrm.Side, to_drink: vrm.Matrix, outline: [][2]f64) -> (deepest: f64) {
 	joints := make([]vrm.Joint, m.joint_count, context.temp_allocator)
 	vrm.write_joints(m, joints)
-	hand := m.bone_nodes[vrm.sided(.Left_Hand, side)]
-	is_hand := make([]bool, m.joint_count, context.temp_allocator)
+	arm := m.bone_nodes[vrm.sided(.Left_Upper_Arm, side)]
+	is_arm := make([]bool, m.joint_count, context.temp_allocator)
 	for skin in m.skins {
 		for node, i in skin.nodes {
-			is_hand[skin.first + i] = node >= hand && node < m.ends[hand]
+			is_arm[skin.first + i] = node >= arm && node < m.ends[arm]
 		}
 	}
 	deepest = min(f64)
@@ -33,7 +33,7 @@ depth_in :: proc(m: ^vrm.Model, side: vrm.Side, to_drink: vrm.Matrix, outline: [
 			is_skin[i] = true
 			for weight, j in shape.skinning[i].weights {
 				joint := shape.skinning[i].joints[j]
-				is_skin[i] &&= weight == 0 || is_hand[joint]
+				is_skin[i] &&= weight == 0 || is_arm[joint]
 				at += joints[joint] * [4]f32{expand_values(vertex.position), 1} * weight
 			}
 			places[i] = vrm.transform_point(to_drink, linalg.array_cast(at.xyz, f64))

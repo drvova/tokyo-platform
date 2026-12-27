@@ -146,13 +146,15 @@ hold :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold, base: vrm.Matrix) {
 		for side in vrm.Side {
 			arm := vrm.sided(.Left_Upper_Arm, side)
 			chest := vrm.decompose(vrm.bone_parent_world(m, arm, 1)).rotation
-			seen[side] = bend_arm(p, m, side, at.shoulders[side], chest, reaches[side])
+			seen[side] = bend_arm(p, m, side, at.shoulders[side], chest, reaches[side], 0)
 		}
 	}
 	if h.inside > 0 {
 		reaches := reaches_of_view(p, m, h)
+		// Seen from so close, the sleeves would rise right beside the drink and into it.
+		spread := [vrm.Side]f64{.Left = h.opening, .Right = h.reaching}
 		for side in vrm.Side {
-			felt[side] = bend_arm(p, m, side, p.stance.shoulders[side], 1, reaches[side])
+			felt[side] = bend_arm(p, m, side, p.stance.shoulders[side], 1, reaches[side], spread[side])
 		}
 	}
 	for side in vrm.Side {
@@ -292,9 +294,10 @@ towards :: proc(axes: Axes, from, to: vrm.Vector, short: f64) -> (r: Reach) {
 }
 
 // Bend an arm so that its hand gets to `to`, or as close as it can. `chest` is how the parent of
-// the upper arm is turned, and the elbow goes down and out.
+// the upper arm is turned, and the elbow goes down and out,
+// farther out by `spread`, from 0 to 1.
 @(private, require_results)
-bend_arm :: proc(p: ^Puppet, m: ^vrm.Model, side: vrm.Side, shoulder: vrm.Vector, chest: vrm.Quaternion, to: Reach) -> Bend {
+bend_arm :: proc(p: ^Puppet, m: ^vrm.Model, side: vrm.Side, shoulder: vrm.Vector, chest: vrm.Quaternion, to: Reach, spread: f64) -> Bend {
 	size := arm_size(m, side)
 	upper := linalg.length(m.rests[vrm.sided(.Left_Lower_Arm, side)])
 	lower := linalg.length(m.rests[vrm.sided(.Left_Hand, side)])
@@ -307,7 +310,7 @@ bend_arm :: proc(p: ^Puppet, m: ^vrm.Model, side: vrm.Side, shoulder: vrm.Vector
 	distance := clamp(linalg.length(axis), abs(upper - lower) + .001, (upper + lower) * .995)
 	axis = linalg.normalize(axis)
 	reach := (upper * upper - lower * lower + distance * distance) / (2 * distance)
-	pole := -up - .45 * inward - .2 * ahead
+	pole := -math.lerp(1.0, .3, spread) * up - math.lerp(.45, 1.0, spread) * inward - .2 * ahead
 	pole = linalg.normalize(pole - axis * linalg.dot(pole, axis))
 	elbow := axis * reach + pole * math.sqrt(max(0, upper * upper - reach * reach))
 	forearm := facing(-inward, ahead, linalg.normalize(axis * distance - elbow), r.thumb)
