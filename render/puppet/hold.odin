@@ -240,8 +240,10 @@ reaches_of_view :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold) -> (reaches: [vrm.Si
 	}
 	axes := axes_of(p, .Right)
 	inward, up, ahead := expand_values(axes)
-	held := Reach{fingers = linalg.normalize(ahead + .55 * inward + .25 * up), thumb = linalg.normalize(up - .12 * inward)}
-	held.point = view(p, m, math.lerp(vrm.Vector{h.side, -.205, -.46}, vrm.Vector{-.1 * h.side, -.25, -.38}, h.opening))
+	// To be opened, a drink leans towards the other hand, which then comes from beside it and
+	// leaves its top in sight.
+	held := Reach{fingers = linalg.normalize(ahead + .55 * inward + .25 * up), thumb = linalg.normalize(up + math.lerp(-.12, .28, h.opening) * inward)}
+	held.point = view(p, m, math.lerp(vrm.Vector{h.side, -.205, -.46}, vrm.Vector{-.046, -.18, -.365}, h.opening))
 	right := blend_reaches(held, sip(axes, view(p, m, {0, -.085, -.13}), h.above / m.scale), h.sipping)
 
 	left := axes_of(p, .Left)
@@ -262,7 +264,7 @@ reaches_of_view :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold) -> (reaches: [vrm.Si
 // The hand that opens a drink comes to it and leaves it from above, or it would go through it.
 // It is highest close to the drink. More is needed for an arm that also swings down to the hip.
 @(private)
-LIFT_OF_BODY, LIFT_OF_VIEW :: 2.0, 1.6
+LIFT_OF_BODY, LIFT_OF_VIEW :: 2.0, 1.2
 
 @(private, require_results)
 arc :: proc(height, share: f64) -> f64 {
@@ -286,7 +288,7 @@ unscrew :: proc(axes: Axes, right: Reach, above, twist: f64) -> Reach {
 	inward, _, ahead := expand_values(axes)
 	// Along the drink as it stands in the hand, or this one would cut into it.
 	thumb := squared(right).thumb
-	fingers := ahead + .75 * inward
+	fingers := .87 * ahead + inward
 	fingers -= thumb * linalg.dot(fingers, thumb)
 	turn := linalg.quaternion_angle_axis_f64(twist * vending.CAP_TWIST / 2, thumb)
 	return {right.point + thumb * above, linalg.normalize(linalg.mul(turn, fingers)), thumb}

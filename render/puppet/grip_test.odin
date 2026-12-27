@@ -9,10 +9,9 @@ import "../../vending"
 import "../vrm"
 import "../vrm/reader"
 
-// How deep an arm with its sleeve is inside the drink, in meters. `to_drink` is from the station to where the
-// drink stands on the origin, and `outline` has the height and the radius of its rings.
-@(private="file")
-depth_in :: proc(m: ^vrm.Model, side: vrm.Side, to_drink: vrm.Matrix, outline: [][2]f64) -> (deepest: f64) {
+// The triangles of an arm with its sleeve. `to` is from the station to where they are wanted.
+@(private="file", require_results)
+triangles_of :: proc(m: ^vrm.Model, side: vrm.Side, to: vrm.Matrix) -> [][3]vrm.Vector {
 	joints := make([]vrm.Joint, m.joint_count, context.temp_allocator)
 	vrm.write_joints(m, joints)
 	arm := m.bone_nodes[vrm.sided(.Left_Upper_Arm, side)]
@@ -22,10 +21,9 @@ depth_in :: proc(m: ^vrm.Model, side: vrm.Side, to_drink: vrm.Matrix, outline: [
 			is_arm[skin.first + i] = node >= arm && node < m.ends[arm]
 		}
 	}
-	deepest = min(f64)
+	triangles := make([dynamic][3]vrm.Vector, context.temp_allocator)
 	for part in m.parts {
 		shape := m.shapes[part.shape]
-		// In the drink's own space.
 		places := make([]vrm.Vector, len(shape.vertices), context.temp_allocator)
 		is_skin := make([]bool, len(shape.vertices), context.temp_allocator)
 		for vertex, i in shape.vertices {
@@ -36,31 +34,78 @@ depth_in :: proc(m: ^vrm.Model, side: vrm.Side, to_drink: vrm.Matrix, outline: [
 				is_skin[i] &&= weight == 0 || is_arm[joint]
 				at += joints[joint] * [4]f32{expand_values(vertex.position), 1} * weight
 			}
-			places[i] = vrm.transform_point(to_drink, linalg.array_cast(at.xyz, f64))
+			places[i] = vrm.transform_point(to, linalg.array_cast(at.xyz, f64))
 		}
 		for corner := 0; corner < len(part.indices); corner += 3 {
 			a, b, c := expand_values((^[3]u32)(&part.indices[corner])^)
-			if !is_skin[a] || !is_skin[b] || !is_skin[c] {
-				continue
+			if is_skin[a] && is_skin[b] && is_skin[c] {
+				append(&triangles, [3]vrm.Vector{places[a], places[b], places[c]})
 			}
-			// All over the triangle, which can cut into something round between its corners.
-			FINE :: 6
-			for i in 0 ..= FINE {
-				for j in 0 ..= FINE - i {
-					u, v := f64(i) / FINE, f64(j) / FINE
-					at := places[a] * (1 - u - v) + places[b] * u + places[c] * v
-					for ring, k in outline[1:] {
-						below := outline[k]
-						if at.y >= below.x && at.y <= ring.x {
-							radius := math.lerp(below.y, ring.y, (at.y - below.x) / (ring.x - below.x))
-							deepest = max(deepest, radius - math.hypot(at.x, at.z))
-						}
+		}
+	}
+	return triangles[:]
+}
+
+// How deep an arm is inside a drink that stands on the origin, in meters. `outline` has the
+// height and the radius of its rings.
+@(private="file", require_results)
+depth_in :: proc(arm: [][3]vrm.Vector, outline: [][2]f64) -> (deepest: f64) {
+	deepest = min(f64)
+	for triangle in arm {
+		// All over the triangle, which can cut into something round between its corners.
+		FINE :: 6
+		for i in 0 ..= FINE {
+			for j in 0 ..= FINE - i {
+				u, v := f64(i) / FINE, f64(j) / FINE
+				at := triangle[0] * (1 - u - v) + triangle[1] * u + triangle[2] * v
+				for ring, k in outline[1:] {
+					below := outline[k]
+					if at.y >= below.x && at.y <= ring.x {
+						radius := math.lerp(below.y, ring.y, (at.y - below.x) / (ring.x - below.x))
+						deepest = max(deepest, radius - math.hypot(at.x, at.z))
 					}
 				}
 			}
 		}
 	}
 	return
+}
+
+// The share of the near side of a cap that no arm hides from the player, who looks from the
+// origin. `cap` is from the drink to there.
+@(private="file", require_results)
+seen_of_cap :: proc(arms: [][3]vrm.Vector, cap: vrm.Matrix) -> f64 {
+	ROUND, HIGH :: 24, 4
+	near, seen := 0, 0
+	for i in 0 ..< ROUND {
+		out := vrm.Vector{math.cos(math.TAU * f64(i) / ROUND), 0, math.sin(math.TAU * f64(i) / ROUND)}
+		points: for j in 0 ..< HIGH {
+			at := vrm.transform_point(cap, out * CAP_RADIUS + {0, math.lerp(vending.BOTTLE_HEIGHT - .014, vending.BOTTLE_HEIGHT, f64(j) / (HIGH - 1)), 0})
+			facing := at - vrm.transform_point(cap, {0, vending.BOTTLE_HEIGHT - .007, 0})
+			if linalg.dot(facing, at) > 0 {
+				continue
+			}
+			near += 1
+			for triangle in arms {
+				// Moller and Trumbore.
+				first, second := triangle[1] - triangle[0], triangle[2] - triangle[0]
+				normal := linalg.cross(at, second)
+				size := linalg.dot(first, normal)
+				if abs(size) < 1e-12 {
+					continue
+				}
+				u := linalg.dot(-triangle[0], normal) / size
+				across := linalg.cross(-triangle[0], first)
+				v := linalg.dot(at, across) / size
+				distance := linalg.dot(second, across) / size
+				if u >= 0 && v >= 0 && u + v <= 1 && distance > 0 && distance < .995 {
+					continue points
+				}
+			}
+			seen += 1
+		}
+	}
+	return f64(seen) / f64(near)
 }
 
 @(test)
@@ -93,13 +138,15 @@ hands_stay_out_of_the_drink :: proc(t: ^testing.T) {
 	}
 	STEPS :: 12
 	for drink in drinks {
-		for inside in ([?]f64{0, 1}) {
+		// As others see it, and as the player does on a wide and on a narrow screen.
+		for seen_from in ([?][2]f64{{0, .2}, {1, .2}, {1, .05}}) {
+			inside, side := expand_values(seen_from)
 			for gesture in Gesture {
 				for step in 0 ..= STEPS {
 					share := f64(step) / STEPS
 					hold := Hold{
 						raised = 1, has_drink = true, has_cap = drink.has_cap, above = drink.height - GRIP,
-						tray = {-.2, .5, .6}, inside = inside, side = .2,
+						tray = {-.2, .5, .6}, inside = inside, side = side,
 						lens = vrm.transform_matrix({{0, 1.55, 0}, vrm.turn(0, math.PI, 0), 1}),
 					}
 					switch gesture {
@@ -122,20 +169,26 @@ hands_stay_out_of_the_drink :: proc(t: ^testing.T) {
 					}
 					view := advance(&p, m, {dt = 1. / 60, hold = hold, steps = {forward = 1}}, nil)
 					to_drink := linalg.matrix4_inverse(vrm.transform_matrix({view.grip.position, view.grip.rotation, 1}))
-					right := depth_in(m, .Right, to_drink, drink.outline)
+					right := depth_in(triangles_of(m, .Right, to_drink), drink.outline)
 					testing.expectf(t, abs(right) < .002, "%v %.2f seen from %v: the hand is %.4f m inside", gesture, share, inside, right)
 
 					// Each arm has a place of its own in the player's view.
 					if inside == 1 {
 						to_drink *= linalg.matrix4_inverse(view.sleeves[.Right].to_lens) * view.sleeves[.Left].to_lens
 					}
-					left := depth_in(m, .Left, to_drink, drink.outline)
+					left := depth_in(triangles_of(m, .Left, to_drink), drink.outline)
 					testing.expectf(t, left < .002, "%v %.2f seen from %v: the other hand is %.4f m inside", gesture, share, inside, left)
 					if hold.opening == 1 {
 						size := arm_size(m, .Left)
 						middle := vrm.transform_point(to_drink * vrm.bone_world(m, .Left_Hand, m.base), {p.front * REACH_OF_PALM * size, -p.grasps[.Left].depth, 0})
 						top := vrm.Vector{0, GRIP + above_top(hold), 0}
 						testing.expectf(t, linalg.length(middle - top) < .01, "seen from %v, the other hand opens %v rather than %v", inside, middle, top)
+						if inside == 1 && hold.has_cap {
+							to_lens := view.sleeves[.Right].to_lens
+							place := to_lens * vrm.transform_matrix({view.grip.position, view.grip.rotation, 1})
+							seen := min(seen_of_cap(triangles_of(m, .Left, view.sleeves[.Left].to_lens), place), seen_of_cap(triangles_of(m, .Right, to_lens), place))
+							testing.expectf(t, seen > .6, "%v %.2f: only %.2f of the cap is seen", gesture, share, seen)
+						}
 						// What it has unscrewed is where the cap was.
 						if hold.has_cap {
 							cap := vrm.transform_point(to_drink, view.cap.position)
