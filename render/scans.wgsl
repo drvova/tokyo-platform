@@ -61,7 +61,7 @@ fn scanned(s: Surface, at: vec3f, scan: u32, strength: f32) -> Surface {
   let beside = textureSampleGrad(scans, repeating, uv + texel, layer, dx, dy)[channel];
   let over = textureSampleGrad(scans, repeating, uv + texel.yx, layer, dx, dy)[channel];
   var detail = here - .5;
-  var slope = (vec2f(beside, over) - here) * (1 + near * (relief * 1.6 - .6));
+  var slope = (vec2f(beside, over) - here) * (.4 + near * relief * 1.6);
   if (near > 0) {
     let fine = uv * SCAN_FINER;
     let fine_dx = dx * SCAN_FINER;

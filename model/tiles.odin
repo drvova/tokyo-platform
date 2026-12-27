@@ -42,6 +42,7 @@ facade_tiles :: proc() -> Tiles {
 		glow_map      = picture(.Facade_Lights),
 		glow          = .86,
 		scan          = scan(.Mineral, 9),
+		look          = .Facade,
 	}), 8, 8)
 }
 

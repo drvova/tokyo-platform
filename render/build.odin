@@ -214,7 +214,7 @@ add_mesh :: proc(b: ^Builder, mesh: ^model.Mesh, body: Body) {
 	switch material.look {
 	case .Floor, .Edge:
 		return // pavings.odin draws these.
-	case .Plain, .Enamel, .Steel:
+	case .Plain, .Enamel, .Steel, .Facade:
 		if mesh.painted || material.colored_vertices {
 			paint_add(&r.paint, paint_vertices(mesh^), take_indices(mesh), body, material.two_sided)
 		} else {
@@ -292,6 +292,11 @@ paint_vertices :: proc(mesh: model.Mesh) -> []Paint_Vertex {
 	return vertices
 }
 
+@(private="file")
+PLANE_CORNERS :: 4 // Of `model.plane_geometry`.
+@(private="file")
+ROOMS :: 4096 // As many differ from each other.
+
 @(private="file", require_results)
 textured_vertices :: proc(mesh: model.Mesh) -> []Textured_Vertex {
 	vertices := make([]Textured_Vertex, len(mesh.positions))
@@ -306,6 +311,11 @@ textured_vertices :: proc(mesh: model.Mesh) -> []Textured_Vertex {
 			v.glow = f32(run.paint.glow) if mesh.material.glow_map != nil else 0
 		}
 		at += run.vertices
+	}
+	if mesh.material.look == .Facade {
+		for &v, i in vertices {
+			v.glow = f32(i / PLANE_CORNERS % ROOMS)
+		}
 	}
 	return vertices
 }
@@ -335,6 +345,8 @@ textured_material :: proc(b: ^Builder, m: model.Material, body: Body) -> Texture
 		variant = .Two_Sided_Glass if m.two_sided else .Glass
 	case m.look == .Steel:
 		variant = .Steel
+	case m.look == .Facade:
+		variant = .Rooms
 	case m.look == .Crown:
 		variant = .Leaves
 	case m.cutoff > 0:

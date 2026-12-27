@@ -68,6 +68,7 @@ The code says plainly what it does. This is what others call it, and where it is
 | Voxel LOD | Far plants | `plants_far.odin` |
 | Procedural geometry, vertex pulling | The far city, without any vertex or instance buffer | `skyline.wgsl` |
 | POM, triplanar mapping, detail normals | Height-mapped wear on painted surfaces, by the axis that a surface faces | `scans.wgsl` |
+| Interior mapping | Furnished rooms behind the windows of the city, by a ray into a box without geometry | `rooms.wgsl` |
 | Clear coat | A second, sharper specular lobe over plastic and lacquered steel | `coated` in `paint.wgsl` |
 | Foliage translucency, spherical normals | Leaves that let the sun through, and crowns lit as if they were round | `leaves.wgsl`, `round_off` in `model/street.odin` |
 | Vertex animation, wind | Gusts lean plants and crowns in the vertex shader | `sway.wgsl` |

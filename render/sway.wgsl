@@ -21,5 +21,5 @@ fn stream(position: vec3f, v: f32, time: f32) -> vec3f {
 fn rustle(position: vec3f, v: f32, time: f32) -> vec3f {
   let gust = sin(position.x * .19 + position.z * .13 + time * .9);
   let shake = sin(position.x * 2.1 + position.y * 1.7 + time * 3.1) + sin(position.z * 2.9 - time * 4.3);
-  return position + vec3f(gust * .035 + v * shake * .018, v * shake * .01, gust * .02);
+  return position + vec3f(gust * .08 + v * shake * .03, v * shake * .018, gust * .05);
 }

@@ -40,12 +40,12 @@ fn vertex(@location(0) position: vec3f, @location(1) normal: vec4f, @location(2)
   return Varyings(project(world), world, normal.xyz, uv, glow);
 }
 
-// Leaves along the streets, in the breeze.
+// Leaves along the streets, in the breeze. They are lit where they rest, as the shadow map has them.
 @vertex
 fn rustling(@location(0) position: vec3f, @location(1) normal: vec4f, @location(2) uv: vec2f,
             @location(3) glow: f32) -> Varyings {
-  let world = rustle(position + placement.origin, uv.y, frame.time);
-  return Varyings(project(world), world, normal.xyz, uv, glow);
+  let world = position + placement.origin;
+  return Varyings(project(rustle(world, uv.y, frame.time)), world, normal.xyz, uv, glow);
 }
 
 // The flap that a drink or a hand moves hangs from `frame.flap`, along the platform.
@@ -98,6 +98,39 @@ fn cut_out(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec
     discard;
   }
   return seen_surface(color, s, in.clip);
+}
+
+// The front of a building, with rooms behind its glass. `in.glow` is the number of the room, but for
+// what interpolation leaves of it.
+@fragment
+fn rooms(in: Varyings) -> @location(0) vec4f {
+  const TILES = 8.; // Along each side of the map. See `facade_tiles` in model/tiles.odin.
+  const LAMPS = .86;
+  let base = textureSample(color_map, texels, in.uv);
+  let lit = textureSample(glow_map, texels, in.uv).r;
+  let measured = textureSample(roughness_map, texels, in.uv);
+  let across = fwidth(in.uv) * TILES;
+  var s = surface(in, base, true);
+  let glass = smoothstep(.25, .42, measured.b);
+  if (glass > 0) {
+    let normal = s.geometry_normal;
+    let ray = normalize(s.position - frame.eye);
+    let right = normalize(cross(vec3f(0, 1, 0), normal));
+    let row = floor((1 - in.uv.y) * TILES);
+    let is_office = row == 1 || row == 3 || row == 6;
+    // Nobody is left in 2126.
+    let is_lit = smoothstep(.02, .2, lit) * f32(finish.wear == 0);
+    let room = room_behind(fract(in.uv * TILES), vec3f(dot(ray, right), ray.y, max(-dot(ray, normal), .02)),
+      round(in.glow), is_office, is_lit, max(across.x, across.y));
+    s.color = mix(s.color, room.color, glass);
+    s.normal = normalize(mix(s.normal, normal, glass));
+    s.roughness = mix(s.roughness, .1, glass);
+    s.metalness *= 1 - glass;
+    s.emission = room.light * glass * LAMPS;
+  } else {
+    s.emission = vec3f();
+  }
+  return seen_surface(shade(s, in.clip), s, in.clip);
 }
 
 // Cut-out leaves that also let light through from behind.
