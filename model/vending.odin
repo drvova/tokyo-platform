@@ -26,6 +26,7 @@ Art :: struct {
 	ic, logo, advert, info:    ^Material,
 	labels, glass:             ^Material,
 	steel, flap, flap_edge:    ^Material,
+	dust, scuffs:              ^Material, // On the glass, and on the paint.
 	tray:                      ^Geometry,
 	drinks:                    [vending.Drink]Drink,
 }
@@ -48,6 +49,8 @@ machine_art :: proc() -> Art {
 		steel     = new_material({tint = {.56, .55, .53}, roughness = .3, metalness = 1, look = .Steel}),
 		flap      = new_material({tint = linear(0x8fa3a6), opacity = .16, roughness = .12, transparent = true}),
 		flap_edge = new_material({tint = linear(0x20292b), opacity = .93, roughness = .35, transparent = true}),
+		dust      = marks(0xd8d2c4, .3),
+		scuffs    = marks(0x37322b, .34),
 		tray      = tray_geometry(),
 	}
 	art.labels.roughness = .28
@@ -55,6 +58,18 @@ machine_art :: proc() -> Art {
 		art.drinks[kind] = {labeled(kind, 12), {Color(liquid.color), .145, .21, .45}}
 	}
 	return art
+}
+
+// What years of hands, bags and weather leave on a surface.
+marks :: proc(color: Color, opacity: f64) -> ^Material {
+	return new_material({
+		tint        = linear(color),
+		opacity     = opacity,
+		roughness   = .8,
+		color_map   = File("marks"),
+		aging       = 2.6,
+		transparent = true,
+	})
 }
 
 CAN_LABEL :: [2]f64{.024, .134}
@@ -230,6 +245,11 @@ machine :: proc(parent: ^Node, art: Art, m: vending.Machine) {
 	box(g, art.flap, -.223, hinge.y - vending.FLAP_DROP / 2, hinge.x, .612, vending.FLAP_DROP, .003)
 	box(g, art.flap_edge, -.223, hinge.y - vending.FLAP_DROP + .005, hinge.x, .613, .01, .006)
 	sheet(g, art.advert, -.219, .687, .447, .653, .227)
+	sheet(g, art.dust, 0, 1.319, .4355, 1.1, .84)
+	sheet(g, art.scuffs, 0, .697, .4485, 1.19, .37)
+	for dir in ([?]f64{-1, 1}) {
+		sheet(g, art.scuffs, .6155 * dir, .973, -.05, .6, 1.76, dir * math.PI * .5)
+	}
 	for i in 0 ..< 6 {
 		box(g, TRIM, -.079, .128 + f64(i) * .019, .447, .918, .006, .004)
 	}

@@ -28,6 +28,7 @@ Material :: struct {
 	color_map, normal_map:            Texture,
 	roughness_map, metalness_map:     Texture,
 	glow_map:                         Texture,
+	aging:                            f64, // Times the opacity and relief in 2126. Zero for none.
 	look:                             Look,
 	organic, sways:                   bool,
 	two_sided, transparent:           bool,
@@ -97,6 +98,16 @@ label :: proc(artwork: Artwork, glow := 0.0, seed: ^Random = nil) -> ^Material {
 		glow      = glow,
 		roughness = .53,
 	})
+}
+
+// Printed on paper that was folded, and that a century crumples.
+@(private, require_results)
+poster :: proc(artwork: Artwork, glow: f64) -> ^Material {
+	print := label(artwork, glow)
+	print.normal_map = File("paper-normal")
+	print.relief = .45
+	print.aging = 3
+	return print
 }
 
 @(private, require_results)

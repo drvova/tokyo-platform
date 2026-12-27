@@ -123,6 +123,9 @@ def inputs():
             yield key+'-normal', path.with_name(path.name.replace('_diff_', '_nor_gl_')), None
     yield 'ballast', source/'rails/Diffuse.jpg', source/'rails/AO.jpg'
     yield 'ballast-normal', source/'rails/nor_gl.jpg', None
+    # Blended by scripts/wear.py.
+    for path in sorted((source/'wear').glob('*.png')):
+        yield path.stem, path, None
 
 if __name__ == '__main__':
     Path('.cache').mkdir(exist_ok=True)

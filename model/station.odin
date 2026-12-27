@@ -165,7 +165,7 @@ umbrella :: proc(g: ^Node, x: f64, z: f64, rotation: f64) {
 
 @(private="package")
 build_station :: proc(scene, local: ^Node) -> (equipment: ^Node) {
-	prints := [4]^Material{label(.Poster_Journey, .14), label(.Poster_Noodles, .13), label(.Poster_Festival, .11), label(.Poster_Fares, .16)}
+	prints := [4]^Material{poster(.Poster_Journey, .14), poster(.Poster_Noodles, .13), poster(.Poster_Festival, .11), poster(.Poster_Fares, .16)}
 	g := group(scene, 0, 0, 0)
 	install_signs(g)
 	install_vending(g, build_concourse(scene, prints))
