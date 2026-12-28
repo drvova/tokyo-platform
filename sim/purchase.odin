@@ -2,6 +2,7 @@ package sim
 
 import "core:math"
 
+import "../benches"
 import "../vending"
 
 // How far one reaches for a button, and into the tray.
@@ -295,12 +296,15 @@ fetch :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotation,
 	reaches, taken, down := REACHES_FROM, TAKEN_AT, DOWN
 	if is_keeping(p^) {
 		reaches, taken = KEEP_REACHES, KEPT_AT
-		// The ground is farther down than a bench, but nobody can look straight down.
-		away := AWAY if p.spot.seat != nil else .74
+		// As close as a bench allows, or to where the hand gets to the ground.
+		away := .46
+		if p.spot.seat != nil {
+			away = benches.FEET - benches.CUSHION_OUT
+		}
 		facing = math.atan2(f.out.x, f.out.y)
 		place = p.spot.at.xz + away * f.out - ASIDE * [2]f64{f.out.y, -f.out.x}
-		down = -math.atan2(EYE_HEIGHT - p.spot.at.y - vending.DRINK_GRIP, away)
-		f.tilt = down
+		down = -math.atan2(w.chase.height - p.spot.at.y - vending.DRINK_GRIP, away)
+		f.tilt = -math.atan2(EYE_HEIGHT - p.spot.at.y - vending.DRINK_GRIP, away)
 	} else {
 		m := vending.machines[p.machine]
 		facing = m.side * math.PI / 2

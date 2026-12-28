@@ -17,6 +17,8 @@ HEIGHT     :: 1.0
 FEET    :: .91
 BACK    :: .56
 CUSHION :: .43
+// How far from the middle of a bench something small stands on it.
+CUSHION_OUT :: .371
 // How much its seat rises towards the front, in radians.
 CUSHION_SLOPE :: .142
 
@@ -34,8 +36,8 @@ front_of :: proc "contextless" (seat: Seat) -> [2]f64 {
 // Where something small stands on it.
 @(require_results)
 cushion_of :: proc "contextless" (seat: Seat) -> [3]f64 {
-	OUT, UP :: .371, .4345
-	return {seat.side * OUT, UP, along(seat)}
+	UP :: .4345
+	return {seat.side * CUSHION_OUT, UP, along(seat)}
 }
 
 // Somebody has forgotten theirs on this one.

@@ -36,7 +36,7 @@ fn shade_corner(@builtin(vertex_index) i: u32) -> Shade_Corner {
   var at = foot + normal * (LIFT - select(0., DRINK_RADIUS, drink_lies()));
   at += size * (corner.x * across + corner.y * cross(across, normal));
   // It is drawn that much nearer, over what curves up.
-  let nearer = select(.02, .002, foot.y < .1);
+  let nearer = select(.06, .002, foot.y < .1);
   return Shade_Corner(project(at + nearer * normalize(frame.eye - at)), at);
 }
 

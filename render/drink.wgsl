@@ -69,12 +69,17 @@ struct Weather {
 fn weather(at: vec3f, normal: vec3f, height: f32) -> Weather {
   const SCALE = 13.; // To the meter, for something this small.
   let side = abs(normal);
-  let flat_at = select(select(at.xy, at.zy, side.x > side.z), at.xz, side.y > .8);
-  let uv = flat_at * SCALE + drink.seed * vec2f(5.1, 3.7);
+  let shift = drink.seed * vec2f(5.1, 3.7);
+  // Around it, each picture repeats a whole number of times, so that none has a seam.
+  let turns = atan2(at.x, at.z) / (2 * PI);
+  let is_top = side.y > .8;
+  let stain_uv = select(vec2f(2 * turns, at.y * SCALE * .6), at.xz * SCALE * .6, is_top) + shift;
+  let grain_uv = select(vec2f(3 * turns, at.y * SCALE), at.xz * SCALE, is_top) + shift;
+  let crust_uv = select(vec2f(2 * turns, at.y * SCALE * .8), at.xz * SCALE * .8, is_top) + shift;
   let pixel = length(fwidth(at)) * SCALE;
   let level = max(log2(pixel * 1024), 0.);
-  let stain = textureSampleLevel(erosion, tiled, uv * .6, level).rgb;
-  let grain = textureSampleLevel(asphalt, repeating, uv, level).r;
+  let stain = textureSampleLevel(erosion, tiled, stain_uv, level).rgb;
+  let grain = textureSampleLevel(asphalt, repeating, grain_uv, level).r;
   let upwards = (drink.places[0] * vec4f(normal, 0)).y;
   let low = 1 - smoothstep(.0, .05, height); // Where it stays wet.
   let blotch = stain.r * .6 + stain.g * .15 + grain * .5;
@@ -83,8 +88,8 @@ fn weather(at: vec3f, normal: vec3f, height: f32) -> Weather {
     smoothstep(.05, .5, blotch + .3 * low),
     smoothstep(.2, .42, blotch + .2 * low),
     smoothstep(.56, .78, blotch + .26 * low + .16 * upwards),
-    textureSampleLevel(rust, repeating, uv * .8, level).rgb,
-    textureSampleLevel(moss, repeating, uv * .8, level).rgb * vec3f(.9, 1.4, .7),
+    textureSampleLevel(rust, repeating, crust_uv, level).rgb,
+    textureSampleLevel(moss, repeating, crust_uv, level).rgb * vec3f(.9, 1.4, .7),
     grain,
   );
 }
