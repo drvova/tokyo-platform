@@ -2,6 +2,7 @@
 package sim
 
 import "core:math"
+import "core:math/linalg"
 import "core:testing"
 
 import "../benches"
@@ -641,4 +642,156 @@ sitting_down_is_smooth :: proc(t: ^testing.T) {
 		}
 		testing.expect(t, world.sitting.stage == .None)
 	}
+}
+
+// Somebody before a bench or at `at` on the platform, with drinks in hand and in the bag, who
+// looks at `target`.
+@(private = "file")
+look_down_at :: proc(world: ^World, at: [2]f64, target: [3]f64) {
+	p := &world.player
+	p.position = at
+	// The lens moves as well.
+	for _ in 0 ..< 30 {
+		world_update(world, 0, 0)
+		lens, _ := sight(world)
+		to := target - lens
+		steepness := math.atan2(to.y, math.hypot(to.x, to.z))
+		p.aim = math.atan2(-to.x, -to.z)
+		if world.output.stream {
+			p.facing, p.tilt = p.aim, steepness
+		} else {
+			p.tilt = steepness - (world.output.camera_pitch - p.pitch)
+		}
+		p.yaw, p.pitch = p.aim, p.tilt
+	}
+	world_update(world, 0, 0)
+}
+
+@(private = "file")
+stock_up :: proc(world: ^World) {
+	p := &world.purchase
+	p.stage, p.held = .Held, {.Cola, 2}
+	p.bag[0], p.bagged = {.Coffee, 1}, 1
+}
+
+@(test)
+what_is_left_in_2026_is_found_in_2126 :: proc(t: ^testing.T) {
+	OPEN_GROUND :: [3]f64{2, 0, 10}
+	for mode in Mode {
+		for seat in ([?]Maybe(benches.Seat){benches.Seat{3, 1, 1}, benches.Seat{2, 4, -1}, nil}) {
+			at, from := OPEN_GROUND, OPEN_GROUND.xz + {.4, .8}
+			s, is_on_bench := seat.?
+			if is_on_bench {
+				at, from = benches.cushion_of(s), benches.front_of(s) + {s.side * .35, .1}
+			}
+			world := visitor(s if is_on_bench else {3, 1, 1}, mode)
+			defer free(world)
+			world_update(world, 0, 0)
+			testing.expect_value(t, world.output.keep, vending.Keep{})
+			stock_up(world)
+			look_down_at(world, from, at)
+			testing.expectf(t, world.output.keep == {.Leave, .Cola}, "%v %v: %v", mode, seat, world.output.keep)
+			testing.expect_value(t, key_press(world, .G), Action.Keep)
+			world_keep(world)
+			world_keep(world) // Impatient.
+			_ = wait(world, 4.5)
+			testing.expect_value(t, len(world.output.kept), 1)
+			k := world.output.kept[0]
+			testing.expectf(t, k.drink == .Cola && linalg.distance(k.then.at, at) < .02, "%v %v: %v", mode, seat, k)
+			testing.expect_value(t, k.left, 2. / SERVINGS)
+			// The next one is in hand by now.
+			testing.expect_value(t, world.output.carried.?.drink, vending.Drink.Coffee)
+			testing.expect(t, world.output.can_drink)
+
+			world.timeline.age, world.timeline.future = 1, true
+			look_down_at(world, from, k.late.at)
+			testing.expect_value(t, world.output.keep, vending.Keep{.Found, .Cola})
+			world_keep(world)
+			_ = wait(world, 1)
+			testing.expect_value(t, len(world.kept), 1)
+			// It is still on its seat, or has fallen over where that is gone.
+			stands := is_on_bench && !benches.is_missing(s)
+			testing.expect_value(t, k.late == k.then, stands)
+			top := linalg.quaternion_mul_vector3(k.late.turn, [3]f64{0, 1, 0}).y
+			testing.expect(t, top > .98 if stands else abs(top) < 1e-9)
+
+			// Whoever takes it back does not find it.
+			world.timeline.age, world.timeline.future = 0, false
+			look_down_at(world, from, at + {0, .06, 0})
+			testing.expect_value(t, world.output.keep, vending.Keep{.Take, .Cola})
+			if is_on_bench {
+				testing.expect(t, world.output.seat_offer != .Sit || seat_aimed(world) != s, "somebody would sit on it")
+			}
+			world_keep(world)
+			_ = wait(world, 4.5)
+			testing.expect_value(t, world.output.carried.?, Carried{drink = .Cola, left = 2. / SERVINGS})
+			testing.expect(t, world.output.can_drink && world.purchase.bagged == 1)
+			testing.expect(t, len(world.kept) == 0 && len(world.output.kept) == 0)
+		}
+	}
+}
+
+@(private = "file")
+seat_aimed :: proc(world: ^World) -> benches.Seat {
+	seat, _ := seat_aim(world)
+	return seat
+}
+
+@(test)
+whoever_walks_away_keeps_their_drink :: proc(t: ^testing.T) {
+	world := visitor({3, 1, 1})
+	defer free(world)
+	stock_up(world)
+	look_down_at(world, {2.4, 11}, {2, 0, 10})
+	for _ in 0 ..< 2 {
+		// Neither leaving it nor taking it up goes on.
+		before := len(world.kept)
+		held := world.purchase.held
+		world_keep(world)
+		testing.expect(t, world.purchase.stage == .Left || world.purchase.stage == .Taken)
+		_ = wait(world, .2)
+		world.input.strafe = 1
+		_ = wait(world, 1.5)
+		world.input.strafe = 0
+		testing.expect(t, world.purchase.stage == .Held && world.purchase.held == held && world.purchase.bagged == 1)
+		testing.expect_value(t, len(world.kept), before)
+		look_down_at(world, {2.4, 11}, {2, 0, 10})
+		if before == 0 {
+			world_keep(world)
+			_ = wait(world, 4)
+			testing.expect_value(t, len(world.kept), 1)
+			stock_up(world)
+			look_down_at(world, {2.4, 11}, {2, .06, 10})
+		}
+	}
+	world_restart(world)
+	_ = wait(world, .1)
+	testing.expect_value(t, len(world.output.kept), 0)
+}
+
+@(test)
+drinks_are_only_left_where_there_is_room :: proc(t: ^testing.T) {
+	world := visitor({3, 1, 1})
+	defer free(world)
+	stock_up(world)
+	expect_none :: proc(t: ^testing.T, world: ^World, why: string, loc := #caller_location) {
+		testing.expect(t, world.output.keep == {}, why, loc = loc)
+		world_keep(world)
+		testing.expect(t, world.purchase.stage == .Held, why, loc = loc)
+	}
+	look_down_at(world, {2.4, 14}, {2, 0, 10})
+	expect_none(t, world, "too far away")
+	look_down_at(world, {1.3, -13}, {.6, 0, -13.2})
+	expect_none(t, world, "down the stairs")
+	look_down_at(world, {2.4, 0}, {4.2, 0, 0})
+	expect_none(t, world, "onto the track")
+	look_down_at(world, benches.front_of(benches.NEWSPAPER) + {.3, 0}, benches.cushion_of(benches.NEWSPAPER))
+	expect_none(t, world, "on the newspaper")
+	for i in 0 ..< vending.MOST_KEPT {
+		append(&world.kept, Kept{{.Water, 1}, {2, 0, 20 + f64(i)}, nil})
+	}
+	look_down_at(world, {2.4, 11}, {2, 0, 10})
+	testing.expect_value(t, world.output.keep, vending.Keep{.No_Room, .Cola})
+	world_keep(world)
+	testing.expect_value(t, world.purchase.stage, type_of(world.purchase.stage).Held)
 }

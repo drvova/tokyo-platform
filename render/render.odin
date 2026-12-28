@@ -643,6 +643,7 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		feet         = r.feet,
 		wake         = r.wake,
 	}, size_of(Frame))
+	kept_write(&r.purchase, scene.era)
 	train := Placement{origin = {model.TRAIN_X, 0, scene.train_nose}, is_train = true}
 	wgpu.QueueWriteBuffer(r.queue, r.placements[.Train], 0, &train, size_of(train))
 
@@ -697,7 +698,7 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
 	}
 	exhibit_draw_mesh(&r.exhibit, pass)
-	purchase_draw(&r.purchase, pass)
+	purchase_draw(&r.purchase, pass, scene)
 	skyline_draw(r.skyline, pass)
 	sky_draw(&r.sky, pass, scene.era)
 	farther := sort_transparent(&r.textured, scene.view, train.origin)
@@ -706,7 +707,7 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
 		exhibit_draw_splats(&r.exhibit, pass, scene.view, is_reflected)
 	}
-	if bottle_seen(&r.purchase) {
+	if bottle_seen(&r.purchase, scene) {
 		if !is_reflected {
 			// Bent on its way through, so it is looked up rather than blended with.
 			wgpu.RenderPassEncoderEnd(pass)
@@ -721,7 +722,7 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 			pass = begin_scene(encoder, color, depth, scene.size, .Load)
 		}
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
-		bottle_draw(&r.purchase, pass)
+		bottle_draw(&r.purchase, pass, scene)
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
 	}
 	if is_dusty {

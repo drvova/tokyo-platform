@@ -132,5 +132,12 @@ fn bottle(in: Varyings, @builtin(front_facing) is_front: bool) -> @location(0) v
   if (in.position.y < frame.mirror_level) {
     discard;
   }
-  return vec4f(add_fog(eclipsed(s, light) + s.color * tray_lamp(normal) + passed * (1 - fresnel(nv)), in.position), 1);
+  var color = eclipsed(s, light) + s.color * tray_lamp(normal) + passed * (1 - fresnel(nv));
+  if (drink.age > 0) {
+    // Scratched and yellowed, with dust and moss on it.
+    let w = weather(in.on_drink, in.normal_on_drink, in.position.y - drink.places[0][3].y);
+    let film = Surface(in.position, normal, normal, mix(vec3f(.36, .34, .22) * (.5 + w.grain), w.moss, w.grown), .8, 0, vec3f());
+    color = mix(color * vec3f(.9, .84, .62), eclipsed(film, sheltered(film, in.clip)), max(.42 + .3 * w.rusted, w.grown));
+  }
+  return vec4f(add_fog(color, in.position), 1);
 }

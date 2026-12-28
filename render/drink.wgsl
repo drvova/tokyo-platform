@@ -1,5 +1,5 @@
-// What a vending machine sells: the parts of it that nothing is seen through, and its cap
-// or tab.
+// What a vending machine sells, also after a hundred years: the parts of it that nothing is seen
+// through, and its cap or tab.
 
 const RINGS = 16;
 
@@ -16,6 +16,8 @@ struct Drink {
   rings: array<vec4f, RINGS>,
   open: f32,
   lamp: f32,
+  age: f32,
+  seed: f32,
 }
 @group(1) @binding(0) var<uniform> drink: Drink;
 @group(1) @binding(1) var labels: texture_2d<f32>;
@@ -50,6 +52,52 @@ fn sheltered(s: Surface, clip: vec4f) -> Lit {
 
 fn tray_lamp(normal: vec3f) -> f32 {
   return drink.lamp * (.35 + .65 * saturate(normal.y));
+}
+
+// How much of a drink that was left for a hundred years has bleached, rusted and grown over, for a
+// point on it.
+struct Weather {
+  bleached: f32,
+  rusted: f32,
+  grown: f32,
+  rust: vec3f,
+  moss: vec3f,
+  grain: f32,
+}
+
+fn weather(at: vec3f, normal: vec3f, height: f32) -> Weather {
+  const SCALE = 7.; // To the meter, for something this small.
+  let side = abs(normal);
+  let flat_at = select(select(at.xy, at.zy, side.x > side.z), at.xz, side.y > .8);
+  let uv = flat_at * SCALE + drink.seed * vec2f(5.1, 3.7);
+  let pixel = length(fwidth(at)) * SCALE;
+  let level = max(log2(pixel * 1024), 0.);
+  let stain = textureSampleLevel(erosion, tiled, uv * .6, level).rgb;
+  let grain = textureSampleLevel(asphalt, repeating, uv, level).r;
+  let upwards = (drink.places[0] * vec4f(normal, 0)).y;
+  let low = 1 - smoothstep(.0, .05, height); // Where it stays wet.
+  let blotch = stain.r * .6 + stain.g * .15 + grain * .5;
+  return Weather(
+    .72 + .2 * stain.r,
+    smoothstep(.38, .62, blotch + .15 * low),
+    smoothstep(.56, .78, blotch + .26 * low + .16 * upwards),
+    textureSampleLevel(rust, repeating, uv * .8, level).rgb,
+    textureSampleLevel(moss, repeating, uv * .8, level).rgb * vec3f(.9, 1.4, .7),
+    grain,
+  );
+}
+
+// The same for all of it that nothing is seen through.
+fn aged(s: Surface, at: vec3f, normal: vec3f) -> Surface {
+  let w = weather(at, normal, s.position.y - drink.places[0][3].y);
+  let gray = dot(s.color, vec3f(.26, .6, .14));
+  var out = s;
+  out.color = mix(s.color, vec3f(gray * .7 + .16), w.bleached) * (.6 + w.grain * .5);
+  out.color = mix(out.color, w.rust, w.rusted * s.metalness);
+  out.color = mix(out.color, w.moss, w.grown);
+  out.roughness = mix(max(s.roughness, .55), .95, max(w.grown, w.rusted * s.metalness));
+  out.metalness = s.metalness * (1 - w.rusted) * (1 - w.grown) * .6;
+  return out;
 }
 
 // How high a point is above the liquid.
@@ -131,6 +179,9 @@ fn fragment(in: Varyings, @builtin(front_facing) is_front: bool) -> @location(0)
       metalness = inside.metalness;
     }
   }
-  let s = Surface(in.position, normal, normal, color, roughness, metalness, color * tray_lamp(normal));
+  var s = Surface(in.position, normal, normal, color, roughness, metalness, color * tray_lamp(normal));
+  if (drink.age > 0) {
+    s = aged(s, in.on_drink, in.normal_on_drink);
+  }
   return vec4f(leaving(s, sheltered(s, in.clip)), 1);
 }

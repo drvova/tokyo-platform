@@ -71,6 +71,9 @@ Output :: struct {
 	button:                                       Maybe(Button),
 	flap:                                         Maybe(Flap),
 	knocks:                                       Knocks,
+	// Left on the platform, and what can be done about that.
+	kept:                                         [dynamic; vending.MOST_KEPT]Kept_Drink,
+	keep:                                         vending.Keep,
 	// Of the benches, and how far down on one the player is, from 0 to 1.
 	seat_offer:                                   benches.Offer,
 	seated:                                       f64,
@@ -85,6 +88,7 @@ World :: struct {
 	controls:  Controls,
 	purchase:  Purchase,
 	sitting:   Sitting,
+	kept:      [dynamic; vending.MOST_KEPT]Kept,
 	input:     Input,
 	output:    Output,
 }
@@ -117,6 +121,7 @@ world_restart :: proc "contextless" (w: ^World) {
 	w.controls.crouch_toggle = false
 	purchase_init(&w.purchase)
 	w.sitting = {}
+	w.kept = {}
 	player_halt(w)
 }
 

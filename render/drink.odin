@@ -9,14 +9,17 @@ import "puppet"
 import "vendor:wgpu"
 import "vrm"
 
-// What the player has bought from a vending machine.
+// What the player has bought from a vending machine, and what they have left in the station.
 @(private)
 Purchase :: struct {
 	layout:           wgpu.BindGroupLayout,
 	behind_layout:    wgpu.BindGroupLayout, // What is seen through a bottle.
 	pipeline, glass:  wgpu.RenderPipeline,
-	uniform:          wgpu.Buffer, // `Drink_Uniform`.
-	bindings:         wgpu.BindGroup, // Set by `purchase_print`.
+	shade:            wgpu.RenderPipeline, // Of what is left, on what it stands on.
+	// A `Drink_Uniform` for what is carried, and then for each of `kept`, every `DRINK_STRIDE`.
+	uniform:          wgpu.Buffer,
+	bindings:         [1 + vending.MOST_KEPT]wgpu.BindGroup, // Set by `purchase_print`.
+	kept:             [dynamic; vending.MOST_KEPT]Kept,
 	vertices, order:  wgpu.Buffer,
 	runs, caps:       [vending.Drink]Drink_Run,
 	bottle:           Drink_Run,
@@ -58,6 +61,15 @@ Carried :: struct {
 	at:               [3]f64,
 	turn:             quaternion256,
 	loose:            f64,
+	is_in_tray:       bool, // Rather than where the player leaves or finds it.
+}
+
+// A drink that is left on the platform.
+Kept :: struct {
+	drink: vending.Drink,
+	left:  f64,
+	at:    [Era][3]f64, // Where its foot is.
+	turn:  [Era]quaternion256,
 }
 
 // Matches `Drink` in drink.wgsl.
@@ -76,8 +88,12 @@ Drink_Uniform :: struct {
 	rings:    [len(vending.bottle)][4]f32, // How high and how wide.
 	open:     f32, // The share of the light around that gets to it.
 	lamp:     f32, // The light of the tray on it.
-	_:        [2]f32,
+	age:      f32, // From 0 for new to 1 for a hundred years.
+	seed:     f32, // For what grows on it.
 }
+
+@(private="file")
+DRINK_STRIDE :: (size_of(Drink_Uniform) + 255) / 256 * 256
 
 // Far from everything, for when there is none.
 @(private)
@@ -112,7 +128,18 @@ purchase_init :: proc(p: ^Purchase) {
 		"bottle",
 		cull = .None,
 	)
-	p.uniform = wgpu.DeviceCreateBuffer(r.device, &{usage = {.Uniform, .CopyDst}, size = size_of(Drink_Uniform)})
+	p.shade = create_pipeline(
+		SHADER + #load("shade.wgsl", string),
+		{r.frame_layout, p.layout},
+		{},
+		SCENE_FORMAT,
+		true,
+		"contact_shade",
+		cull = .None,
+		blend = .Over,
+		vertex = "shade_corner",
+	)
+	p.uniform = wgpu.DeviceCreateBuffer(r.device, &{usage = {.Uniform, .CopyDst}, size = len(p.bindings) * DRINK_STRIDE})
 }
 
 // Takes over the arrays. `labels` is the picture that the `uv` of the vertices are on.
@@ -120,11 +147,14 @@ purchase_init :: proc(p: ^Purchase) {
 purchase_print :: proc(p: ^Purchase, vertices: []Drink_Vertex, indices: []u32, labels: Texture_Id) {
 	p.vertices = upload_buffer({.Vertex}, vertices)
 	p.order = upload_buffer({.Index}, indices)
-	p.bindings = bind_group(p.layout, {
-		{buffer = p.uniform, size = size_of(Drink_Uniform)},
-		{textureView = texture_view(labels)},
-		{sampler = surface_sampler(.ClampToEdge)},
-	})
+	view, sampler := texture_view(labels), surface_sampler(.ClampToEdge)
+	for &bindings, i in p.bindings {
+		bindings = bind_group(p.layout, {
+			{buffer = p.uniform, offset = u64(i * DRINK_STRIDE), size = size_of(Drink_Uniform)},
+			{textureView = view},
+			{sampler = sampler},
+		})
+	}
 }
 
 // The bottle, turned on a lathe. It is open at the top.
@@ -160,6 +190,12 @@ bottle_mesh :: proc(vertices: ^[dynamic]Drink_Vertex, indices: ^[dynamic]u32) {
 // Show `carried` from the next frame on, or nothing.
 carry_drink :: proc(carried: Maybe(Carried)) {
 	r.purchase.carried = carried
+}
+
+// Show these from the next frame on, and no others. There can be `vending.MOST_KEPT` of them.
+keep_drinks :: proc(kept: []Kept) {
+	r.purchase.kept = {}
+	append(&r.purchase.kept, ..kept)
 }
 
 // How much of it is above the hand, in meters.
@@ -208,25 +244,12 @@ purchase_move :: proc(p: ^Purchase, a: ^Avatar, view: matrix[4, 4]f32, time: f32
 
 		up := liquid.sway(&p.slosh, linalg.array_cast(p.middle, f64), f64(dt))
 		up = linalg.mul(conj(quaternion256(at.turn)), up)
-		poured := vending.liquids[c.drink]
-		outline, brim := vending.bottle[:], vending.BRIM
-		if !has_cap(c) {
-			outline, brim = vending.can[:], vending.CAN_BRIM
-		}
-		uniform := Drink_Uniform{
-			places   = {p.place, purchase_cap(p, a, c, at, view)},
-			to_drink = linalg.inverse(p.place),
-			surface  = linalg.array_cast([4]f64{up.x, up.y, up.z, liquid.level(outline, brim, c.left, up)}, f32),
-			clear    = linalg.array_cast(model.linear(model.Color(poured.clear)), f32),
-			cloud    = f32(poured.cloud),
-			color    = linalg.array_cast(model.linear(model.Color(poured.color)), f32),
-			torn     = f32(c.torn),
-			open     = 1 - .62 * f32(c.loose),
-			lamp     = .3 * f32(c.loose),
-			mouth    = {expand_values(linalg.array_cast(vending.CAN_MOUTH, f32)), vending.CAN_LID},
-		}
-		for ring, i in vending.bottle {
-			uniform.rings[i].xy = linalg.array_cast(ring, f32)
+		uniform := drink_uniform(p.place, c.drink, c.left, up)
+		uniform.places[1] = purchase_cap(p, a, c, at, view)
+		uniform.torn = f32(c.torn)
+		if c.is_in_tray {
+			uniform.open = 1 - .62 * f32(c.loose)
+			uniform.lamp = .3 * f32(c.loose)
 		}
 		wgpu.QueueWriteBuffer(r.queue, p.uniform, 0, &uniform, size_of(uniform))
 	} else {
@@ -239,6 +262,58 @@ purchase_move :: proc(p: ^Purchase, a: ^Avatar, view: matrix[4, 4]f32, time: f32
 		p.motion = linalg.inverse(last_view) * view if was_seen else 1
 		p.radius = .34
 	}
+}
+
+// Of one that is closed. `up` is the way up from the liquid, in the space of the drink.
+@(private="file", require_results)
+drink_uniform :: proc(place: matrix[4, 4]f32, drink: vending.Drink, left: f64, up: [3]f64) -> (u: Drink_Uniform) {
+	poured := vending.liquids[drink]
+	outline, brim := vending.bottle[:], vending.BRIM
+	if drink in vending.CANS {
+		outline, brim = vending.can[:], vending.CAN_BRIM
+	}
+	u = {
+		places   = place,
+		to_drink = linalg.inverse(place),
+		surface  = linalg.array_cast([4]f64{up.x, up.y, up.z, liquid.level(outline, brim, left, up)}, f32),
+		clear    = linalg.array_cast(model.linear(model.Color(poured.clear)), f32),
+		cloud    = f32(poured.cloud),
+		color    = linalg.array_cast(model.linear(model.Color(poured.color)), f32),
+		open     = 1,
+		mouth    = {expand_values(linalg.array_cast(vending.CAN_MOUTH, f32)), vending.CAN_LID},
+	}
+	for ring, i in vending.bottle {
+		u.rings[i].xy = linalg.array_cast(ring, f32)
+	}
+	return
+}
+
+// What is left in the station, as it is in `era`. Submit all that draws it before the next.
+@(private)
+kept_write :: proc(p: ^Purchase, era: Era) {
+	for k, i in p.kept {
+		// The plastic lets it dry up, and what remains is brown.
+		REMAINS :: .3
+		STALE :: [3]f32{.16, .11, .03}
+		left := k.left * REMAINS if era == .Future else k.left
+		up := linalg.mul(conj(k.turn[era]), [3]f64{0, 1, 0})
+		uniform := drink_uniform(matrix_of({linalg.array_cast(k.at[era], f32), quaternion128(k.turn[era]), 1}), k.drink, left, up)
+		uniform.seed = f32(math.mod(abs(3.7 * k.at[.Present].x + 5.3 * k.at[.Present].z), 1))
+		if era == .Future {
+			uniform.age = 1
+			uniform.clear, uniform.color, uniform.cloud = STALE, STALE, .8
+		}
+		wgpu.QueueWriteBuffer(r.queue, p.uniform, u64((1 + i) * DRINK_STRIDE), &uniform, size_of(uniform))
+	}
+}
+
+// Whether it is large enough in the picture of `scene`, and before the lens.
+@(private="file", require_results)
+kept_seen :: proc(k: Kept, scene: Scene) -> bool {
+	FARTHEST :: 16
+	at := linalg.array_cast(k.at[scene.era], f32)
+	ahead := (scene.view * [4]f32{expand_values(at), 1}).z
+	return ahead < .3 && linalg.distance(at, scene.eye) < FARTHEST
 }
 
 // Where the cap is: on the bottle, in the left hand or between the two. The tab of a can stays
@@ -268,7 +343,19 @@ purchase_cap :: proc(p: ^Purchase, a: ^Avatar, c: Carried, bottle: Place, view: 
 
 // All that nothing is seen through.
 @(private)
-purchase_draw :: proc(p: ^Purchase, pass: wgpu.RenderPassEncoder) {
+purchase_draw :: proc(p: ^Purchase, pass: wgpu.RenderPassEncoder, scene: Scene) {
+	for k, i in p.kept {
+		if !kept_seen(k, scene) {
+			continue
+		}
+		wgpu.RenderPassEncoderSetPipeline(pass, p.shade)
+		wgpu.RenderPassEncoderSetBindGroup(pass, 1, p.bindings[1 + i])
+		draw(pass, 6, 1)
+		purchase_bind(p, pass, p.pipeline, 1 + i)
+		run, cap := p.runs[k.drink], p.caps[k.drink]
+		draw_indexed(pass, run.count, 1, run.first)
+		draw_indexed(pass, cap.count, 1, cap.first, 1)
+	}
 	c, ok := p.carried.?
 	if !ok || r.avatar.model == nil {
 		return
@@ -284,22 +371,40 @@ purchase_draw :: proc(p: ^Purchase, pass: wgpu.RenderPassEncoder) {
 }
 
 @(private, require_results)
-bottle_seen :: proc(p: ^Purchase) -> bool {
+bottle_seen :: proc(p: ^Purchase, scene: Scene) -> bool {
+	for k in p.kept {
+		if k.drink not_in vending.CANS && kept_seen(k, scene) {
+			return true
+		}
+	}
+	return is_bottle_carried(p)
+}
+
+@(private="file", require_results)
+is_bottle_carried :: proc(p: ^Purchase) -> bool {
 	return p.carried != nil && has_cap(p.carried) && r.avatar.model != nil
 }
 
 // The bottle and what is in it, in front of what `Target.backdrop` shows.
 @(private)
-bottle_draw :: proc(p: ^Purchase, pass: wgpu.RenderPassEncoder) {
-	purchase_bind(p, pass, p.glass)
+bottle_draw :: proc(p: ^Purchase, pass: wgpu.RenderPassEncoder, scene: Scene) {
 	wgpu.RenderPassEncoderSetBindGroup(pass, 2, r.target.behind_bindings)
-	draw_indexed(pass, p.bottle.count, 1, p.bottle.first)
+	for k, i in p.kept {
+		if k.drink not_in vending.CANS && kept_seen(k, scene) {
+			purchase_bind(p, pass, p.glass, 1 + i)
+			draw_indexed(pass, p.bottle.count, 1, p.bottle.first)
+		}
+	}
+	if is_bottle_carried(p) {
+		purchase_bind(p, pass, p.glass)
+		draw_indexed(pass, p.bottle.count, 1, p.bottle.first)
+	}
 }
 
 @(private="file")
-purchase_bind :: proc(p: ^Purchase, pass: wgpu.RenderPassEncoder, pipeline: wgpu.RenderPipeline) {
+purchase_bind :: proc(p: ^Purchase, pass: wgpu.RenderPassEncoder, pipeline: wgpu.RenderPipeline, which := 0) {
 	wgpu.RenderPassEncoderSetPipeline(pass, pipeline)
-	wgpu.RenderPassEncoderSetBindGroup(pass, 1, p.bindings)
+	wgpu.RenderPassEncoderSetBindGroup(pass, 1, p.bindings[which])
 	wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, p.vertices, 0, wgpu.BufferGetSize(p.vertices))
 	wgpu.RenderPassEncoderSetIndexBuffer(pass, p.order, .Uint32, 0, wgpu.BufferGetSize(p.order))
 }

@@ -17,6 +17,8 @@ HEIGHT     :: 1.0
 FEET    :: .91
 BACK    :: .56
 CUSHION :: .43
+// How much its seat rises towards the front, in radians.
+CUSHION_SLOPE :: .142
 
 Seat :: struct {
 	bench, index: int,
@@ -28,6 +30,16 @@ Seat :: struct {
 front_of :: proc "contextless" (seat: Seat) -> [2]f64 {
 	return {seat.side * FEET, along(seat)}
 }
+
+// Where something small stands on it.
+@(require_results)
+cushion_of :: proc "contextless" (seat: Seat) -> [3]f64 {
+	OUT, UP :: .371, .4345
+	return {seat.side * OUT, UP, along(seat)}
+}
+
+// Somebody has forgotten theirs on this one.
+NEWSPAPER :: Seat{2, 2, 1}
 
 // Whoever looks into this room, given by two corners, means the seat. It is a little higher than the
 // seat, for a lens that looks over their shoulder.

@@ -31,6 +31,7 @@ Goods :: struct {
 	seat:     benches.Offer, // While there is no other.
 	card:     int, // What is left on it, in yen.
 	drink:    Maybe(vending.Drink), // In hand, to drink.
+	keep:     vending.Keep, // About a drink that is left, or could be.
 	is_aimed: bool, // The middle of the picture chooses what is offered.
 }
 
@@ -43,6 +44,8 @@ Show :: enum {
 	Offer,
 	Aim, // The middle of the picture.
 	Drink,
+	Keep,
+	Keeps, // Something can be done about that.
 }
 Shows :: bit_set[Show]
 
@@ -93,11 +96,19 @@ shows :: proc(u: Ui, seconds: f64) -> (s: Shows) {
 	if u.drink != nil {
 		s += {.Drink}
 	}
+	switch u.keep.kind {
+	case .None:
+	case .Leave, .Take:              s += {.Keep, .Keeps}
+	case .Found, .No_Room, .Bag_Full: s += {.Keep}
+	}
+	if u.keep.kind != .None && u.is_aimed {
+		s += {.Aim}
+	}
 	return
 }
 
 // Room for the texts with numbers or names in them.
-BUFFER_SIZE :: 320
+BUFFER_SIZE :: 440
 
 // All but that of the avatar, which passes. Some are in `buffer`, of `BUFFER_SIZE`.
 @(require_results)
@@ -131,7 +142,10 @@ texts :: proc(u: Ui, buffer: []byte) -> (t: [Place]string) {
 		}
 	}
 	if drink, ok := u.drink.?; ok {
-		t[.Drink] = fmt.bprintf(buffer[200:], drinking[l], drinks[drink][l])
+		t[.Drink] = fmt.bprintf(buffer[200:320], drinking[l], drinks[drink][l])
+	}
+	if u.keep.kind != .None {
+		t[.Keep] = fmt.bprintf(buffer[320:], keeping[u.keep.kind][l], drinks[u.keep.drink][l])
 	}
 	return
 }

@@ -35,7 +35,7 @@ seat_aim :: proc "contextless" (w: ^World) -> (seat: benches.Seat, offer: benche
 	case .Seated: return w.sitting.seat, .Rise
 	case:         return
 	}
-	if p.height != 0 || w.purchase.touch != nil || is_at_tray(w) {
+	if p.height != 0 || w.purchase.touch != nil || is_at_tray(w) || is_keeping(w.purchase) {
 		return
 	}
 	from, direction := sight(w)
@@ -44,7 +44,7 @@ seat_aim :: proc "contextless" (w: ^World) -> (seat: benches.Seat, offer: benche
 		for i in 0 ..< 2 * benches.SEATS {
 			s := benches.Seat{bench, i / 2, 1 if i % 2 == 1 else -1}
 			front := benches.front_of(s)
-			if s.side * p.position.x < benches.HALF_DEPTH || !is_near(p^, {front.x, 0, front.y}, REACH) || is_gone(w.timeline, s) {
+			if s.side * p.position.x < benches.HALF_DEPTH || !is_near(p^, {front.x, 0, front.y}, REACH) || is_gone(w.timeline, s) || is_occupied(w, s) {
 				continue
 			}
 			low, high := benches.room_of(s)

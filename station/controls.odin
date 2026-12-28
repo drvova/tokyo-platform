@@ -30,6 +30,7 @@ key_codes := [sim.Key]string {
 	.Left        = "ArrowLeft",
 	.Right       = "ArrowRight",
 	.F           = "KeyF",
+	.G           = "KeyG",
 	.H           = "KeyH",
 	.M           = "KeyM",
 	.N           = "KeyN",
@@ -119,6 +120,7 @@ controls_init :: proc() {
 	on_click(web.element("btnRestart"), restart)
 	on_click(s.offer, use)
 	on_click(s.drink, drink)
+	on_click(s.keep, keep)
 	on_click(s.crouch, proc() {
 		begin()
 		c := &s.world.controls
@@ -167,6 +169,7 @@ on_key_down :: proc(_: rawptr, event: web.Value) {
 	case .Center_Face:        camera_center()
 	case .Use:                use()
 	case .Drink:              drink()
+	case .Keep:               keep()
 	case .Restart:            restart()
 	}
 }
@@ -345,6 +348,14 @@ drink :: proc() {
 	web.call(s.canvas, "focus")
 }
 
+// Leave what is in hand, or take back what the player looks at.
+@(private="file")
+keep :: proc() {
+	begin()
+	sim.world_keep(&s.world)
+	web.call(s.canvas, "focus")
+}
+
 @(private="file")
 toggle_mute :: proc() {
 	set_attribute(s.mute, "aria-pressed", audio.toggle_mute())
@@ -404,9 +415,14 @@ walk :: proc(dt: f64) {
 	}
 	carried: Maybe(render.Carried)
 	if c, ok := o.carried.?; ok {
-		carried = render.Carried{c.drink, c.left, c.turned, c.uncapped, c.lifted, c.torn, c.at, c.turn, c.loose}
+		carried = render.Carried{c.drink, c.left, c.turned, c.uncapped, c.lifted, c.torn, c.at, c.turn, c.loose, !o.hands.stands}
 	}
 	render.carry_drink(carried)
+	kept: [vending.MOST_KEPT]render.Kept
+	for k, i in o.kept {
+		kept[i] = {k.drink, k.left, {.Present = k.then.at, .Future = k.late.at}, {.Present = k.then.turn, .Future = k.late.turn}}
+	}
+	render.keep_drinks(kept[:len(o.kept)])
 	button: Maybe(render.Button)
 	if b, ok := o.button.?; ok {
 		button = render.Button{b.at, b.out, b.is_wide, b.pressed, b.lit, b.is_refused}
@@ -443,6 +459,7 @@ walk :: proc(dt: f64) {
 				lifting  = o.hands.lifting,
 				keeps_cap = carried != nil && carried.?.uncapped > 0,
 				tray     = o.hands.tray,
+				stands   = o.hands.stands,
 				button   = o.hands.button,
 				above    = render.above_grip(carried),
 				has_drink = carried != nil && carried.?.loose < 1,

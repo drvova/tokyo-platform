@@ -28,8 +28,9 @@ CANS :: bit_set[Drink]{.Black_Coffee, .Coffee}
 // Of what is sold, which stands on its own Y = 0.
 BOTTLE_HEIGHT :: .201
 CAN_HEIGHT    :: .14
-// Where a hand holds it.
+// Where a hand holds it, and how high that is.
 DRINK_RADIUS  :: .032
+DRINK_GRIP    :: .085
 
 // The outside of a bottle without its cap, from the ground up: how high and how wide it is.
 @(rodata)
@@ -121,6 +122,22 @@ Offer :: struct {
 	},
 	drink: Drink, // Unless it is a top-up.
 	price: int, // Or by how much to top up.
+}
+
+// So many can be left in the station at once.
+MOST_KEPT :: 12
+
+// What becomes of a drink that is left in the station, or of the place that somebody looks at.
+Keep :: struct {
+	kind:  enum {
+		None,
+		Leave,
+		Take, // Back.
+		Found, // A hundred years later.
+		No_Room, // For any more of them.
+		Bag_Full,
+	},
+	drink: Drink,
 }
 
 // A drink in a machine, from the lowest row and from the left as one stands before it.
