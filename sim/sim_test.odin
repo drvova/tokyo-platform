@@ -742,6 +742,28 @@ seat_aimed :: proc(world: ^World) -> benches.Seat {
 }
 
 @(test)
+what_was_just_left_can_be_taken_back :: proc(t: ^testing.T) {
+	for mode in ([?]Mode{.First_Person, .Third_Person}) {
+		for seat in ([?]Maybe(benches.Seat){benches.Seat{3, 1, 1}, benches.Seat{2, 4, -1}, nil}) {
+			at, from := [3]f64{2, 0, 10}, [2]f64{2.4, 10.8}
+			if s, ok := seat.?; ok {
+				at, from = benches.cushion_of(s), benches.front_of(s) + {s.side * .35, .1}
+			}
+			world := visitor({3, 1, 1}, mode)
+			defer free(world)
+			world.purchase.stage, world.purchase.held = .Held, {.Cola, 2}
+			look_down_at(world, from, at)
+			world_keep(world)
+			_ = wait(world, 4)
+			testing.expectf(t, world.output.keep == {.Take, .Cola}, "%v %v: %v", mode, seat, world.output.keep)
+			world_keep(world)
+			_ = wait(world, 4)
+			testing.expect(t, len(world.kept) == 0 && world.purchase.stage == .Held)
+		}
+	}
+}
+
+@(test)
 whoever_walks_away_keeps_their_drink :: proc(t: ^testing.T) {
 	world := visitor({3, 1, 1})
 	defer free(world)

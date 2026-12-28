@@ -20,12 +20,17 @@ fn floor_normal() -> vec3f {
   return select(drink_axis(), vec3f(0, 1, 0), drink_lies());
 }
 
+// How far it can reach.
+fn shade_size() -> f32 {
+  return select(.2, .55, drink.places[0][3].y < .1);
+}
+
 @vertex
 fn shade_corner(@builtin(vertex_index) i: u32) -> Shade_Corner {
   const LIFT = .0015;
   let normal = floor_normal();
   let foot = drink.places[0][3].xyz;
-  let size = select(.13, .55, foot.y < .1);
+  let size = shade_size();
   let corner = vec2f(vec2u(i % 2, u32(i == 2 || i == 3 || i == 5))) * 2 - 1;
   let across = normalize(cross(normal, vec3f(0, 0, 1)));
   var at = foot + normal * (LIFT - select(0., DRINK_RADIUS, drink_lies()));
@@ -54,7 +59,8 @@ fn contact_shade(in: Shade_Corner) -> @location(0) vec4f {
   let way = max(dot(axis * along - offset, frame.sun), 0.);
   let miss = length(offset + frame.sun * way - axis * along);
   let soft = .003 + way * SUN_RADIUS * 2;
-  let covered = .85 * (1 - smoothstep(DRINK_RADIUS - soft, DRINK_RADIUS + soft, miss));
+  let fade = 1 - smoothstep(.55, 1., length(offset) / shade_size());
+  let covered = .85 * fade * (1 - smoothstep(DRINK_RADIUS - soft, DRINK_RADIUS + soft, miss));
 
   let sun = luminance_of(sunlight(in.position, in.position + normal * .008, in.clip.xy)) * saturate(dot(normal, frame.sun)) / PI;
   let sky = luminance_of(probe_light(in.position, normal));
