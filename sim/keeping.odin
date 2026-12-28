@@ -87,7 +87,7 @@ keep_aim :: proc "contextless" (w: ^World) -> (offer: vending.Keep, index: int, 
 	from, direction := sight(w)
 	is_later := w.timeline.age >= .5
 	// A drink is too small to ask for a good aim, most of all when there is none to leave beside it.
-	nearest := .4 if p.stage == .Held else .6
+	nearest := .3 if p.stage == .Held else .6
 	for k, i in w.kept {
 		seen := kept_drink(k)
 		lying := seen.late if is_later else seen.then
