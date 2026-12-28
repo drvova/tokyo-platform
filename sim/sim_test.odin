@@ -699,6 +699,10 @@ what_is_left_in_2026_is_found_in_2126 :: proc(t: ^testing.T) {
 			k := world.output.kept[0]
 			testing.expectf(t, k.drink == .Cola && linalg.distance(k.then.at, at) < .02, "%v %v: %v", mode, seat, k)
 			testing.expect_value(t, k.left, 2. / SERVINGS)
+			if mode == .First_Person {
+				// They still look at it.
+				testing.expect_value(t, world.output.keep, vending.Keep{.Take, .Cola})
+			}
 			// The next one is in hand by now.
 			testing.expect_value(t, world.output.carried.?.drink, vending.Drink.Coffee)
 			testing.expect(t, world.output.can_drink)

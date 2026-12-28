@@ -91,10 +91,13 @@ keep_aim :: proc "contextless" (w: ^World) -> (offer: vending.Keep, index: int, 
 		seen := kept_drink(k)
 		lying := seen.late if is_later else seen.then
 		middle := lying.at + half_length(k.drink) * linalg.quaternion_mul_vector3(lying.turn, [3]f64{0, 1, 0})
-		HALF :: .11
-		distance := ray_box({from, direction}, {middle - HALF, middle + HALF})
-		if distance < nearest && is_near(player^, middle, NEAR) {
-			nearest, index = distance, i
+		// It is too small to ask for a good aim.
+		ALMOST :: .3
+		to := middle - from
+		along := linalg.dot(to, direction)
+		aside := linalg.length(to - along * direction)
+		if along > 0 && aside < min(ALMOST, nearest) && is_near(player^, middle, NEAR) {
+			nearest, index = aside, i
 			offer = {.Found, k.drink}
 		}
 	}

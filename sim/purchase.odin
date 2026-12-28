@@ -292,13 +292,15 @@ fetch :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotation,
 	f.age += dt
 	facing: f64
 	place: [2]f64
-	reaches, taken := REACHES_FROM, TAKEN_AT
+	reaches, taken, down := REACHES_FROM, TAKEN_AT, DOWN
 	if is_keeping(p^) {
 		reaches, taken = KEEP_REACHES, KEPT_AT
 		// The ground is farther down than a bench.
 		away := AWAY if p.spot.seat != nil else .62
 		facing = math.atan2(f.out.x, f.out.y)
 		place = p.spot.at.xz + away * f.out - ASIDE * [2]f64{f.out.y, -f.out.x}
+		down = -math.atan2(EYE_HEIGHT - p.spot.at.y - vending.DRINK_GRIP, away)
+		f.tilt = down
 	} else {
 		m := vending.machines[p.machine]
 		facing = m.side * math.PI / 2
@@ -309,10 +311,16 @@ fetch :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotation,
 	turn := wrap_angle(facing - player.facing)
 	rotation = steps_steer(&w.steps, dt, turn)
 	player.facing += rotation
+	aim := facing
+	if is_keeping(p^) {
+		// They look at it, also from beside it.
+		from := player.position - p.spot.at.xz
+		aim = math.atan2(from.x, from.y)
+	}
 	f.is_there ||= distance < .04 && abs(turn) < .1 || f.age > LONGEST_WAY
 	if w.chase.mode == .First_Person {
-		player.aim += wrap_angle(facing - player.aim) * (1 - math.exp(-4 * dt))
-		player.tilt = damp(player.tilt, DOWN if p.age < taken else f.tilt, 5, dt)
+		player.aim += wrap_angle(aim - player.aim) * (1 - math.exp(-4 * dt))
+		player.tilt = damp(player.tilt, down if p.age < taken else f.tilt, 5, dt)
 	}
 	// They may still be walking when they decide to take it up.
 	leaves := wants_away && f.is_quiet

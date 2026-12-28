@@ -80,8 +80,8 @@ fn weather(at: vec3f, normal: vec3f, height: f32) -> Weather {
   let blotch = stain.r * .6 + stain.g * .15 + grain * .5;
   return Weather(
     .72 + .2 * stain.r,
-    smoothstep(.2, .7, blotch + .3 * low),
-    smoothstep(.3, .52, blotch + .2 * low),
+    smoothstep(.05, .5, blotch + .3 * low),
+    smoothstep(.2, .42, blotch + .2 * low),
     smoothstep(.56, .78, blotch + .26 * low + .16 * upwards),
     textureSampleLevel(rust, repeating, uv * .8, level).rgb,
     textureSampleLevel(moss, repeating, uv * .8, level).rgb * vec3f(.9, 1.4, .7),
