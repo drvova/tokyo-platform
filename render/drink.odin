@@ -269,8 +269,10 @@ purchase_move :: proc(p: ^Purchase, a: ^Avatar, view: matrix[4, 4]f32, time: f32
 drink_uniform :: proc(place: matrix[4, 4]f32, drink: vending.Drink, left: f64, up: [3]f64) -> (u: Drink_Uniform) {
 	poured := vending.liquids[drink]
 	outline, brim := vending.bottle[:], vending.BRIM
+	mouth := [4]f32{3 = vending.BOTTLE_HEIGHT}
 	if drink in vending.CANS {
 		outline, brim = vending.can[:], vending.CAN_BRIM
+		mouth = {expand_values(linalg.array_cast(vending.CAN_MOUTH, f32)), vending.CAN_LID}
 	}
 	u = {
 		places   = place,
@@ -280,7 +282,7 @@ drink_uniform :: proc(place: matrix[4, 4]f32, drink: vending.Drink, left: f64, u
 		cloud    = f32(poured.cloud),
 		color    = linalg.array_cast(model.linear(model.Color(poured.color)), f32),
 		open     = 1,
-		mouth    = {expand_values(linalg.array_cast(vending.CAN_MOUTH, f32)), vending.CAN_LID},
+		mouth    = mouth,
 	}
 	for ring, i in vending.bottle {
 		u.rings[i].xy = linalg.array_cast(ring, f32)

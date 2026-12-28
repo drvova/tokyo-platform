@@ -12,7 +12,7 @@ struct Drink {
   cloud: f32,
   color: vec3f,
   torn: f32,
-  mouth: vec4f,
+  mouth: vec4f, // Of a can, and how high the drink is.
   rings: array<vec4f, RINGS>,
   open: f32,
   lamp: f32,
@@ -58,6 +58,7 @@ fn tray_lamp(normal: vec3f) -> f32 {
 // point on it.
 struct Weather {
   bleached: f32,
+  dirty: f32,
   rusted: f32,
   grown: f32,
   rust: vec3f,
@@ -66,7 +67,7 @@ struct Weather {
 }
 
 fn weather(at: vec3f, normal: vec3f, height: f32) -> Weather {
-  const SCALE = 7.; // To the meter, for something this small.
+  const SCALE = 13.; // To the meter, for something this small.
   let side = abs(normal);
   let flat_at = select(select(at.xy, at.zy, side.x > side.z), at.xz, side.y > .8);
   let uv = flat_at * SCALE + drink.seed * vec2f(5.1, 3.7);
@@ -79,7 +80,8 @@ fn weather(at: vec3f, normal: vec3f, height: f32) -> Weather {
   let blotch = stain.r * .6 + stain.g * .15 + grain * .5;
   return Weather(
     .72 + .2 * stain.r,
-    smoothstep(.38, .62, blotch + .15 * low),
+    smoothstep(.2, .7, blotch + .3 * low),
+    smoothstep(.3, .52, blotch + .2 * low),
     smoothstep(.56, .78, blotch + .26 * low + .16 * upwards),
     textureSampleLevel(rust, repeating, uv * .8, level).rgb,
     textureSampleLevel(moss, repeating, uv * .8, level).rgb * vec3f(.9, 1.4, .7),
@@ -90,12 +92,15 @@ fn weather(at: vec3f, normal: vec3f, height: f32) -> Weather {
 // The same for all of it that nothing is seen through.
 fn aged(s: Surface, at: vec3f, normal: vec3f) -> Surface {
   let w = weather(at, normal, s.position.y - drink.places[0][3].y);
+  let is_can = drink.mouth.y > 0;
+  let metal = select(s.metalness, 1., is_can);
   let gray = dot(s.color, vec3f(.26, .6, .14));
   var out = s;
-  out.color = mix(s.color, vec3f(gray * .7 + .16), w.bleached) * (.6 + w.grain * .5);
-  out.color = mix(out.color, w.rust, w.rusted * s.metalness);
+  out.color = mix(s.color, vec3f(gray * .6 + .14), w.bleached) * (.45 + w.grain * .9);
+  out.color = mix(out.color, vec3f(.1, .075, .045) * (.5 + w.grain), .75 * w.dirty);
+  out.color = mix(out.color, w.rust, w.rusted * metal);
   out.color = mix(out.color, w.moss, w.grown);
-  out.roughness = mix(max(s.roughness, .55), .95, max(w.grown, w.rusted * s.metalness));
+  out.roughness = mix(max(s.roughness, .55), .95, max(w.grown, w.rusted * metal));
   out.metalness = s.metalness * (1 - w.rusted) * (1 - w.grown) * .6;
   return out;
 }

@@ -136,8 +136,8 @@ fn bottle(in: Varyings, @builtin(front_facing) is_front: bool) -> @location(0) v
   if (drink.age > 0) {
     // Scratched and yellowed, with dust and moss on it.
     let w = weather(in.on_drink, in.normal_on_drink, in.position.y - drink.places[0][3].y);
-    let film = Surface(in.position, normal, normal, mix(vec3f(.36, .34, .22) * (.5 + w.grain), w.moss, w.grown), .8, 0, vec3f());
-    color = mix(color * vec3f(.9, .84, .62), eclipsed(film, sheltered(film, in.clip)), max(.42 + .3 * w.rusted, w.grown));
+    let film = Surface(in.position, normal, normal, mix(mix(vec3f(.34, .31, .2), vec3f(.1, .075, .045), w.dirty) * (.5 + w.grain), w.moss, w.grown), .8, 0, vec3f());
+    color = mix(color * vec3f(.9, .84, .62), eclipsed(film, sheltered(film, in.clip)), max(.35 + .45 * w.dirty, w.grown));
   }
   return vec4f(add_fog(color, in.position), 1);
 }

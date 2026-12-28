@@ -25,13 +25,14 @@ fn shade_corner(@builtin(vertex_index) i: u32) -> Shade_Corner {
   const LIFT = .0015;
   let normal = floor_normal();
   let foot = drink.places[0][3].xyz;
-  // A seat curves up around it.
   let size = select(.13, .55, foot.y < .1);
   let corner = vec2f(vec2u(i % 2, u32(i == 2 || i == 3 || i == 5))) * 2 - 1;
   let across = normalize(cross(normal, vec3f(0, 0, 1)));
   var at = foot + normal * (LIFT - select(0., DRINK_RADIUS, drink_lies()));
   at += size * (corner.x * across + corner.y * cross(across, normal));
-  return Shade_Corner(project(at), at);
+  // It is drawn that much nearer, over what curves up.
+  let nearer = select(.02, .002, foot.y < .1);
+  return Shade_Corner(project(at + nearer * normalize(frame.eye - at)), at);
 }
 
 @fragment
