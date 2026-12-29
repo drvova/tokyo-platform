@@ -149,7 +149,8 @@ fn perturb_normal(normal: vec3f, position: vec3f, uv: vec2f, sampled: vec2f, str
 // How far a point is into the concourse and the foot of its stairs, out of the daylight.
 // Matches stairs/ and model/concourse.odin. In 2126 it is under water, without lamps.
 fn concourse(position: vec3f) -> f32 {
-  let is_there = frame.is_future == 0 && abs(position.x) < 3.8 && position.z < -12 && position.z > -38.5
+  const BEHIND_SHOP = 5.7; // The kiosk is cut into the left wall.
+  let is_there = frame.is_future == 0 && position.x < 3.8 && position.x > -BEHIND_SHOP && position.z < -12 && position.z > -38.5
     && position.y < -.7;
   let on_stairs = smoothstep(1.2, 3., -position.y);
   let roofed = (1 - smoothstep(-21., -19.4, position.z)) * step(position.y, -1.7);

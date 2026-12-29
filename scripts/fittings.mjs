@@ -31,7 +31,8 @@ const PARTS = ['Leg', 'Foot', 'Anchor', 'Bracket', 'Rear_Arm', 'Front_Arm', 'Pad
   'Exit_Case', 'End_Post',
   'Ticket_Body', 'Ticket_Shelf', 'Fence_Bar', 'Lens_Hood', 'Ladder', 'Relay_Case', 'Cable_Box', 'Pipe_Hanger', 'Corner_Guard', 'Curb',
   'Balcony_Slab', 'Balcony_Wall', 'Balcony_Rail', 'Balcony_Post', 'Parapet', 'Roof_Trim', 'Story_Band', 'Window_Trim', 'Sign_Case', 'Office_Rib',
-  'Bottle', 'Bottle_Cap', 'Can', 'Pay_Panel', 'Bill_Slot', 'Lock', 'Bin_Front', 'Bin_Well', 'Clock_Glass'];
+  'Bottle', 'Bottle_Cap', 'Can', 'Pay_Panel', 'Bill_Slot', 'Lock', 'Bin_Front', 'Bin_Well', 'Clock_Glass',
+  'Doughnut', 'Locker_Door'];
 // A drink from its outline in vending/vending.odin, where the renderer has it from too.
 const vending = await readFile(new URL('../vending/vending.odin', import.meta.url), 'utf8');
 const lid = vending.match(/^CAN_LID +:: ([\d.]+)$/m)[1];
@@ -193,6 +194,8 @@ Lock = revolve([(0,0), (0.024,0), (0.024,0.006), (0.019,0.01), (0.012,0.01), (0.
 Bin_Front = extrude2d(rect2d(0.605, 0.424, r=0.016, segs=3), -0.0115, 0.0115) | bevel(top_rim, 0.004) | cut(cyl(0.09, 0.1, segs=24), at=[(-0.141,0.057,0), (0.141,0.057,0)]) | rot(90,0,0) | smooth(angle=35)
 Bin_Well = cyl(0.0895, 0.21, segs=24, z0=-0.21) | cut(cyl(0.085, 0.21, segs=24, z0=-0.2)) | rot(90,0,0) | smooth(angle=35)
 Clock_Glass = revolve([(0,0), (0.262,0), (0.215,0.007), (0.15,0.012), (0.08,0.015), (0,0.016)], segs=32) | rot(90,0,0) | smooth(angle=50)
+Doughnut = revolve([(0,-0.017), (0.024,-0.018), (0.034,-0.015), (0.043,-0.008), (0.047,0), (0.043,0.01), (0.034,0.017), (0.024,0.018), (0.016,0.013), (0,0.013)], segs=20) | cut(cyl(0.012, 0.1, segs=20)) | smooth(angle=60)
+Locker_Door = extrude2d(rect2d(0.406, 0.441, r=0.008, segs=2), -0.009, 0.009) | bevel(top_rim, 0.003) | cut(box(0.09, 0.1, 0.012), at=(0.15,-0.0,0.009)) | rot(90,0,0) | smooth(angle=35)
 `;
 
 // The moulded seat as a cage that Sculta rounds: a closed side profile swept across a shallow bowl, with
@@ -253,7 +256,7 @@ if (!ok) {
   throw new Error(text);
 }
 // A profile that ends before the axis is filled up to it, so that a ring needs its opening cut.
-for (const ring of ['Button_Ring', 'Clock_Rim', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Strap', 'Headlight', 'Pole_Band', 'Leaf_Frame', 'Leaf_Gasket', 'Poster_Frame', 'Flap_Frame', 'Lens_Hood']) {
+for (const ring of ['Button_Ring', 'Clock_Rim', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Strap', 'Headlight', 'Pole_Band', 'Leaf_Frame', 'Leaf_Gasket', 'Poster_Frame', 'Flap_Frame', 'Lens_Hood', 'Doughnut']) {
   if (session.invariants(ring).genus !== 1) {
     throw new Error(`${ring} is closed`);
   }

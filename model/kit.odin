@@ -201,6 +201,9 @@ Carving :: enum {
 	Bin_Front,
 	Bin_Well, // It goes back from the origin.
 	Clock_Glass, // Domed, over the hands. Its edge is at the origin.
+	// Of the kiosk and the lockers.
+	Doughnut,
+	Locker_Door,
 }
 
 STONES :: 8

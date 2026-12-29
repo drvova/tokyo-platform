@@ -400,7 +400,7 @@ the_card_pays_until_it_is_empty :: proc(t: ^testing.T) {
 		p := &world.player
 		at := vending.place_of(m, {0, 0, 1.2})
 		p.position, p.height = at.xz, at.y
-		p.yaw, p.aim, p.pitch, p.tilt = -math.PI / 2, -math.PI / 2, -.2, -.2
+		p.yaw, p.aim, p.pitch, p.tilt = m.side * math.PI / 2, m.side * math.PI / 2, -.2, -.2
 		world_update(world, 0, 0)
 		testing.expect_value(t, world.output.offer.?, vending.Offer{kind = .Top_Up, price = vending.TOP_UP})
 		before := world.purchase.card

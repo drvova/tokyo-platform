@@ -99,6 +99,16 @@ pictures := [model.Artwork]Picture{
 	.Ticket_Gates            = {1280, 256, ticket_gates},
 	.To_Platforms            = {1536, 320, to_platforms},
 	.Ticket_Machine          = {640, 480, ticket_machine},
+	.Shop_Sign               = {1536, 144, shop_sign},
+	.Shop_Goods              = {1024, 768, shop_goods},
+	.Fare_Machine            = {640, 480, fare_machine},
+	.Locker_Sign             = {1024, 108, locker_sign},
+	.Locker_Numbers          = {128 * model.LOCKER_COLUMNS, 64 * model.LOCKERS / model.LOCKER_COLUMNS, locker_numbers},
+	.Toilet_Sign             = {1024, 192, toilet_sign},
+	.Toilet_Doors            = {640, 768, toilet_doors},
+	.Ways_Out                = {1536, 176, ways_out},
+	.Ways_Up                 = {1536, 176, ways_up},
+	.Screens                 = {432 * model.SLIDES, 768, screens},
 }
 
 // The large letters of these are made of solid material too.
@@ -108,6 +118,7 @@ RAISED :: bit_set[model.Artwork; u128]{
 	.Way_Out, .Column_Name, .Emergency_Stop, .Clock_Dial, .Ticket_Gates, .To_Platforms,
 	.Poster_Journey, .Poster_Noodles, .Poster_Festival, .Poster_Fares,
 	.Billboards, .Projecting_Signs, .Arch_Koenji, .Arch_Junjo,
+	.Shop_Sign, .Toilet_Sign, .Locker_Sign, .Ways_Out, .Ways_Up,
 }
 
 // For the model to draw with.

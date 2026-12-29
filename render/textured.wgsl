@@ -13,6 +13,7 @@ struct Finish {
   packed_metalness: f32, // One when the roughness map keeps metalness in its blue.
   scan: u32,
   depth: f32, // Meters that the red of the roughness map goes down from white to black. Zero for none.
+  slides: f32, // Pictures next to each other in the maps, shown in turn. Zero for a single one.
   cells: vec2f, // The columns and rows of tiles in the maps. Zero when they are of something else.
 }
 @group(1) @binding(0) var<uniform> finish: Finish;
@@ -73,6 +74,15 @@ fn plain(uv: vec2f) -> Place {
   return Place(uv, vec2f(1), 1, 1);
 }
 
+// The picture that a screen shows now. The next one pushes it out to the left. In 2126 nothing moves.
+fn slide(uv: vec2f) -> Place {
+  const SHOWN = 6.; // Seconds.
+  const PUSH = .7;
+  let turn = select(frame.time / SHOWN, 0., frame.is_future != 0);
+  let gone = floor(turn) + smoothstep(1 - PUSH / SHOWN, 1., fract(turn));
+  return Place(vec2f(fract((uv.x + gone) / finish.slides), uv.y), vec2f(1 / finish.slides, 1), 1, 1);
+}
+
 // The part of a map with depth that belongs at `uv`. No two parts of a surface get the same. Of tiles,
 // each is one from its row, mirrored and pressed into its bed in its own way. Of stones and bark,
 // patches meet where one stands out over the other.
@@ -109,6 +119,9 @@ fn sunk_in(in: Varyings) -> Place {
   let dy = dpdy(in.uv);
   let right = dpdx(in.position);
   let down = dpdy(in.position);
+  if (finish.slides > 0) {
+    return slide(in.uv);
+  }
   if (finish.depth == 0) {
     return plain(in.uv);
   }
@@ -163,7 +176,7 @@ fn sunk_in(in: Varyings) -> Place {
 
 // The color map where `sunk_in` has moved it.
 fn color_at(in: Varyings, place: Place) -> vec4f {
-  if (finish.depth == 0) {
+  if (finish.depth == 0 && finish.slides == 0) {
     return textureSample(color_map, texels, place.uv);
   }
   return textureSampleGrad(color_map, texels, place.uv, dpdx(in.uv) * place.turn, dpdy(in.uv) * place.turn);

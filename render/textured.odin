@@ -51,7 +51,7 @@ Textured_Finish :: struct {
 	packed_metalness: f32,
 	scan:             u32,
 	depth:            f32,
-	_:                f32,
+	slides:           f32,
 	cells:            [2]f32,
 }
 

@@ -137,7 +137,7 @@ sign_picture :: proc(m: ^Material) -> (picture: Picture, ok: bool) {
 	picture = m.color_map.(Picture) or_return
 	fits := max(picture.size.x, picture.size.y) + 2 * ATLAS_MARGIN <= i32(atlas_size)
 	has_others := m.normal_map != nil || m.roughness_map != nil || m.metalness_map != nil
-	return picture, fits && !has_others && !m.transparent && m.cutoff == 0 && !m.colored_vertices && !m.organic
+	return picture, fits && !has_others && !m.transparent && m.cutoff == 0 && m.slides == 0 && !m.colored_vertices && !m.organic
 }
 
 @(private="file", require_results)

@@ -298,6 +298,14 @@ install_vending :: proc(g, concourse: ^Node) {
 			sheet(g, label(.Coffee_Advert, .063), .24, 1.43, 5.166, .568, .681)
 		}
 	}
+	DRINKS_ACROSS :: 17
+	cooler := build_shop(concourse)
+	for y, row in SHOP_DRINKS_UP {
+		for i in 0 ..< DRINKS_ACROSS {
+			kind := vending.Drink((i / 2 + row * 5) % len(vending.Drink))
+			pour(cooler, art, kind, {(f64(i) - (DRINKS_ACROSS - 1) / 2.) * .081, y, .35}, .1 * math.sin(f64(i * 17 + row)))
+		}
+	}
 	kinds, mark := label(.Recycling_Kinds), label(.Recycling_Mark, .058)
 	recycle(g, kinds, mark, art.dust, 5.57, 1)
 	recycle(g, kinds, mark, art.dust, -29.38, -1)

@@ -84,7 +84,7 @@ expect_sound :: proc(t: ^testing.T, root: ^Node, most_batches: int, loc := #call
 expect_concourse_is_lit :: proc(t: ^testing.T) {
 	for lamp in lamps {
 		for end in ([?][3]f64{lamp.from, lamp.to}) {
-			testing.expect(t, abs(end.x) < CONCOURSE_HALF_WIDTH && end.z < stairs.TOP && end.z > -38)
+			testing.expect(t, end.x < CONCOURSE_HALF_WIDTH && end.x > -CONCOURSE_HALF_WIDTH - SHOP_DEPTH && end.z < stairs.TOP && end.z > -38)
 			testing.expect(t, end.y > stairs.FLOOR && end.y < 0)
 		}
 		testing.expect(t, lamp.from != lamp.to, "A lamp without a length has no direction")

@@ -82,7 +82,23 @@ Artwork :: enum {
 	Ticket_Gates,
 	To_Platforms,
 	Ticket_Machine,
+	Shop_Sign,
+	Shop_Goods,
+	Fare_Machine,
+	Locker_Sign,
+	Locker_Numbers,
+	Toilet_Sign,
+	Toilet_Doors,
+	Ways_Out,
+	Ways_Up,
+	Screens,
 }
+
+// The columns and doors of the lockers in the concourse, which are numbered.
+LOCKER_COLUMNS :: 5
+LOCKERS :: 20
+// How many pictures its screens show in turn.
+SLIDES :: 3
 
 // Who draws the pictures. Tests do without a page to draw on.
 Painter :: struct {

@@ -96,11 +96,12 @@ machines := [?]Machine{
 	{{-3.25, stairs.FLOOR, -24.72}, 1, false},
 }
 
-// Those by the gates, which top up the card that pays for the drinks.
+// Those by the gates, which top up the card that pays for the drinks. The one on the left settles fares.
 @(rodata)
 ticket_machines := [?]Machine{
 	{{3.7, stairs.FLOOR, -30.52}, -1, false},
 	{{3.7, stairs.FLOOR, -29.58}, -1, false},
+	{{-3.7, stairs.FLOOR, -30.55}, 1, false},
 }
 // How wide, how high and how far before its middle the front of one is.
 TICKET_FRONT  :: [3]f64{.92, 1.88, .418}
