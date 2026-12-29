@@ -191,6 +191,16 @@ Carving :: enum {
 	// One meter high, to be stretched upward alone. That is also how decay shortens them.
 	Sign_Case,
 	Office_Rib,
+	// Drinks on a shelf, that stand on the origin, and more of the machines.
+	Bottle,
+	Bottle_Cap,
+	Can,
+	Pay_Panel,
+	Bill_Slot,
+	Lock, // Its back is at the origin.
+	Bin_Front,
+	Bin_Well, // It goes back from the origin.
+	Clock_Glass, // Domed, over the hands. Its edge is at the origin.
 }
 
 STONES :: 8

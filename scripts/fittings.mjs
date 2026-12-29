@@ -5,7 +5,7 @@
 //
 // The file has each part in the order of `Carving` there, as in scripts/kit.js: how many vertices and
 // indices it has, then the positions, normals and UVs as floats, and the indices.
-import {writeFile} from 'node:fs/promises';
+import {readFile, writeFile} from 'node:fs/promises';
 import {loadSculta} from 'sculta-3d';
 
 const OUTPUT = 'model/fittings.bin';
@@ -30,7 +30,16 @@ const PARTS = ['Leg', 'Foot', 'Anchor', 'Bracket', 'Rear_Arm', 'Front_Arm', 'Pad
   'Board_Lamp', 'Cross_Arm', 'Pole_Box', 'Lantern_Cap', 'Lantern_Glass', 'Arch_Pier', 'Stop_Housing', 'Nosing', 'Parapet_Cap',
   'Exit_Case', 'End_Post',
   'Ticket_Body', 'Ticket_Shelf', 'Fence_Bar', 'Lens_Hood', 'Ladder', 'Relay_Case', 'Cable_Box', 'Pipe_Hanger', 'Corner_Guard', 'Curb',
-  'Balcony_Slab', 'Balcony_Wall', 'Balcony_Rail', 'Balcony_Post', 'Parapet', 'Roof_Trim', 'Story_Band', 'Window_Trim', 'Sign_Case', 'Office_Rib'];
+  'Balcony_Slab', 'Balcony_Wall', 'Balcony_Rail', 'Balcony_Post', 'Parapet', 'Roof_Trim', 'Story_Band', 'Window_Trim', 'Sign_Case', 'Office_Rib',
+  'Bottle', 'Bottle_Cap', 'Can', 'Pay_Panel', 'Bill_Slot', 'Lock', 'Bin_Front', 'Bin_Well', 'Clock_Glass'];
+// A drink from its outline in vending/vending.odin, where the renderer has it from too.
+const vending = await readFile(new URL('../vending/vending.odin', import.meta.url), 'utf8');
+const lid = vending.match(/^CAN_LID +:: ([\d.]+)$/m)[1];
+const outline = name => {
+  const [, rings] = vending.match(new RegExp(`^${name} := \\[\\?\\]\\[2\\]f64\\{(.*?)\\}\\n`, 'ms'));
+  return [...rings.replace('CAN_LID', lid).matchAll(/\{([\d.]+), ([\d.]+)\}?/g)].map(([, y, radius]) => `(${radius},${y})`).join(', ');
+};
+
 const CODE = `
 _rim = [(-0.478,0.028), (0.478,0.028), (0.478,0.056,0.008), (0.385,0.056,0.02), (0.33,0.085,0.03), (0.285,0.155,0.06), (0.325,0.235,0.05), (0.45,0.277,0.012), (0.45,0.301), (-0.45,0.301), (-0.45,0.277,0.012), (-0.325,0.235,0.05), (-0.285,0.155,0.06), (-0.33,0.085,0.03), (-0.385,0.056,0.02), (-0.478,0.056,0.008)]
 _opening = [(-0.232,0.088,0.025), (0.232,0.088,0.025), (0.212,0.155,0.05), (0.245,0.238,0.02), (-0.245,0.238,0.02), (-0.212,0.155,0.05)]
@@ -138,7 +147,7 @@ Pan_Base = box(1.63, 0.1, 0.06, z0=0.02) | add(box(1.63, 0.1, 0.06, z0=0.02), at
 Machine_Body = extrude2d(rect2d(1.224, 0.643, r=0.032, segs=4), -0.902, 0.902) | bevel(top_rim, 0.022) | cut(box(0.012, 0.012, 1.7), at=[(-0.612,0.2,0), (0.612,0.2,0)]) | smooth(angle=35)
 Machine_Header = extrude2d(fillet2d([(-0.1035,-0.0695,0), (0.1035,-0.0695,0.012), (0.1035,0.0695,0.03), (-0.1035,0.0695,0)], segs=4), -0.612, 0.612, plane="yz") | rot(0,0,180) | smooth(angle=40)
 Flap_Frame = extrude2d(rect2d(0.689, 0.223, r=0.02, segs=4), -0.0215, 0.0215) | bevel(top_rim, 0.005) | cut(extrude2d(rect2d(0.62, 0.156, r=0.012, segs=3), -0.1, 0.1), at=(0,0.008,0)) | rot(90,0,0) | smooth(angle=35)
-Bin_Body = extrude2d(rect2d(0.65, 0.554, r=0.04, segs=4), -0.5215, 0.5215) | bevel(top_rim, 0.03) | cut(box(0.7, 0.012, 0.012), at=[(0,-0.277,0.4), (0,0.277,0.4)]) | smooth(angle=35)
+Bin_Body = extrude2d(rect2d(0.65, 0.554, r=0.04, segs=4), -0.5215, 0.5215) | bevel(top_rim, 0.03) | cut(box(0.7, 0.012, 0.012), at=[(0,-0.277,0.48), (0,0.277,0.48)]) | cut(cyl(0.09, 0.44, segs=24, axis=y), at=[(-0.141,-0.277,0.357), (0.141,-0.277,0.357)]) | smooth(angle=35)
 Tray_Side = extrude2d([(-0.011,-0.056), (0.022,-0.056), (0.022,-0.048), (-0.003,-0.048), (-0.003,0.048), (0.016,0.048), (0.016,0.056), (-0.011,0.056)], -49.99, 49.99, plane="xz") | smooth(angle=30)
 Gutter = extrude2d([(-0.048,-0.195), (0.036,-0.195), (0.05,-0.18), (0.05,-0.09), (0.036,-0.075), (0.036,0.12), (0.056,0.14), (0.056,0.182), (0.043,0.195), (-0.048,0.195)], -1, 1, plane="xz") | smooth(angle=30)
 Truss_Chord = extrude2d([(-0.149,-0.0675), (-0.115,-0.0675), (-0.115,-0.053), (0.115,-0.053), (0.115,-0.0675), (0.149,-0.0675), (0.149,0.0675), (0.115,0.0675), (0.115,0.053), (-0.115,0.053), (-0.115,0.0675), (-0.149,0.0675)], -8.06, 8.06, plane="yz") | smooth(angle=30)
@@ -175,6 +184,15 @@ Story_Band = extrude2d([(-0.155,-0.125), (0.1,-0.125), (0.115,-0.05), (0.155,-0.
 Window_Trim = extrude2d([(-0.14,-0.04), (0.12,-0.04), (0.14,-0.025), (0.14,0.02), (0.12,0.035), (-0.14,0.04)], -0.5, 0.5, plane="yz") | rot(0,0,180) | smooth(angle=30)
 Sign_Case = extrude2d(rect2d(0.32, 1.17, r=0.03, segs=3), -0.5, 0.5) | cut(box(0.04, 1.1, 2), at=[(-0.16,0,0), (0.16,0,0)]) | smooth(angle=35)
 Office_Rib = extrude2d([(-0.0765,0.16), (-0.0765,-0.09), (-0.05,-0.12), (-0.05,-0.16), (0.05,-0.16), (0.05,-0.12), (0.0765,-0.09), (0.0765,0.16)], -0.5, 0.5) | smooth(angle=30)
+Bottle = revolve([(0,0), ${outline('bottle')}, (0,0.199)], segs=16) | smooth(angle=50)
+Bottle_Cap = revolve([(0,0.1835), (0.0152,0.1835), (0.0152,0.1862), (0.0146,0.1864), (0.0154,0.1868), (0.0154,0.1985), (0.0142,0.201), (0,0.201)], segs=16) | smooth(angle=35)
+Can = revolve([(0,0), ${outline('can')}, (0.0279,0.14), (0.0268,0.14), (0.0268,${lid}), (0,${lid})], segs=16) | smooth(angle=35)
+Pay_Panel = extrude2d(rect2d(0.415, 0.356, r=0.018, segs=4), -0.0155, 0.0155) | bevel(top_rim, 0.005) | add(cyl(0.007, 0.004, segs=6, z0=0.0145), at=[(-0.19,-0.16,0), (0.19,-0.16,0), (-0.19,0.16,0), (0.19,0.16,0)]) | rot(90,0,0) | smooth(angle=35)
+Bill_Slot = extrude2d(rect2d(0.232, 0.071, r=0.015, segs=4), -0.0195, 0.026) | bevel(top_rim, 0.006) | cut(extrude2d(rect2d(0.186, 0.026, r=0.005, segs=2), 0, 0.05)) | rot(90,0,0) | smooth(angle=35)
+Lock = revolve([(0,0), (0.024,0), (0.024,0.006), (0.019,0.01), (0.012,0.01), (0.012,0.006), (0,0.006)], segs=20) | cut(box(0.004, 0.014, 0.01), at=(0,0,0.006)) | rot(90,0,0) | smooth(angle=35)
+Bin_Front = extrude2d(rect2d(0.605, 0.424, r=0.016, segs=3), -0.0115, 0.0115) | bevel(top_rim, 0.004) | cut(cyl(0.09, 0.1, segs=24), at=[(-0.141,0.057,0), (0.141,0.057,0)]) | rot(90,0,0) | smooth(angle=35)
+Bin_Well = cyl(0.0895, 0.21, segs=24, z0=-0.21) | cut(cyl(0.085, 0.21, segs=24, z0=-0.2)) | rot(90,0,0) | smooth(angle=35)
+Clock_Glass = revolve([(0,0), (0.262,0), (0.215,0.007), (0.15,0.012), (0.08,0.015), (0,0.016)], segs=32) | rot(90,0,0) | smooth(angle=50)
 `;
 
 // The moulded seat as a cage that Sculta rounds: a closed side profile swept across a shallow bowl, with

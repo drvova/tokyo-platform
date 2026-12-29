@@ -204,7 +204,16 @@ fn solid(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f
 @fragment
 fn glass(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(color_map, texels, in.uv);
-  return vec4f(shade(surface(in, plain(in.uv), base, front), in.clip), base.a * finish.opacity);
+  let s = surface(in, plain(in.uv), base, front);
+  let lit = shade(s, in.clip);
+  let opacity = base.a * finish.opacity;
+  // A clear pane mirrors as much as any other. Only what is in it fades with its opacity.
+  let to_eye = normalize(frame.eye - s.position);
+  let polish = 1 - smoothstep(.2, .32, s.roughness);
+  let fresnel = polish * (DIELECTRIC + (1 - DIELECTRIC) * pow(1 - saturate(dot(s.normal, to_eye)), 5.));
+  let mirrored = reflected_light(to_eye, s.normal, s.roughness) * (1 - .8 * concourse(s.position));
+  let covered = opacity + fresnel * (1 - opacity);
+  return vec4f((lit * opacity + mirrored * fresnel * (1 - opacity)) / max(covered, 1e-4), covered);
 }
 
 @fragment
