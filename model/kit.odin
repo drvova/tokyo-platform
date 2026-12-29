@@ -2,7 +2,7 @@ package model
 
 import "core:slice"
 
-// What scripts/kit.js modeled, in its order.
+// What scripts/kit.js modeled, in its order, followed by the parts of scripts/fittings.mjs in theirs.
 @(private)
 Carving :: enum {
 	Stone_1,
@@ -45,6 +45,15 @@ Carving :: enum {
 	Door_Gasket,
 	Window_Gasket,
 	Nose,
+	// From here on by scripts/fittings.mjs. Of the benches, in meters.
+	Leg,
+	Foot,
+	Anchor,
+	Bracket,
+	Rear_Arm,
+	Front_Arm,
+	Pad,
+	Bolt,
 }
 
 STONES :: 8
@@ -55,6 +64,9 @@ carvings: [Carving]^Geometry
 
 @(private="file", rodata)
 kit := #load("kit.bin", []u32)
+
+@(private="file", rodata)
+fittings := #load("fittings.bin", []u32)
 
 @(private)
 take :: proc(words: ^[]u32, $T: typeid, count: int) -> []T {
@@ -68,7 +80,11 @@ take :: proc(words: ^[]u32, $T: typeid, count: int) -> []T {
 carving :: proc(which: Carving) -> ^Geometry {
 	if carvings[Carving.Stone_1] == nil {
 		words := kit
-		for &geometry in carvings {
+		for &geometry, part in carvings {
+			if part == .Leg {
+				read_letters(words)
+				words = fittings
+			}
 			vertices, corners := int(words[0]), int(words[1])
 			words = words[2:]
 			geometry = new_clone(Geometry{
@@ -78,7 +94,6 @@ carving :: proc(which: Carving) -> ^Geometry {
 				indices   = take(&words, u32, corners),
 			})
 		}
-		read_letters(words)
 	}
 	return carvings[which]
 }

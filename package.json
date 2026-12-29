@@ -23,6 +23,7 @@
     "build": "vite build",
     "preview": "vite preview --port 4326 --strictPort",
     "textures": "python scripts/textures.py",
+    "fittings": "node scripts/fittings.mjs",
     "bench": "npm run station -- -define:BENCH=true && npm run tracking",
     "preprofile": "npm run bench",
     "profile": "node scripts/profile.mjs",
@@ -37,6 +38,7 @@
   },
   "devDependencies": {
     "playwright-core": "1.65.2",
+    "sculta-3d": "0.6.0",
     "vite": "8.4.1"
   }
 }

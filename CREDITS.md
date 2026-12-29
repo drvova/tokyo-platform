@@ -31,7 +31,7 @@ Some of 2126 was grown, not photographed, by [MapSynth](https://github.com/xirtu
 
 Everything painted and the walls carry the surface detail of all 104 textures of [Textureholic](https://textureholic.com/), which `scripts/wear.py` made even, gray and seamless. Four of them are also the marks on the vending machines and the folds in the posters. They are free to use in projects, but the originals may not be redistributed, so those are not here.
 
-The height of the paving, of most concrete, plaster, stone and rust, all of the stones in the track and the tiles in the concourse were sculpted for this station by `scripts/relief.js`, and its sleepers, loose stones, windows, towers, corrugated roof, train body, raised posters and letters were modeled by `scripts/kit.js`. Both run in Blender through [Baku](https://github.com/anomalyco/baku).
+The height of the paving, of most concrete, plaster, stone and rust, all of the stones in the track and the tiles in the concourse were sculpted for this station by `scripts/relief.js`, and its sleepers, loose stones, windows, towers, corrugated roof, train body, raised posters and letters were modeled by `scripts/kit.js`. Both run in Blender through [Baku](https://github.com/anomalyco/baku). The legs, armrests and bolts of the benches were modeled by `scripts/fittings.mjs` with [Sculta](https://github.com/wrong-nebula/sculta).
 
 The solid letters are the outlines of Noto Sans JP Bold and Noto Serif JP Bold, from [Noto CJK](https://github.com/notofonts/noto-cjk) by Adobe and Google. Both fonts, and what `model/kit.bin` holds of them, are under the SIL Open Font License 1.1 in [`model/OFL.txt`](model/OFL.txt).
 

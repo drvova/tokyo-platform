@@ -2,6 +2,7 @@
 package model
 
 import "core:math"
+import "core:math/linalg"
 
 import "../benches"
 
@@ -104,13 +105,11 @@ seating :: proc(parent: ^Node, z: f64, count: int, seat: ^Geometry, tint: Paint)
 	}
 	g := group(parent, 0, 0, z, math.PI / 2)
 	for x in ([?]f64{length * .382, -length * .382}) {
-		slab(g, STEEL, x, .052, 0, .104, .098, .955, .024)
+		put(g, carving(.Leg), STEEL, {x, 0, 0})
 		for side in ([?]f64{-1, 1}) {
-			box(g, RUBBER, x, .016, side * .425, .126, .031, .169)
-			rod(g, METAL, x, .086, side * .421, x, .112, side * .421, .015, 6)
-			box(g, STEEL, x, .211, side * .232, .069, .322, .126, -.225 * side)
+			put(g, carving(.Foot), RUBBER, {x, 0, side * .43})
+			put(g, carving(.Anchor), METAL, {x, .056, side * .43})
 		}
-		box(g, STEEL, x, .302, 0, .067, .072, .988)
 	}
 	for side in ([?]f64{-1, 1}) {
 		row := group(g, 0, 0, side * .041, math.PI if side < 0 else 0)
@@ -122,7 +121,8 @@ seating :: proc(parent: ^Node, z: f64, count: int, seat: ^Geometry, tint: Paint)
 			put(row, seat, tint if i == 0 || i == count - 1 else middle, {x, 0, 0})
 			box(row, STEEL, x, .386, .245, .285, .044, .199)
 			for sx in ([?]f64{-1, 1}) {
-				rod(row, METAL, x + .135 * sx, .68, .056, x + .135 * sx, .68, .108, .009)
+				// Flush with the back, which leans and curves there.
+				put(row, carving(.Bolt), METAL, {x + .135 * sx, .68, .102}).aim = upright_to(linalg.normalize([3]f64{-.34 * sx, .32, 1}))
 			}
 		}
 		for i in 0 ..= count {
@@ -130,10 +130,10 @@ seating :: proc(parent: ^Node, z: f64, count: int, seat: ^Geometry, tint: Paint)
 				continue
 			}
 			x := (f64(i) - f64(count) * .5) * benches.PITCH
-			box(row, STEEL, x, .403, .271, .039, .124, .138)
-			rod(row, METAL, x, .401, .24, x, .608, .129, .019)
-			rod(row, METAL, x, .421, .309, x, .614, .405, .019)
-			slab(row, RUBBER, x, .618, .266, .05, .045, .355, .02)
+			put(row, carving(.Bracket), STEEL, {x, .403, .271})
+			put(row, carving(.Rear_Arm), METAL, {x, .5045, .1845})
+			put(row, carving(.Front_Arm), METAL, {x, .5175, .357})
+			put(row, carving(.Pad), RUBBER, {x, .618, .266})
 		}
 	}
 }
