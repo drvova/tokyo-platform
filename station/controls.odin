@@ -471,7 +471,7 @@ walk :: proc(dt: f64) {
 			steps    = {c.cycle, c.stride, c.weight, c.run, c.turn, c.pivot, c.direction, c.lateral, c.forward, c.heading},
 		},
 		f32(o.opacity),
-		s.avatar.is_cut || o.surfaced,
+		s.avatar.is_cut,
 		max(0, o.blend),
 		lens,
 		&s.camera.sight,

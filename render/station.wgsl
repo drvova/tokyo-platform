@@ -58,6 +58,7 @@ struct Lamp {
   start: vec3f,
   reach: f32,
   end: vec3f,
+  is_day: u32, // Daylight, which still shines in 2126.
   color: vec3f,
 }
 const MOST_LAMPS = 24;
@@ -147,14 +148,22 @@ fn perturb_normal(normal: vec3f, position: vec3f, uv: vec2f, sampled: vec2f, str
 }
 
 // How far a point is into the concourse and the foot of its stairs, out of the daylight.
-// Matches stairs/ and model/concourse.odin. In 2126 it is under water, without lamps.
+// Matches stairs/ and model/concourse.odin.
 fn concourse(position: vec3f) -> f32 {
   const BEHIND_SHOP = 5.7; // The kiosk is cut into the left wall.
-  let is_there = frame.is_future == 0 && position.x < 3.8 && position.x > -BEHIND_SHOP && position.z < -12 && position.z > -38.5
+  let is_there = position.x < 3.8 && position.x > -BEHIND_SHOP && position.z < -12 && position.z > -38.5
     && position.y < -.7;
   let on_stairs = smoothstep(1.2, 3., -position.y);
   let roofed = (1 - smoothstep(-21., -19.4, position.z)) * step(position.y, -1.7);
   return select(0., max(on_stairs, roofed), is_there);
+}
+
+// What it gives off. In 2126 only the daylight of a green summer is left.
+fn lamp_color(lamp: Lamp) -> vec3f {
+  if (frame.is_future == 0) {
+    return lamp.color;
+  }
+  return lamp.color * vec3f(.75, 1.25, 1.55) * f32(lamp.is_day);
 }
 
 // Light left at `offset` from a lamp. It falls with the square of the distance, and the
@@ -183,7 +192,7 @@ fn lamplight(position: vec3f, normal: vec3f, wrap: f32) -> vec3f {
   for (var i = 0; i < MOST_LAMPS && lamps[i].color.g > 0; i++) {
     let offset = reach_lamp(lamps[i], position);
     let facing = saturate(mix(dot(normalize(offset), normal), 1, wrap));
-    sum += lamps[i].color * facing * falloff(lamps[i], offset);
+    sum += lamp_color(lamps[i]) * facing * falloff(lamps[i], offset);
   }
   return sum * inside;
 }
@@ -214,7 +223,7 @@ fn lampshine(s: Surface, to_eye: vec3f, f0: vec3f, roughness: f32) -> vec3f {
     let half_way = normalize(toward + to_eye);
     let fresnel = f0 + (1 - f0) * pow(1 - saturate(dot(to_eye, half_way)), 5.);
     let lobe = specular_lobe(roughness, nl, nv, saturate(dot(s.normal, half_way)));
-    sum += lamps[i].color * fresnel * (PI * nl * lobe * spread * falloff(lamps[i], offset));
+    sum += lamp_color(lamps[i]) * fresnel * (PI * nl * lobe * spread * falloff(lamps[i], offset));
   }
   return sum * inside;
 }
@@ -226,7 +235,12 @@ fn probe_light(position: vec3f, normal: vec3f) -> vec3f {
     + smoothstep(3.9, 5., position.y) + smoothstep(.3, 1.8, -position.y);
   var sky = mix(vec3f(.125, .098, .082), vec3f(.48, .57, .73), normal.y * .5 + .5);
   // What the lamps of the concourse light in turn lights the rest of it.
-  let bounced = mix(vec3f(.2, .19, .17), vec3f(.17, .17, .16), normal.y * .5 + .5);
+  var bounced = mix(vec3f(.2, .19, .17), vec3f(.17, .17, .16), normal.y * .5 + .5);
+  if (frame.is_future != 0) {
+    // Without lamps, only what falls down the stairs and in at the exits.
+    let from_day = min(max(-19.5 - position.z, 0.), abs(position.z + 35.8));
+    bounced = vec3f(.05, .068, .066) + vec3f(.11, .15, .14) * exp(-from_day * .3);
+  }
   sky = mix(sky, bounced, concourse(position));
   if (outdoors >= 1) {
     return sky;

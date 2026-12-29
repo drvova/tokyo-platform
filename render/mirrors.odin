@@ -8,7 +8,7 @@ import "vendor:wgpu"
 // The scene of 2126 as the water sees it from below, for water.wgsl to reflect.
 @(private)
 Mirrors :: struct {
-	image:         wgpu.Texture, // The tracks, then the paving.
+	image:         wgpu.Texture, // The tracks or, from below the platform, the concourse. Then the paving.
 	all:           wgpu.TextureView,
 	levels:        [2]wgpu.TextureView,
 	depth:         Image,
@@ -73,7 +73,15 @@ mirrors_draw :: proc(m: Mirrors, scene: Scene, needs_cast: ^bool) {
 	sizes := [?][2]f32{m.size, m.puddles}
 	steepest := [?]f32{cull.STEEPEST_FLOOD, cull.STEEPEST_PUDDLE}
 	w := &r.water
+	pools := w.pools
+	is_down := scene.eye.y < 0 // Nobody sees the tracks from there. Matches water.wgsl.
+	if is_down {
+		levels[0], steepest[0], pools[0] = HALL_LEVEL, cull.STEEPEST_PUDDLE, w.hall[:]
+	}
 	for level, i in levels {
+		if is_down && i > 0 {
+			break
+		}
 		below := scene
 		below.size = sizes[i]
 		below.eye.y = 2 * level - scene.eye.y
@@ -81,9 +89,9 @@ mirrors_draw :: proc(m: Mirrors, scene: Scene, needs_cast: ^bool) {
 		below.view = FLIP * scene.view * linalg.matrix4_translate_f32({0, 2 * level, 0}) * FLIP
 		below.mirror_level = level
 		below.area = cull.footprint(
-			w.pools[i],
+			pools[i],
 			level, steepest[i],
-			w.steps[:] if level == PUDDLE_LEVEL else nil,
+			w.steps[:] if level != TRACK_LEVEL else nil,
 			scene.time,
 			below.projection * below.view, below.projection,
 			below.eye,

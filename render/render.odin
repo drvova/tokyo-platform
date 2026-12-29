@@ -143,12 +143,12 @@ Body :: enum i32 {
 MOST_LAMPS :: 24
 @(private)
 Lamp :: struct {
-	from:  [3]f32,
-	reach: f32,
-	to:    [3]f32,
-	_:     f32,
-	color: [3]f32,
-	_:     f32,
+	from:   [3]f32,
+	reach:  f32,
+	to:     [3]f32,
+	is_day: b32,
+	color:  [3]f32,
+	_:      f32,
 }
 
 @(private)
@@ -157,10 +157,11 @@ lamps_place :: proc(placed: []model.Lamp) {
 	lamps: [MOST_LAMPS]Lamp
 	for lamp, i in placed {
 		lamps[i] = {
-			from  = linalg.to_f32(lamp.from),
-			reach = f32(lamp.reach),
-			to    = linalg.to_f32(lamp.to),
-			color = linalg.to_f32(lamp.color),
+			from   = linalg.to_f32(lamp.from),
+			reach  = f32(lamp.reach),
+			to     = linalg.to_f32(lamp.to),
+			is_day = b32(lamp.is_day),
+			color  = linalg.to_f32(lamp.color),
 		}
 	}
 	wgpu.QueueWriteBuffer(r.queue, r.lamps, 0, &lamps, size_of(lamps))

@@ -38,14 +38,15 @@ Lamp :: struct {
 	from, to: [3]f64,
 	color:    [3]f64, // Of a white surface a meter away that faces it.
 	reach:    f64, // Nothing farther away is lit.
+	is_day:   bool, // Daylight from outside, which still shines in 2126.
 }
 
 lamps: [dynamic]Lamp
 
 // `from` and `to` are relative to `parent`, which stands in the scene itself.
 @(private)
-shine :: proc(parent: ^Node, from, to, color: [3]f64, reach: f64) {
-	append(&lamps, Lamp{parent.position + from, parent.position + to, color, reach})
+shine :: proc(parent: ^Node, from, to, color: [3]f64, reach: f64, is_day := false) {
+	append(&lamps, Lamp{parent.position + from, parent.position + to, color, reach, is_day})
 }
 
 // Add a shape at a position, turned by some angles.

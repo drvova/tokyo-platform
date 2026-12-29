@@ -13,9 +13,9 @@ import "../vending"
 
 SENSITIVITY :: 0.00192
 
-// In 2126 the concourse is under water, and nobody wades in deeper than this.
+// Nobody sees the sky from farther down the stairs than this.
 @(private)
-WADING_DEPTH :: -1.05
+OUT_OF_SIGHT :: -1.05
 
 // What the controls ask for in an update.
 Input :: struct {
@@ -56,8 +56,6 @@ Output :: struct {
 	// Added to the camera after the avatar has turned towards it.
 	shake_pitch, shake_yaw, shake_roll, shake_y:  f64,
 	stream, first_person:                         bool,
-	// The player did not walk here since the last update.
-	surfaced:                                     bool,
 	// A foot landed at `foot_x, foot_z`, on `foot_side` of the body.
 	footfall:                                     bool,
 	foot_x, foot_z, foot_side, foot_speed:        f64,
@@ -130,7 +128,7 @@ world_restart :: proc "contextless" (w: ^World) {
 world_advance :: proc "contextless" (w: ^World, now: f64) -> (dt: f64) {
 	dt = timeline_tick(&w.timeline, now)
 	// Hold the crossing while leaving stream mode, too, and out of sight of the sky.
-	held := w.output.stream || w.output.blend > 0 || w.player.height < WADING_DEPTH
+	held := w.output.stream || w.output.blend > 0 || w.player.height < OUT_OF_SIGHT
 	timeline_advance(&w.timeline, dt, w.output.z, held)
 	return
 }
@@ -218,19 +216,6 @@ glance_at_eclipse :: proc "contextless" (p: ^Player, t: Timeline, moving: bool) 
 	p.tilt = math.lerp(from.y, 0.117, u)
 }
 
-// The water rises over whoever is still in the concourse when 2126 comes. Put them at the
-// head of the stairs, and tell whether that was necessary.
-@(private, require_results)
-surface :: proc "contextless" (p: ^Player) -> bool {
-	if p.height >= WADING_DEPTH - 1e-9 {
-		return false
-	}
-	p.position = {0, stairs.TOP + 0.7}
-	p.velocity = 0
-	p.height = 0
-	return true
-}
-
 // How much of their usual stride and pace somebody keeps at `z` on the stairs.
 @(private, require_results)
 stair_pace :: proc "contextless" (p: Player) -> f64 {
@@ -285,9 +270,6 @@ walk :: proc "contextless" (w: ^World, dt, strafe, forward: f64) -> (rotation, t
 	p.position += p.velocity * dt
 	if p.velocity != 0 {
 		p.position = constrain(w.obstacles[:], p.position, p.height)
-		if w.timeline.future && stairs.is_below(p.position, p.height) {
-			p.position.y = max(p.position.y, stairs.place_of(WADING_DEPTH))
-		}
 		p.height = ground(p.position, p.height)
 	}
 	step := p.position - last
@@ -321,7 +303,6 @@ world_update :: proc "contextless" (w: ^World, dt, time: f64) {
 	fetch_begin(w, wants_away)
 	p.crouch = damp(p.crouch, 1 if (input.crouch || bends_down(w.purchase)) && !streaming && w.sitting.stage == .None else 0, 4.5 if w.purchase.fetch.is_on else 10, dt)
 
-	out.surfaced = w.timeline.future && surface(p)
 	rotation, traveled: f64
 	switch {
 	case w.sitting.stage != .None: rotation, traveled = sit(w, dt, wants_away)

@@ -125,9 +125,9 @@ expect_stairs_lead_somewhere :: proc(t: ^testing.T) {
 			testing.expect(t, lens.y > .1 || is_under_slab || lens.z > stairs.OPENING_END - .1, "The camera is in the platform")
 		}
 	}
-	for mode in ([?]sim.Mode{.First_Person, .Third_Person}) {
+	for mode, i in ([?]sim.Mode{.First_Person, .Third_Person, .First_Person, .Third_Person}) {
 		world.chase.mode = mode
-		world.timeline.future = false
+		world.timeline.future = i > 1
 		p.position = {0, -10.5}
 		p.height = 0
 		walk(t, world, 0, 24)
@@ -141,19 +141,6 @@ expect_stairs_lead_somewhere :: proc(t: ^testing.T) {
 		p.position = {0, -21}
 		walk(t, world, 3.14159265, 3)
 		testing.expect_value(t, out.y, 0)
-
-		// The flood stops them on the stairs, or sends them up from below.
-		world.timeline.future = true
-		p.position = {0, -10.5}
-		walk(t, world, 0, 12)
-		testing.expect(t, out.y < TRACK_WATER && out.y > -1.1)
-		p.position = {0, -26}
-		p.height = stairs.FLOOR
-		sim.world_update(world, FRAME, 0)
-		testing.expect(t, out.surfaced)
-		testing.expect_value(t, out.y, 0)
-		sim.world_update(world, FRAME, 0)
-		testing.expect(t, !out.surfaced)
 	}
 }
 

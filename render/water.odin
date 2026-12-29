@@ -11,6 +11,8 @@ import "vendor:wgpu"
 TRACK_LEVEL :: model.TRACK_WATER
 @(private)
 PUDDLE_LEVEL :: .008
+@(private)
+HALL_LEVEL :: model.HALL_WATER
 
 @(private)
 FOOTSTEPS :: 6
@@ -24,6 +26,7 @@ Water :: struct {
 	steps:     [FOOTSTEPS][4]f32, // What `footsteps` holds.
 	next:      int, // The footstep to overwrite.
 	pools:     [2][]cull.Pool, // The tracks' and the paving's.
+	hall:      [1]cull.Pool, // The concourse's.
 }
 
 @(private)
@@ -51,15 +54,18 @@ water_init :: proc(w: ^Water) {
 	}
 	w.footsteps = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform, .CopyDst}}, w.steps[:])
 	w.pools[0] = flooded_pools()
+	w.hall = {{{-5.7, -38.5}, {3.8, -20}}}
 }
 
-// Set a foot on the paving of 2126 at `time`, which ripples a puddle there from then on.
-// Returns how wet it gets, up to one. On the stairs, only the flood wets it.
+// Set a foot on the paving of 2126 at `time`, which ripples a puddle there from then on, or
+// the water in the concourse. Returns how wet it gets, up to one.
 footstep :: proc(x, y, z, time: f32) -> f32 {
+	wet: f32
 	if y < 0 {
-		return 1 if y < model.TRACK_WATER else 0
+		wet = 1 if y < HALL_LEVEL else 0
+	} else {
+		wet = f32(math.smoothstep(0., .21, model.puddle_margin(f64(x), f64(z))))
 	}
-	wet := f32(math.smoothstep(0., .21, model.puddle_margin(f64(x), f64(z))))
 	if wet == 0 {
 		return 0
 	}
@@ -70,13 +76,12 @@ footstep :: proc(x, y, z, time: f32) -> f32 {
 	return wet
 }
 
-// The tracks on both sides, and the stairwell between the platforms. Matches `wetness` in
+// The tracks on both sides. Matches `wetness` in
 // water.wgsl.
 @(private, require_results)
 flooded_pools :: proc() -> []cull.Pool {
 	STEP :: 3 // Meters. Short ones fit what is in view better.
 	pools := make([dynamic]cull.Pool)
-	append(&pools, cull.Pool{{-.96, -19.5}, {.96, -12}})
 	for z: f32 = -177; z < 177; z += STEP {
 		edge: f32 = 4.25 if z >= -54 && z < 54 else 0 // Of the platform.
 		append(&pools, cull.Pool{{-8.35, z}, {-edge, z + STEP}}, cull.Pool{{edge, z}, {8.35, z + STEP}})

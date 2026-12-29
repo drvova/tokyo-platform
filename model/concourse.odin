@@ -15,6 +15,7 @@ TUBE :: Paint{0xf4fbf4, .3, .05, 5}
 TUBE_LIGHT :: [3]f64{1.12, 1.17, 1.1}
 READER :: Paint{0x2e9fe0, .3, .1, 1.6}
 CLOSED :: Paint{0xe2492c, .3, .1, 1.4}
+@(private="package")
 DAYLIGHT :: Paint{0xffe3b4, .8, 0, 1.7}
 
 @(private="package")
@@ -316,7 +317,7 @@ exits :: proc(g: ^Node) {
 	for s in ([?]f64{-1, 1}) {
 		x := s * (CONCOURSE_HALF_WIDTH - .02)
 		box(g, DAYLIGHT, x, 1.1, -35.8, .02, 2.2, 2.4)
-		shine(g, {x, 1.1, -36.6}, {x, 1.1, -35}, {2, 1.6, 1.05}, 6)
+		shine(g, {x, 1.1, -36.6}, {x, 1.1, -35}, {2, 1.6, 1.05}, 6, is_day = true)
 		put(g, carving(.Exit_Frame), STEEL, {x, 1.17, -35.8}, {0, -s * math.PI / 2, 0})
 	}
 }
