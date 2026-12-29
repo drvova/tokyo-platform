@@ -49,6 +49,9 @@ damage_roof :: proc(root: ^Node) {
 				box(root, mesh.finish, x, y, k, s.x, s.y, 1.998)
 			}
 		}
+		if mesh.geometry == carving(.Gutter) && missing(x, z) {
+			mesh.hidden = true
+		}
 		// Fixture rods, sockets and tubes are individual pieces in the source.
 		if abs(x) > 2.77 && abs(x) < 3.15 && y < 3.76 && s.z < 5 && s.y < 3 {
 			span := math.floor(z / 4) * 4 + 2

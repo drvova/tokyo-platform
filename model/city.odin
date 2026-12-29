@@ -42,7 +42,7 @@ billboard :: proc(city: ^City, g: ^Node, w: f64, h: f64, index: int) {
 		box(g, METAL, x, h + height * .5 + .42, -.6, .095, height + .92, .11)
 		rod(g, METAL, x, h + height + .68, -.6, x, h, -2.4, .048, 4)
 		rod(g, RAILING, x, h + height + .79, -.56, x, h + height + 1.14, .12, .032, 5)
-		box(g, SHADE, x, h + height + 1.07, .16, .44, .1, .18, -.35)
+		put(g, carving(.Board_Lamp), SHADE, {x, h + height + 1.07, .16}, {-.35, 0, 0})
 	}
 	box(g, METAL, 0, h + height * .5 + .78, -.46, width + .09, height + .09, .2)
 	raise(panel(g, city.boards, index, 0, h + height * .5 + .78, -.349, width, height))

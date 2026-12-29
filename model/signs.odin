@@ -98,7 +98,7 @@ columns :: proc(g: ^Node) {
 				raise(sheet(side, plate, 0, 1.745, .017, .211, 1.127))
 			} else {
 				box(side, SILVER, 0, 2.12, .025, .027, 1.94, .039)
-				slab(side, Paint{0xd35013, .65, .1, 0}, 0, 1.29, .09, .247, .377, .21, .015)
+				put(side, carving(.Stop_Housing), Paint{0xd35013, .65, .1, 0}, {0, 1.29, .09})
 				box(side, SEAL, 0, 1.29, .192, .202, .285, .014)
 				put(side, carving(.Button_Ring), Paint{0xf1ba22, .65, .1, 0}, {0, 1.31, .197})
 				button := put(side, carving(.Button), Paint{0xdb1917, .25, .13, .27}, {0, 1.31, .198})

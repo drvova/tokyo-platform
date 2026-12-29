@@ -17,13 +17,7 @@ DARK :: Paint{0x1f201f, .72, .29, 0}
 portal :: proc(g: ^Node, z: f64, near: bool) {
 	// Open truss joining concrete poles above both tracks.
 	for y in ([?]f64{5.62, 6.21}) {
-		box(g, ANGLE_IRON, 0, y, z, 16.12, .106, .292)
-		if !near {
-			continue
-		}
-		for sign in ([?]f64{-1, 1}) {
-			box(g, SHELL, 0, y, z + sign * .132, 16.12, .135, .034)
-		}
+		put(g, carving(.Truss_Chord), ANGLE_IRON, {0, y, z})
 	}
 	for i in 0 ..< 26 {
 		x := (f64(i) - 12.5) * .61
@@ -35,8 +29,8 @@ portal :: proc(g: ^Node, z: f64, near: bool) {
 	for side in ([?]f64{-1, 1}) {
 		x := 8.03 * side
 		rod(g, POLE, x, -1.55, z, x, 6.82, z, .147, 12)
-		box(g, POLE, x, -1.17, z, .438, .613, .484)
-		box(g, ANGLE_IRON, x, 5.924, z, .408, .723, .459)
+		put(g, carving(.Pole_Foot), POLE, {x, -1.17, z})
+		put(g, carving(.Truss_Head), ANGLE_IRON, {x, 5.924, z})
 		rod(g, ANGLE_IRON, x, 4.32, z, 6.87 * side, 5.62, z, .054)
 		for h in ([?]f64{5.15, 6.52}) {
 			rod(g, ALLOY, x, h, z, x, h + .062, z, .17, 12)

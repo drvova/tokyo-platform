@@ -95,7 +95,7 @@ stairwell :: proc(root: ^Node) {
 		y := -stairs.RISE * (f64(i) + 1)
 		z := stairs.TOP - stairs.RUN * (f64(i) + .5)
 		box(root, Paint{0x79766c, .65, .1, 0}, 0, y - .097, z, 2, .194, stairs.RUN)
-		box(root, STEEL, 0, y, z - .125, 1.994, .009, .048)
+		put(root, carving(.Nosing), STEEL, {0, y, z - .125}, {0, math.PI, 0})
 		box(root, CAUTION, 0, y + .004, z - .08, 1.994, .008, .033)
 		box(root, BLACK, 0, y + .003, z - .044, 1.994, .006, .031)
 	}
@@ -136,11 +136,11 @@ stairwell :: proc(root: ^Node) {
 		)
 	}
 	box(root, LEDGE, 0, .49, -19.72, 2.12, 1, .12)
-	box(root, STEEL, 0, 1, -19.72, 2.19, .068, .157)
+	put(root, carving(.Parapet_Cap), STEEL, {0, 1, -19.72})
 	block(0, -19.7125, 2.12, .225, 1.1)
 	block(0, stairs.OPENING_END - 17.2, 8.4, 34.4, -.01 - stairs.CEILING, stairs.CEILING)
 	exit := label(.Exit, .38)
-	box(root, BLACK, 0, 2.68, -11.79, 2.1, .55, .16)
+	put(root, carving(.Exit_Case), BLACK, {0, 2.68, -11.79})
 	raise(box(root, exit, 0, 2.68, -11.701, 2.05, .515, .012))
 	raise(box(root, exit, 0, -1.456, -19.315, 1.821, .466, .067))
 	for s in ([?]f64{-1, 1}) {

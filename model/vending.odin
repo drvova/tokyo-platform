@@ -192,14 +192,14 @@ machine :: proc(parent: ^Node, art: Art, m: vending.Machine) {
 	at := m.position - parent.position
 	g := group(parent, at.x, at.y, at.z, m.side * math.PI * .5)
 	body := AQUA if m.is_blue else CHALK
-	slab(g, body, 0, .973, -.05, 1.224, 1.804, .643, .031)
+	put(g, carving(.Machine_Body), body, {0, .973, -.05})
 	// Around the tray.
 	slab(g, body, -.57425, .481, .336, .0765, .819, .219, .019)
 	slab(g, body, .35125, .481, .336, .5225, .819, .219, .019)
 	box(g, body, -.223, .1955, .336, .66, .247, .219)
 	box(g, body, -.223, .6855, .411, .66, .409, .069)
 	box(g, TRIM, 0, .892, .35, 1.198, .009, .194)
-	slab(g, CHALK, 0, 1.793, .356, 1.224, .139, .207, .013)
+	put(g, carving(.Machine_Header), CHALK, {0, 1.793, .356})
 	sheet(g, art.logo, 0, 1.794, .46, .895, .124)
 	for dir in ([?]f64{-1, 1}) {
 		box(g, TRIM, 0, .057, dir * .284, 1.225, .077, .136)
@@ -233,11 +233,7 @@ machine :: proc(parent: ^Node, art: Art, m: vending.Machine) {
 	box(g, DARK, .553, .424, .463, .004, .019, .006)
 	// Where drinks come out, behind a clear flap that the renderer swings.
 	put(g, art.tray, art.steel, 0)
-	slab(g, SILVER, -.223, .49075, .461, .689, .0255, .043, .006)
-	slab(g, SILVER, -.223, .30125, .461, .689, .0415, .043, .006)
-	for x in ([?]f64{-.55025, .10425}) {
-		slab(g, SILVER, x, .392, .461, .0345, .223, .043, .006)
-	}
+	put(g, carving(.Flap_Frame), SILVER, {-.223, .392, .461})
 	box(g, GLOW, -.223, .476, .443, .6, .004, .008)
 	box(g, GLOW, -.223, .4905, .483, .556, .005, .003)
 	hinge := vending.FLAP_HINGE
@@ -268,7 +264,7 @@ machine :: proc(parent: ^Node, art: Art, m: vending.Machine) {
 recycle :: proc(g: ^Node, kinds, mark, dust: ^Material, z, sign: f64) {
 	block(.258 * sign, z, .577, .655, 1.1)
 	body := group(g, .258 * sign, 0, z, sign * math.PI / 2)
-	slab(body, TRIM, 0, .552, 0, .65, 1.043, .554, .028)
+	put(body, carving(.Bin_Body), TRIM, {0, .552, 0})
 	slab(body, DARK, 0, .58, .275, .605, .968, .023, .011)
 	box(body, TRIM, 0, .376, .298, .567, .512, .018)
 	box(body, DARK, 0, .041, 0, .629, .082, .486)

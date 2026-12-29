@@ -148,6 +148,27 @@ Carving :: enum {
 	Slot,
 	Reader,
 	Pan_Base,
+	// Bodies of the machines, and longer parts.
+	Machine_Body,
+	Machine_Header,
+	Flap_Frame,
+	Bin_Body,
+	Tray_Side, // Opens to +x.
+	Gutter, // Two meters of it, that face +x.
+	Truss_Chord,
+	Pole_Foot,
+	Truss_Head,
+	Board_Lamp,
+	Cross_Arm,
+	Pole_Box,
+	Lantern_Cap,
+	Lantern_Glass,
+	Arch_Pier,
+	Stop_Housing,
+	Nosing,
+	Parapet_Cap,
+	Exit_Case,
+	End_Post, // It stands on the origin.
 }
 
 STONES :: 8

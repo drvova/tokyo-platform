@@ -97,7 +97,7 @@ cables :: proc(root: ^Node) {
 		// Paired cable trays, cross straps, insulated feeder bundles.
 		x := side * 1.307
 		for t in ([?]f64{-1, 1}) {
-			box(root, IRON, x + .181 * t, 3.321, 0, .022, .112, 99.98)
+			put(root, carving(.Tray_Side), IRON, {x + .181 * t, 3.321, 0}, {0, 0 if t < 0 else math.PI, 0})
 		}
 		for i in 0 ..< 5 {
 			rod(root, OXIDE if i == 3 else RUBBER, x + .064 * (f64(i) - 2), 3.315, -50, x + .064 * (f64(i) - 2), 3.315, 50, .029)
@@ -188,7 +188,9 @@ build_canopy :: proc(root: ^Node) {
 			}
 			box(root, OXIDE, s * 4.124, 4.087, z, .156, .055, .054)
 		}
-		box(root, TEAL, s * 4.153, 4.061, 0, .096, .39, 100)
+		for z: f64 = -49; z < 50; z += 2 {
+			put(root, carving(.Gutter), TEAL, {s * 4.153, 4.061, z}, {0, 0 if s > 0 else math.PI, 0})
+		}
 		box(root, CREAM, s * 4.163, 3.878, 0, .14, .05, 100)
 		box(root, RUST, s * 4.111, 3.906, 0, .018, .012, 100)
 		for z: f64 = -48; z < 48; z += 8 {

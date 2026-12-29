@@ -167,8 +167,7 @@ end_rail :: proc(g: ^Node, dir: f64) {
 		rod(g, SATIN, x, .159, 0, x, 1.121, 0, .013)
 	}
 	for i in ([?]f64{2.68, 3.65}) {
-		box(g, SATIN, dir * i, .566, 0, .077, 1.132, .077)
-		box(g, BLACK, dir * i, .022, 0, .161, .044, .193)
+		put(g, carving(.End_Post), SATIN, {dir * i, 0, 0})
 	}
 	for y in ([?]f64{.159, 1.121}) {
 		rod(g, INOX, dir * 1.68, y, 0, dir * 3.72, y, 0, .034)

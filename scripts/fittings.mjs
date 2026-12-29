@@ -25,7 +25,10 @@ const PARTS = ['Leg', 'Foot', 'Anchor', 'Bracket', 'Rear_Arm', 'Front_Arm', 'Pad
   'Display_Post', 'Display_Foot', 'Display_Frame', 'Display_Crown', 'Stair_Post', 'Parapet_Panel', 'Collar', 'Batten', 'Exit_Frame',
   'Water_Tank', 'Roof_Unit', 'Transformer', 'Street_Lamp',
   'Rafter', 'Splice', 'Brace', 'Beam_End', 'Pipe_Clip', 'Drink_Button', 'Coping', 'Pipe_Post', 'Wall_Unit', 'Antenna', 'Roof_Door', 'Slot',
-  'Reader', 'Pan_Base'];
+  'Reader', 'Pan_Base',
+  'Machine_Body', 'Machine_Header', 'Flap_Frame', 'Bin_Body', 'Tray_Side', 'Gutter', 'Truss_Chord', 'Pole_Foot', 'Truss_Head',
+  'Board_Lamp', 'Cross_Arm', 'Pole_Box', 'Lantern_Cap', 'Lantern_Glass', 'Arch_Pier', 'Stop_Housing', 'Nosing', 'Parapet_Cap',
+  'Exit_Case', 'End_Post'];
 const CODE = `
 _rim = [(-0.478,0.028), (0.478,0.028), (0.478,0.056,0.008), (0.385,0.056,0.02), (0.33,0.085,0.03), (0.285,0.155,0.06), (0.325,0.235,0.05), (0.45,0.277,0.012), (0.45,0.301), (-0.45,0.301), (-0.45,0.277,0.012), (-0.325,0.235,0.05), (-0.285,0.155,0.06), (-0.33,0.085,0.03), (-0.385,0.056,0.02), (-0.478,0.056,0.008)]
 _opening = [(-0.232,0.088,0.025), (0.232,0.088,0.025), (0.212,0.155,0.05), (0.245,0.238,0.02), (-0.245,0.238,0.02), (-0.212,0.155,0.05)]
@@ -130,6 +133,26 @@ Roof_Door = extrude2d(rect2d(0.88, 1.86, r=0.01, segs=1), -0.045, 0.045) | bevel
 Slot = extrude2d(rect2d(0.17, 0.1, r=0.018, segs=3), -0.0125, 0.0125) | bevel(top_rim, 0.004) | cut(extrude2d(rect2d(0.13, 0.026, r=0.008, segs=2), 0.004, 0.03), at=(0,-0.012,0)) | rot(90,0,0) | smooth(angle=35)
 Reader = extrude2d(rect2d(0.17, 0.24, r=0.035, segs=4), -0.0175, 0.0175) | bevel(top_rim, 0.006) | cut(extrude2d(rect2d(0.115, 0.115, r=0.015, segs=2), 0.014, 0.03)) | smooth(angle=35)
 Pan_Base = box(1.63, 0.1, 0.06, z0=0.02) | add(box(1.63, 0.1, 0.06, z0=0.02), at=[(0,-0.9,0), (0,0.9,0)]) | add(box(0.1, 1.9, 0.06, z0=0.02), at=[(-0.5,0,0), (0.5,0,0)]) | add(revolve([(0,-0.09), (0.05,-0.09), (0.05,-0.06), (0.085,-0.05), (0.05,-0.03), (0.085,-0.02), (0.05,0), (0.05,0.03), (0,0.03)], segs=12), at=[(-0.7,-0.9,0), (0.7,-0.9,0), (-0.7,0.9,0), (0.7,0.9,0)]) | smooth(angle=35)
+Machine_Body = extrude2d(rect2d(1.224, 0.643, r=0.032, segs=4), -0.902, 0.902) | bevel(top_rim, 0.022) | cut(box(0.012, 0.012, 1.7), at=[(-0.612,0.2,0), (0.612,0.2,0)]) | smooth(angle=35)
+Machine_Header = extrude2d(fillet2d([(-0.1035,-0.0695,0), (0.1035,-0.0695,0.012), (0.1035,0.0695,0.03), (-0.1035,0.0695,0)], segs=4), -0.612, 0.612, plane="yz") | rot(0,0,180) | smooth(angle=40)
+Flap_Frame = extrude2d(rect2d(0.689, 0.223, r=0.02, segs=4), -0.0215, 0.0215) | bevel(top_rim, 0.005) | cut(extrude2d(rect2d(0.62, 0.156, r=0.012, segs=3), -0.1, 0.1), at=(0,0.008,0)) | rot(90,0,0) | smooth(angle=35)
+Bin_Body = extrude2d(rect2d(0.65, 0.554, r=0.04, segs=4), -0.5215, 0.5215) | bevel(top_rim, 0.03) | cut(box(0.7, 0.012, 0.012), at=[(0,-0.277,0.4), (0,0.277,0.4)]) | smooth(angle=35)
+Tray_Side = extrude2d([(-0.011,-0.056), (0.022,-0.056), (0.022,-0.048), (-0.003,-0.048), (-0.003,0.048), (0.016,0.048), (0.016,0.056), (-0.011,0.056)], -49.99, 49.99, plane="xz") | smooth(angle=30)
+Gutter = extrude2d([(-0.048,-0.195), (0.036,-0.195), (0.05,-0.18), (0.05,-0.09), (0.036,-0.075), (0.036,0.12), (0.056,0.14), (0.056,0.182), (0.043,0.195), (-0.048,0.195)], -1, 1, plane="xz") | smooth(angle=30)
+Truss_Chord = extrude2d([(-0.149,-0.0675), (-0.115,-0.0675), (-0.115,-0.053), (0.115,-0.053), (0.115,-0.0675), (0.149,-0.0675), (0.149,0.0675), (0.115,0.0675), (0.115,0.053), (-0.115,0.053), (-0.115,0.0675), (-0.149,0.0675)], -8.06, 8.06, plane="yz") | smooth(angle=30)
+Pole_Foot = extrude2d(rect2d(0.438, 0.484, r=0.03, segs=2), -0.3065, 0.3065) | bevel(top_rim, 0.05) | smooth(angle=35)
+Truss_Head = box(0.408, 0.459, 0.723) | bevel(vertical, 0.02) | add(box(0.46, 0.51, 0.05), at=[(0,0,-0.33), (0,0,0.33)]) | add(cyl(0.022, 0.5, segs=6, axis=y), at=[(-0.13,0,-0.18), (0.13,0,-0.18), (-0.13,0,0.18), (0.13,0,0.18)]) | smooth(angle=35)
+Board_Lamp = extrude2d(fillet2d([(-0.09,-0.05,0.01), (0.09,-0.05,0.01), (0.09,-0.01,0.02), (0.03,0.05,0.03), (-0.09,0.05,0.03)], segs=3), -0.22, 0.22, plane="yz") | add(cyl(0.035, 0.09, segs=8, axis=y), at=(0,0.09,0.02)) | smooth(angle=35)
+Cross_Arm = extrude2d([(-0.045,-0.06), (0.045,-0.06), (0.045,-0.044), (-0.029,-0.044), (-0.029,0.044), (0.045,0.044), (0.045,0.06), (-0.045,0.06)], -1.42, 1.42, plane="yz") | add(cyl(0.018, 0.15, segs=6), at=[(-1.24,0,0), (-0.12,0,0), (0.12,0,0), (1.24,0,0)]) | smooth(angle=30)
+Pole_Box = extrude2d(rect2d(0.57, 0.53, r=0.025, segs=3), -0.145, 0.145) | bevel(top_rim, 0.01) | cut(extrude2d(rect2d(0.49, 0.45, r=0.015, segs=2) | cut2d(rect2d(0.476, 0.436, r=0.012, segs=2)), 0.135, 0.2)) | add(box(0.03, 0.09, 0.03), at=(0.2,0,0.15)) | rot(90,0,0) | smooth(angle=35)
+Lantern_Cap = extrude2d(rect2d(0.42, 0.39, r=0.02, segs=2), -0.045, 0) | add(extrude2d(rect2d(0.34, 0.31, r=0.02, segs=2), -0.01, 0.045) | bevel(top_rim, 0.03)) | smooth(angle=35)
+Lantern_Glass = extrude2d(rect2d(0.31, 0.31, r=0.06, segs=3), -0.11, 0.11) | bevel(bottom_rim, 0.03) | smooth(angle=40)
+Arch_Pier = extrude2d(rect2d(0.72, 0.82, r=0.03, segs=2), -1.075, 1.075) | add(extrude2d(rect2d(0.82, 0.92, r=0.03, segs=2), 0.93, 1.05)) | add(extrude2d(rect2d(0.8, 0.9, r=0.03, segs=2), -1.075, -0.87)) | cut(extrude2d(rect2d(0.46, 1.4, r=0.03, segs=2), -0.02, 0.02) | rot(90,0,0), at=[(0,-0.41,0), (0,0.41,0)]) | smooth(angle=35)
+Stop_Housing = extrude2d(rect2d(0.247, 0.377, r=0.03, segs=4), -0.105, 0.105) | bevel(top_rim, 0.01) | add(box(0.247, 0.02, 0.05), at=(0,0.178,0.12)) | rot(90,0,0) | smooth(angle=35)
+Nosing = extrude2d([(-0.025,-0.03), (-0.019,-0.03), (-0.019,-0.002), (0.024,-0.002), (0.024,0.0045), (0.016,0.0045), (0.014,0.003), (0.008,0.003), (0.006,0.0045), (-0.002,0.0045), (-0.004,0.003), (-0.01,0.003), (-0.012,0.0045), (-0.022,0.0045), (-0.025,0.002)], -0.997, 0.997, plane="yz") | smooth(angle=30)
+Parapet_Cap = extrude2d(fillet2d([(-0.0785,-0.034,0.005), (0.0785,-0.034,0.005), (0.0785,0.034,0.025), (-0.0785,0.034,0.025)], segs=4), -1.095, 1.095, plane="yz") | smooth(angle=40)
+Exit_Case = extrude2d(rect2d(2.1, 0.55, r=0.035, segs=4), -0.08, 0.08) | bevel(top_rim, 0.008) | bevel(bottom_rim, 0.008) | rot(90,0,0) | smooth(angle=35)
+End_Post = extrude2d(rect2d(0.077, 0.077, r=0.014, segs=3), 0, 1.132) | bevel(top_rim, 0.01) | add(extrude2d(rect2d(0.161, 0.193, r=0.02, segs=2), 0, 0.03)) | add(cyl(0.011, 0.018, segs=6, z0=0.026), at=[(-0.06,-0.076,0), (0.06,-0.076,0), (-0.06,0.076,0), (0.06,0.076,0)]) | smooth(angle=35)
 `;
 
 // The moulded seat as a cage that Sculta rounds: a closed side profile swept across a shallow bowl, with
@@ -190,7 +213,7 @@ if (!ok) {
   throw new Error(text);
 }
 // A profile that ends before the axis is filled up to it, so that a ring needs its opening cut.
-for (const ring of ['Button_Ring', 'Clock_Rim', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Strap', 'Headlight', 'Pole_Band', 'Leaf_Frame', 'Leaf_Gasket', 'Poster_Frame']) {
+for (const ring of ['Button_Ring', 'Clock_Rim', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Strap', 'Headlight', 'Pole_Band', 'Leaf_Frame', 'Leaf_Gasket', 'Poster_Frame', 'Flap_Frame']) {
   if (session.invariants(ring).genus !== 1) {
     throw new Error(`${ring} is closed`);
   }

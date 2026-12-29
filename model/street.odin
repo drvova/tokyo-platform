@@ -62,9 +62,9 @@ distribution :: proc(scene: ^Node, x: f64, rand: ^Random) {
 		h := 5.4 + random(rand) * 1.7
 		near := abs(z) < 82
 		rod(scene, POLE, x, -7.5, z, x, h + .4, z, .148, 9)
-		box(scene, ARM, x, h, z + .16, 2.84, .12, .09)
-		box(scene, ARM, x, h - 2.69, z + .17, 2.17, .1, .1)
-		box(scene, ARM, x + .29, h - 4.18, z + .19, 1.15, .1, .09)
+		put(scene, carving(.Cross_Arm), ARM, {x, h, z + .16})
+		put(scene, carving(.Cross_Arm), ARM, {x, h - 2.69, z + .17}).scale.x = .764
+		put(scene, carving(.Cross_Arm), ARM, {x + .29, h - 4.18, z + .19}).scale.x = .405
 		for s in ([?]f64{-1, 1}) {
 			rod(scene, ARM, x, h - 1, z + .16, x + s * 1.16, h, z + .16, .035, 5)
 			if !near || random(rand) < .27 {
@@ -79,7 +79,7 @@ distribution :: proc(scene: ^Node, x: f64, rand: ^Random) {
 			}
 		}
 		if near {
-			box(scene, TRANSFORMER, x, h - 3.48, z + .27, .57, .53, .29)
+			put(scene, carving(.Pole_Box), TRANSFORMER, {x, h - 3.48, z + .27})
 			for i in 0 ..< 13 {
 				box(scene, ARM, x + RUNGS[i % 2] * 2, h - 5.2 + .36 * f64(i), z, .29, .033, .034)
 			}
@@ -161,11 +161,11 @@ shopping_street :: proc(scene: ^Node) {
 		put(g, extruded_geometry(panel[:], .42), IVORY, {0, 0, .15})
 	for side in ([?]f64{-1, 1}) {
 		rod(g, STEEL, side * 3.92, -7.62, .29, side * 3.92, .72, .29, .158, 12)
-		box(g, RUST, side * 3.92, .71, .33, .72, 2.15, .82)
+		put(g, carving(.Arch_Pier), RUST, {side * 3.92, .71, .33})
 		box(g, RUST, side * 3.44, .82, .29, .64, .88, .57)
 		for x in ([?]f64{side * .57, side * 1.77}) {
-			box(g, STEEL, x, .252, .34, .42, .09, .39)
-			box(g, GLOW, x, .146, .34, .31, .22, .31)
+			put(g, carving(.Lantern_Cap), STEEL, {x, .3, .34})
+			put(g, carving(.Lantern_Glass), GLOW, {x, .146, .34})
 		}
 	}
 	rod(g, STEEL, -3.92, -.74, .28, 3.92, -.74, .28, .041)
