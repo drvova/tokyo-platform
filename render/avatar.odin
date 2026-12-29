@@ -51,6 +51,7 @@ Avatar_File :: struct {
 	done:  proc(problem: string),
 	// Has no more than arms, and so no shadow.
 	is_sleeves: bool,
+	is_sample:  bool, // The full bundled AvatarSample_L.vrm.
 }
 
 // How the avatar moved since the last frame.
@@ -334,7 +335,7 @@ avatar_layer :: proc(a: ^Avatar, layer: Avatar_Layer) -> wgpu.RenderPipeline {
 // Replace the avatar with the one in a VRM file, which is freed. `done` hears what is wrong
 // with it, if anything, or nothing if another file came first. The new one appears with its
 // first move. `is_sleeves` tells that there is nothing to it but its arms.
-load_avatar :: proc(file: []byte, is_sleeves: bool, done: proc(problem: string)) {
+load_avatar :: proc(file: []byte, is_sleeves, is_sample: bool, done: proc(problem: string)) {
 	next := &r.avatar.next
 	avatar_close(next)
 	r.avatar.opened += 1
@@ -344,7 +345,7 @@ load_avatar :: proc(file: []byte, is_sleeves: bool, done: proc(problem: string))
 		done(avatar_errors[err])
 		return
 	}
-	next^ = {model, file, done, is_sleeves}
+	next^ = {model, file, done, is_sleeves, is_sample}
 
 	options := web.construct("Object")
 	web.set(options, "premultiplyAlpha", "none")
@@ -409,6 +410,9 @@ avatar_show :: proc(images: web.Value) {
 	a.toons = make([]Toon_Bindings, len(m.materials))
 	for &toon, i in a.toons {
 		toon = toon_bind(a, m.materials[i])
+	}
+	if a.is_sample {
+		fit_shorts(&r.plumbing.fly, m)
 	}
 	a.parts = make([]Avatar_Part, len(m.parts))
 	for &part, i in a.parts {
@@ -477,6 +481,25 @@ sleeves_move :: proc(a: ^Avatar, view: matrix[4, 4]f32) {
 		for &joint, i in joints {
 			joint = place * a.pose.joints[i]
 		}
+		if r.plumbing.fly.visible {
+			// Extend only the upper sleeve beyond the edge of a wide view.
+			// The elbow is the pivot, so the cuff and grip stay in place.
+			m := a.model
+			arm := m.bone_nodes[vrm.sided(.Left_Upper_Arm, side)]
+			elbow := m.bone_nodes[vrm.sided(.Left_Lower_Arm, side)]
+			pivot := linalg.to_f32(vrm.position_of(m.worlds[elbow]) + sleeve.world_offset)
+			axis := linalg.normalize(linalg.to_f32(vrm.position_of(m.worlds[arm]) - vrm.position_of(m.worlds[elbow])))
+			along := [4]f32{expand_values(axis), 0}
+			extend := vrm.Joint(1) + 4.0 * linalg.outer_product(along, along)
+			stretch := linalg.matrix4_translate_f32(pivot) * extend * linalg.matrix4_translate_f32(-pivot)
+			for skin in m.skins {
+				for node, i in skin.nodes {
+					if node >= arm && node < m.ends[arm] && !(node >= elbow && node < m.ends[elbow]) {
+						joints[skin.first + i] = stretch * joints[skin.first + i]
+					}
+				}
+			}
+		}
 		wgpu.QueueWriteBuffer(r.queue, sleeve.joints, 0, raw_data(joints), uint(slice.size(joints)))
 	}
 }
@@ -490,6 +513,9 @@ sleeves_seen :: proc(a: ^Avatar) -> bool {
 // From where an arm is to where the player sees it.
 @(private, require_results)
 sleeve_place :: proc(a: ^Avatar, side: vrm.Side, view: matrix[4, 4]f32) -> matrix[4, 4]f32 {
+	if r.plumbing.fly.visible {
+		return linalg.matrix4_translate_f32(linalg.array_cast(a.sleeves[side].world_offset, f32))
+	}
 	return linalg.inverse(view) * linalg.matrix4_scale_f32(SLEEVE_SIZE) * vrm.Joint(a.sleeves[side].to_lens)
 }
 
@@ -510,6 +536,10 @@ avatar_clear :: proc(a: ^Avatar) {
 	release :: proc(buffer: wgpu.Buffer) {
 		wgpu.BufferDestroy(buffer)
 		wgpu.BufferRelease(buffer)
+	}
+	if fly := &r.plumbing.fly; fly.shorts != nil {
+		release(fly.shorts)
+		fly.shorts = nil
 	}
 	for surface in a.surfaces {
 		release(surface.vertices)

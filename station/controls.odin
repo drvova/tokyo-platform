@@ -5,6 +5,7 @@ package station
 
 import "../audio"
 import "../render"
+import "../render/puppet"
 import "../sim"
 import "../ui"
 import "../vending"
@@ -433,6 +434,12 @@ walk :: proc(dt: f64) {
 	audio.knock_drink(o.knocks.drink, carried.?.drink in vending.CANS if carried != nil else false)
 	audio.knock_flap(o.knocks.flap)
 	render.run_water(o.flows)
+	fly := puppet.Fly{
+		reach = o.fly_reach,
+		travel = .155 * o.unzip,
+		grip = o.grip,
+	}
+	render.move_fly({o.x, o.y, o.z}, o.facing, o.water.trickle, fly)
 	audio.pour(o.water.tap, o.water.flush, o.water.trickle)
 	if o.zipped {
 		audio.zip()
@@ -454,6 +461,7 @@ walk :: proc(dt: f64) {
 			crouch   = o.crouch,
 			seated   = o.seated,
 			relieved = o.relieved,
+			fly      = fly,
 			hold     = {
 				raised   = o.hands.raised,
 				sipping  = o.hands.sipping,

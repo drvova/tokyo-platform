@@ -90,7 +90,7 @@ on_file :: proc(request: rawptr, file: web.Value) {
 		return
 	}
 	s.avatar.opened = s.avatar.request
-	render.load_avatar(web.bytes(file), s.is_phone, proc(problem: string) {
+	render.load_avatar(web.bytes(file), s.is_phone, s.avatar.dropped == nil && !s.is_phone, proc(problem: string) {
 		if s.avatar.opened != s.avatar.request {
 			return // The visitor has dropped another in the meantime.
 		}

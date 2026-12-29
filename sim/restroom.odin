@@ -37,6 +37,8 @@ Visit :: struct {
 	fixture:  int,
 	age:      f64, // Of the stage, in seconds.
 	settled:  f64, // From 0 with the arms at the sides to 1 with both hands in front.
+	grip:     f64,
+	unzip:    f64, // Linear travel, so a cancelled opening reverses in place.
 	is_quiet: bool, // The movement keys have been up since, as for `Sitting`.
 }
 
@@ -100,8 +102,9 @@ fixture_use :: proc "contextless" (w: ^World) {
 // same.
 @(private, require_results)
 relieve :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotation, traveled: f64) {
-	SETTLES_IN, OPENS_IN, GOES_FOR, CLOSES_IN :: .55, 1.1, 7, .9
+	SETTLES_IN, OPENS_IN, GOES_FOR, CLOSES_IN :: .55, 1.1, 7, 1.2
 	LONGEST_WAY :: 3
+	REACH, PULL, GRIP :: .32, .56, .2
 	p, v := &w.player, &w.restroom.visit
 	f := restroom.fixtures[v.fixture]
 	v.age += dt
@@ -127,7 +130,7 @@ relieve :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotatio
 	case .Opening, .Going:
 		if leaves {
 			visit_stage(v, .Closing)
-		} else if v.stage == .Opening && v.age > OPENS_IN {
+		} else if v.stage == .Opening && v.age > OPENS_IN && v.grip == 1 {
 			visit_stage(v, .Going)
 		} else if v.stage == .Going && v.age > GOES_FOR {
 			visit_stage(v, .Closing)
@@ -140,6 +143,18 @@ relieve :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotatio
 			visit_stage(v, .None)
 			w.restroom.left[v.fixture] = RUNS[.Urinal]
 		}
+	}
+	if v.stage == .Opening {
+		v.unzip = clamp((v.age - REACH) / PULL, 0, 1)
+		v.grip = clamp((v.age - REACH - PULL) / GRIP, 0, 1)
+	} else if v.stage == .Closing {
+		if v.grip == 0 {
+			v.unzip = max(0, v.unzip - dt / .42)
+		} else {
+			v.grip = max(0, v.grip - dt / GRIP)
+		}
+	} else if v.stage == .None {
+		v.unzip = 0
 	}
 	v.settled = clamp(v.settled + (dt if settles == 1 else -dt) / SETTLES_IN, 0, 1)
 	// They look at the wall before them.
@@ -180,6 +195,19 @@ restroom_update :: proc "contextless" (w: ^World, dt: f64, last: type_of(Visit{}
 	}
 	out.zipped = v.stage != last && (v.stage == .Opening || v.stage == .Closing)
 	out.relieved = math.smoothstep(0.0, 1.0, v.settled)
+	out.grip = math.smoothstep(0.0, 1.0, v.grip)
+	out.unzip = math.smoothstep(0.0, 1.0, v.unzip)
+	// Move past the shoulders before tilting down, and reverse that order on exit.
+	weight := (1 - out.blend) * out.relieved
+	forward := .16 * math.smoothstep(.55, .82, w.chase.eye) * weight
+	look := math.smoothstep(.74, 1.0, w.chase.eye) * weight
+	out.fly_reach = out.relieved if w.chase.eye >= .82 && out.opacity == 0 else 0
+	if forward > 0 {
+		s, c := math.sincos(out.facing)
+		out.camera_x += forward * s
+		out.camera_z += forward * c
+		out.camera_pitch = math.lerp(out.camera_pitch, -1.47, look)
+	}
 	_, out.fixture_offer = fixture_aim(w)
 	if out.offer != nil || out.seat_offer != .None {
 		out.fixture_offer = .None

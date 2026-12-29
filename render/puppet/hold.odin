@@ -43,8 +43,9 @@ CAP_GRIP :: vending.BOTTLE_HEIGHT + ABOVE_CAP
 
 // An arm as the player sees it from inside.
 Sleeve :: struct {
-	is_shown: bool,
-	to_lens:  vrm.Matrix, // From where the arm is in the station.
+	is_shown:     bool,
+	world_offset: vrm.Vector, // Translation for a world-space grip instead of a lens-relative pose.
+	to_lens:      vrm.Matrix, // From where the arm is in the station.
 }
 
 // From the wrist to the middle of what the hand closes around, along the fingers, for an arm of
@@ -154,7 +155,7 @@ hold :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold, base: vrm.Matrix) {
 		for side in vrm.Side {
 			arm := vrm.sided(.Left_Upper_Arm, side)
 			chest := vrm.decompose(vrm.bone_parent_world(m, arm, 1)).rotation
-			seen[side] = bend_arm(p, m, side, at.shoulders[side], chest, reaches[side], 0)
+			seen[side] = bend_arm(p, m, side, p.grasps[side].depth, at.shoulders[side], chest, reaches[side], 0)
 		}
 	}
 	if h.inside > 0 {
@@ -162,7 +163,7 @@ hold :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold, base: vrm.Matrix) {
 		// Seen from so close, the sleeves would rise right beside the drink and into it.
 		spread := [vrm.Side]f64{.Left = h.opening, .Right = h.reaching}
 		for side in vrm.Side {
-			felt[side] = bend_arm(p, m, side, p.stance.shoulders[side], 1, reaches[side], spread[side])
+			felt[side] = bend_arm(p, m, side, p.grasps[side].depth, p.stance.shoulders[side], 1, reaches[side], spread[side])
 		}
 	}
 	for side in vrm.Side {
@@ -226,7 +227,7 @@ rest_hands :: proc(p: ^Puppet, m: ^vrm.Model, rest: Rest, share: f64) {
 			to.fingers = linalg.normalize(.6 * ahead - .55 * up + .45 * inward)
 		}
 		bones := [3]vrm.Bone{arm, vrm.sided(.Left_Lower_Arm, side), vrm.sided(.Left_Hand, side)}
-		for turn, i in bend_arm(p, m, side, shoulder, chest, to, .35) {
+		for turn, i in bend_arm(p, m, side, p.grasps[side].depth, shoulder, chest, to, .35) {
 			bone := bones[i]
 			m.pose[bone] = linalg.quaternion_slerp_f64(m.pose[bone], turn, share)
 		}
@@ -437,13 +438,13 @@ beside :: proc(axes: Axes, r: Reach) -> Reach {
 // the upper arm is turned, and the elbow goes down and out,
 // farther out by `spread`, from 0 to 1.
 @(private, require_results)
-bend_arm :: proc(p: ^Puppet, m: ^vrm.Model, side: vrm.Side, shoulder: vrm.Vector, chest: vrm.Quaternion, to: Reach, spread: f64) -> Bend {
+bend_arm :: proc(p: ^Puppet, m: ^vrm.Model, side: vrm.Side, depth: f64, shoulder: vrm.Vector, chest: vrm.Quaternion, to: Reach, spread: f64) -> Bend {
 	size := arm_size(m, side)
 	upper := linalg.length(m.rests[vrm.sided(.Left_Lower_Arm, side)])
 	lower := linalg.length(m.rests[vrm.sided(.Left_Hand, side)])
 	inward, up, ahead := expand_values(axes_of(p, side))
 	r := squared(to)
-	wrist := r.point - size * REACH_OF_PALM * r.fingers - p.grasps[side].depth * palm_of(side, r)
+	wrist := r.point - size * REACH_OF_PALM * r.fingers - depth * palm_of(side, r)
 	hand := facing(-inward, ahead, r.fingers, r.thumb)
 
 	axis := wrist - shoulder

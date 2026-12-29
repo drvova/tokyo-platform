@@ -44,12 +44,16 @@ Reader :: struct {
 // ground. Its pictures point into `file`. Uses the temporary allocator.
 @(require_results)
 read :: proc(file: []byte, height, clearance: f64) -> (model: ^vrm.Model, err: Error) {
-	data, result := cgltf.parse({type = .glb}, raw_data(file), len(file))
+	options := cgltf.options{type = .glb}
+	when ODIN_ARCH == .wasm32 {
+		options.memory.alloc_func = allocate_gltf
+	}
+	data, result := cgltf.parse(options, raw_data(file), len(file))
 	if result != .success {
 		return nil, .Not_A_Binary_Gltf
 	}
 	defer cgltf.free(data)
-	if cgltf.load_buffers({}, data, nil) != .success || cgltf.validate(data) != .success {
+	if cgltf.load_buffers(options, data, nil) != .success || cgltf.validate(data) != .success {
 		return nil, .Damaged_Gltf
 	}
 	for buffer in data.buffers {

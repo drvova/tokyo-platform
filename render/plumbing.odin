@@ -7,6 +7,7 @@ import "vendor:wgpu"
 // The water that runs in the toilets.
 @(private)
 Plumbing :: struct {
+	fly:      Fly,
 	pipeline: wgpu.RenderPipeline,
 	bindings: wgpu.BindGroup,
 	waters:   wgpu.Buffer, // `count` of them.
@@ -65,6 +66,7 @@ waters := [restroom.Kind][4]Water{
 
 @(private)
 plumbing_init :: proc(p: ^Plumbing) {
+	fly_init(&p.fly)
 	SIZE :: MOST_WATERS * size_of(Water_Frame)
 	layout := bind_group_layout({uniform_entry(0)})
 	p.waters = wgpu.DeviceCreateBuffer(r.device, &{usage = {.Uniform, .CopyDst}, size = SIZE})

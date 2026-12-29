@@ -317,7 +317,7 @@ gait :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, portrait: f64) {
 	if seated > 0 {
 		rest_hands(p, m, .Thighs, seated)
 	}
-	if motion.relieved > 0 {
+	if motion.relieved > 0 && motion.fly.reach == 0 {
 		rest_hands(p, m, .Front, motion.relieved)
 	}
 	blink := math.mod(t + .3 * sin(1.12 * t) + .19 * sin(.54 * t), 4.35)

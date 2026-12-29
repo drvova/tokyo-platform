@@ -18,8 +18,8 @@ try {
   const page=await browser.newPage({locale:'ja-JP',viewport:{width:1920,height:1080},acceptDownloads:true})
   page.on('pageerror',e=>errors.push(String(e)))
   page.on('console',m=>{
-    if(m.type()==='error')errors.push(m.text())
-    if(m.type()==='warning')console.warn(m.text())
+    if(m.type()==='error'||m.text().startsWith('VRM load failed'))errors.push(m.text())
+    else if(m.type()==='warning')console.warn(m.text())
   })
   page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url())})
   const began=Date.now()

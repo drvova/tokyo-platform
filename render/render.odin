@@ -341,7 +341,6 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	pavings_init(&r.paving)
 	occluders_init(&r.occluders)
 	glass_init(&r.glass)
-	plumbing_init(&r.plumbing)
 	paint_init(&r.paint)
 	textured_init(&r.textured)
 	sky_init(&r.sky)
@@ -353,6 +352,7 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	drifters_init(&r.drifters)
 	water_init(&r.water)
 	avatar_init(&r.avatar)
+	plumbing_init(&r.plumbing)
 	r.eclipse.seconds = -1
 	post_init(&r.post)
 	bounces_init(&r.bounces)
@@ -719,6 +719,9 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 	textured_draw(&r.textured, r.textured.transparent[:farther], pass, views)
 	if scene.eye.y < stairs.CEILING {
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
+		if !is_reflected && r.plumbing.fly.visible {
+			fly_draw(&r.plumbing.fly, pass, scene.era)
+		}
 		plumbing_draw(r.plumbing, pass)
 	}
 	if r.exhibit.count > 0 {

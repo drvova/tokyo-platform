@@ -7,7 +7,7 @@
   "scripts": {
     "shaders": "odin run shapes/shaders -vet -strict-style -out:shapes/shaders/shaders -- shapes/kernels.odin shapes/generated",
     "prestation": "npm run shaders",
-    "station": "cp $(odin root)/core/sys/wasm/js/odin.js $(odin root)/vendor/wgpu/wgpu.js station/ && odin build station -target:js_wasm32 -extra-linker-flags:--export-table -o:speed -vet -strict-style -out:station/station.wasm",
+    "station": "cp $(odin root)/core/sys/wasm/js/odin.js $(odin root)/vendor/wgpu/wgpu.js station/ && odin build station -target:js_wasm32 \"-extra-linker-flags:--export-table --wrap=strncpy\" -o:speed -vet -strict-style -out:station/station.wasm",
     "tracking": "odin build tracking -target:js_wasm32 -o:speed -vet -strict-style -out:tracking/tracking.wasm",
     "wasm": "npm run station && npm run tracking",
     "sim:test": "odin test sim -vet -strict-style -out:sim/sim-test",

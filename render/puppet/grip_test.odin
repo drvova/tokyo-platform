@@ -224,3 +224,38 @@ hands_stay_out_of_the_drink :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+@(test)
+zipper_contact :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	m, err := reader.read(#load("../../public/AvatarSample_L.vrm"), 1.69, .012)
+	testing.expect_value(t, err, reader.Error.None)
+	if m == nil {
+		return
+	}
+	defer vrm.destroy(m)
+	p: Puppet
+	puppet_init(&p, m)
+	for travel in ([?]f64{0, .0775, .155, .0775, 0}) {
+		fly := Fly{reach = 1, travel = travel}
+		view := advance(&p, m, Motion{dt = 1. / 60, relieved = 1, fly = fly}, nil)
+		tab := pull_at(fly) + {0, WAIST, 0}
+		for side in vrm.Side {
+			sleeve := view.sleeves[side]
+			testing.expect(t, sleeve.is_shown)
+			// Signed clearance from the tilted 16 x 34 x 5 mm pull envelope.
+			nearest := 1.0
+			for tri in triangles_of(m, side, linalg.matrix4_translate_f64(sleeve.world_offset)) {
+				for v in tri {
+					q := v - tab
+					nearest = min(nearest, max(abs(q.x) - .008, abs(q.y) - .017, abs(q.z + .5 * q.y) - .0025))
+				}
+			}
+			if side == .Right {
+				testing.expectf(t, abs(nearest) <= SOFTNESS, "pull at %v, clearance %v", travel, nearest)
+			} else {
+				testing.expect(t, nearest > 0)
+			}
+		}
+	}
+}

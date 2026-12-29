@@ -78,7 +78,7 @@ Output :: struct {
 	seated:                                       f64,
 	// Of the toilets, and how far both hands are in front of the player at a urinal, from 0 to 1.
 	fixture_offer:                                restroom.Offer,
-	relieved:                                     f64,
+	relieved, unzip, grip, fly_reach:             f64,
 	flows:                                        restroom.Flows,
 	water:                                        Water_Noise,
 	zipped:                                       bool, // Up or down, in this update.

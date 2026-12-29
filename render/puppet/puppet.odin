@@ -20,6 +20,7 @@ Motion :: struct {
 	crouch:      f64,
 	seated:      f64, // How far down on a seat behind them, as in benches/.
 	relieved:    f64, // How far both hands are together before the hips.
+	fly:         Fly,
 	hold:        Hold,
 	using steps: Steps,
 }
@@ -66,6 +67,7 @@ Puppet :: struct {
 	eyes, throat:      vrm.Vector, // From the head and the neck.
 	stance:            Stance,
 	grasps:            [vrm.Side]Grasp, // Of a drink in the right hand, and of its cap in the left.
+	pinch:             Grasp,
 	limbs:             [vrm.Side]Limb,
 	is_cut:            bool, // Whether the avatar has jumped here. Set it whenever it does.
 	previous_head:     vrm.Matrix,
@@ -111,6 +113,7 @@ puppet_init :: proc(p: ^Puppet, m: ^vrm.Model) {
 		.Left  = grasp_of(p, m, .Left, CAP_RADIUS / m.scale),
 		.Right = grasp_of(p, m, .Right, vending.DRINK_RADIUS / m.scale),
 	}
+	p.pinch = grasp_of(p, m, .Right, .011 / m.scale)
 	for &limb, side in p.limbs {
 		limb = limb_init(m, side)
 	}
@@ -143,7 +146,11 @@ advance :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, stream: ^Stream) -> (
 		}
 		performance_init(&p.performance)
 	}
-	hold(p, m, motion.hold, base)
+	if motion.fly.reach > 0 {
+		view.sleeves = zip_sleeves(p, m, motion.fly, player, base)
+	} else {
+		hold(p, m, motion.hold, base)
+	}
 	vrm.animate(m, player, motion.dt, p.is_cut)
 
 	head := vrm.bone_world(m, .Head, base)
@@ -156,7 +163,9 @@ advance :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, stream: ^Stream) -> (
 	view.head_motion = 1 if p.is_cut else p.previous_head * linalg.matrix4_inverse(head)
 	view.grip = grip_of(p, m, .Right, GRIP, base)
 	view.cap = grip_of(p, m, .Left, CAP_GRIP, base)
-	view.sleeves = sleeves_of(p, m, motion.hold, base)
+	if motion.fly.reach == 0 {
+		view.sleeves = sleeves_of(p, m, motion.hold, base)
+	}
 	p.previous_head = head
 	p.is_cut = false
 	return

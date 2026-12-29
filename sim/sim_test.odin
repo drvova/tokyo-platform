@@ -861,6 +861,31 @@ guest :: proc(mode := Mode.First_Person) -> ^World {
 }
 
 @(test)
+urinal_view_switch :: proc(t: ^testing.T) {
+	world := guest()
+	defer free(world)
+	world_use(world)
+	_ = wait(world, 2)
+	o := &world.output
+	pitch := o.camera_pitch
+	for returning in ([2]bool{false, true}) {
+		world_next_mode(world)
+		if returning {
+			world_next_mode(world)
+		}
+		for frame in 0 ..< 60 {
+			world_update(world, FRAME, f64(frame) * FRAME)
+			testing.expect(t, o.water.trickle == 1 && o.unzip == 1 && o.grip == 1)
+			testing.expect(t, abs(o.camera_pitch - pitch) < .2)
+			testing.expect(t, o.fly_reach == 0 || o.opacity == 0)
+			pitch = o.camera_pitch
+		}
+		testing.expect_value(t, o.fly_reach == 1, returning)
+		testing.expect_value(t, o.opacity == 0, returning)
+	}
+}
+
+@(test)
 urinals_are_used_and_flush :: proc(t: ^testing.T) {
 	for mode in Mode {
 		world := guest(mode)
@@ -877,6 +902,11 @@ urinals_are_used_and_flush :: proc(t: ^testing.T) {
 		relieved, facing: f64 = 0, o.facing
 		for frame in 0 ..< 60 * 16 {
 			world_update(world, FRAME, f64(frame) * FRAME)
+			testing.expect(t, o.water.trickle == 0 || o.grip == 1)
+			testing.expect(t, o.grip == 0 || o.unzip == 1)
+			if mode == .First_Person && o.water.trickle > 0 {
+				testing.expect(t, o.camera_pitch < -1)
+			}
 			zips += int(o.zipped)
 			trickled += int(o.water.trickle > 0)
 			flushed += int(o.flows[4] > .9)
@@ -885,7 +915,7 @@ urinals_are_used_and_flush :: proc(t: ^testing.T) {
 			relieved, facing = o.relieved, o.facing
 		}
 		testing.expectf(t, zips == 2 && trickled > 60 * 6 && flushed > 60 * 3, "%v: %v %v %v", mode, zips, trickled, flushed)
-		testing.expect(t, o.relieved == 0 && o.flows == {} && world.restroom.visit.stage == .None)
+		testing.expect(t, o.relieved == 0 && o.unzip == 0 && o.flows == {} && world.restroom.visit.stage == .None)
 	}
 	// Whoever walks on is done early.
 	world := guest()
@@ -896,6 +926,28 @@ urinals_are_used_and_flush :: proc(t: ^testing.T) {
 	world.input.forward = -1
 	_ = wait(world, 2)
 	testing.expect(t, world.restroom.visit.stage == .None && world.output.relieved == 0 && world.output.flows[4] > .9)
+}
+
+@(test)
+urinal_cancel_reverses_the_slider :: proc(t: ^testing.T) {
+	world := guest()
+	defer free(world)
+	world_use(world)
+	o := &world.output
+	for frame in 0 ..< 180 {
+		world_update(world, FRAME, f64(frame) * FRAME)
+		if o.unzip >= .45 {
+			break
+		}
+	}
+	testing.expect(t, o.unzip >= .45 && o.unzip < .55)
+	world.input.forward = -1
+	for frame in 0 ..< 90 {
+		before := o.unzip
+		world_update(world, FRAME, 3 + f64(frame) * FRAME)
+		testing.expect(t, o.unzip <= before && before - o.unzip < .07 && o.water.trickle == 0)
+	}
+	testing.expect(t, o.unzip == 0 && world.restroom.visit.stage == .None)
 }
 
 @(test)
