@@ -20,6 +20,8 @@ Soundscape :: struct {
 	passage:       Bus, // Between the two.
 	music:         Bus,
 	train, hum:    Bus,
+	tap, flush:    Bus, // The water in the toilets.
+	trickle:       Bus,
 	noise:         Sound,
 	puddles:       Sound, // Once it has loaded.
 	puddle_length: f64,
@@ -51,6 +53,9 @@ start :: proc(age, reveal, collapse, duration: f64) {
 	s.music = new_bus(s.master, 1)
 	s.train = new_bus(s.street, 0, pans = true)
 	s.hum = new_bus(s.street, 0)
+	s.tap = new_bus(s.master, 0)
+	s.flush = new_bus(s.master, 0)
+	s.trickle = new_bus(s.master, 0)
 	s.previous_nose = math.INF_F64
 	s.recent = -1
 	score(reveal, collapse, duration)
@@ -76,6 +81,14 @@ start :: proc(age, reveal, collapse, duration: f64) {
 	wind(s.train, 320, .41, .21, 15)
 	wind(s.train, 1260, .115, .115, 38)
 	wind(s.train, 4450, .042, .081, 145)
+	// Water that falls into a basin, that rushes through a pipe, and that patters on ceramic.
+	wind(s.tap, 3100, .5, 3.1, 620)
+	wind(s.tap, 720, .34, 5.3, 180)
+	wind(s.flush, 210, 2.2, 1.7, 60)
+	wind(s.flush, 860, 1.3, 2.9, 240)
+	wind(s.flush, 2900, .3, 1.3, 700)
+	wind(s.trickle, 1350, .34, 7.7, 420)
+	wind(s.trickle, 480, .2, 5.9, 130)
 	for pitch in ([?]f64{99.89, 201.5, 298, 417}) {
 		play(&{bus = s.hum, pitch = always(pitch), duration = math.INF_F64})
 	}
@@ -209,6 +222,36 @@ gulp :: proc() {
 	}
 	impact(s.master, 330, 0, .75, .09, 11)
 	impact(s.master, 520, .07, .4, .07, 13)
+}
+
+// How loud the water is that falls from a tap, that a flush lets go, and at a urinal, up to one.
+pour :: proc(tap, flush, trickle: f64) {
+	if s.master == 0 {
+		return
+	}
+	approach_level(s.tap, tap, .05)
+	approach_level(s.flush, flush, .12)
+	approach_level(s.trickle, trickle, .15)
+}
+
+zip :: proc() {
+	if s.master == 0 || s.is_muted {
+		return
+	}
+	LENGTH :: .32
+	at := clock(s.master)
+	play(&{
+		bus       = s.master,
+		sound     = s.noise,
+		start     = at,
+		offset    = rand.float64() * 4,
+		duration  = LENGTH,
+		speed     = 1,
+		filter    = .Bandpass,
+		pitch     = {{1900, at, .Jump}, {5200, at + LENGTH, .Exponential}, {}, {}},
+		resonance = 5,
+		level     = {{.001, at, .Jump}, {.5, at + .03, .Linear}, {.4, at + LENGTH - .05, .Linear}, {.001, at + LENGTH, .Exponential}},
+	})
 }
 
 @(private="file")

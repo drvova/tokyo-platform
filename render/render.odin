@@ -8,6 +8,7 @@ package render
 
 import "../art"
 import "../model"
+import "../stairs"
 import "../web"
 import "base:runtime"
 import "core:fmt"
@@ -198,6 +199,7 @@ Renderer :: struct {
 	paving:         Pavings,
 	occluders:      Occluders,
 	glass:          Glass,
+	plumbing:       Plumbing,
 	paint:          Paint,
 	textured:       Textured,
 	pictures:       [dynamic]Image, // From `create_picture`.
@@ -339,6 +341,7 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	pavings_init(&r.paving)
 	occluders_init(&r.occluders)
 	glass_init(&r.glass)
+	plumbing_init(&r.plumbing)
 	paint_init(&r.paint)
 	textured_init(&r.textured)
 	sky_init(&r.sky)
@@ -714,6 +717,10 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 	sky_draw(&r.sky, pass, scene.era)
 	farther := sort_transparent(&r.textured, scene.view, train.origin)
 	textured_draw(&r.textured, r.textured.transparent[:farther], pass, views)
+	if scene.eye.y < stairs.CEILING {
+		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
+		plumbing_draw(r.plumbing, pass)
+	}
 	if r.exhibit.count > 0 {
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
 		exhibit_draw_splats(&r.exhibit, pass, scene.view, is_reflected)

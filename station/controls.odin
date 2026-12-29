@@ -238,7 +238,7 @@ on_press :: proc(_: rawptr, event: web.Value) {
 	}
 	if .Lock in reactions && was_locked {
 		// The pointer is the middle of the picture. A click there does not make anybody get up.
-		if o := &s.world.output; o.offer != nil || o.seat_offer == .Sit {
+		if o := &s.world.output; o.offer != nil || o.seat_offer == .Sit || o.fixture_offer != .None {
 			use()
 		}
 	} else if .Lock in reactions {
@@ -333,7 +333,7 @@ travel :: proc() {
 	web.call(s.canvas, "focus")
 }
 
-// Buy what the player looks at, top up the card, sit down or get up.
+// Buy what the player looks at, top up the card, sit down or get up, or use what is in the toilets.
 @(private="file")
 use :: proc() {
 	begin()
@@ -432,6 +432,11 @@ walk :: proc(dt: f64) {
 	render.swing_flap(flap.at, flap.out, flap.angle)
 	audio.knock_drink(o.knocks.drink, carried.?.drink in vending.CANS if carried != nil else false)
 	audio.knock_flap(o.knocks.flap)
+	render.run_water(o.flows)
+	audio.pour(o.water.tap, o.water.flush, o.water.trickle)
+	if o.zipped {
+		audio.zip()
+	}
 	audio.update(o.x, o.z, o.view_yaw, t.nose, t.seconds, t.age, t.night)
 	if !s.is_phone {
 		camera_update()
@@ -448,6 +453,7 @@ walk :: proc(dt: f64) {
 			yaw      = o.facing,
 			crouch   = o.crouch,
 			seated   = o.seated,
+			relieved = o.relieved,
 			hold     = {
 				raised   = o.hands.raised,
 				sipping  = o.hands.sipping,

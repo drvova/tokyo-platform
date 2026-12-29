@@ -91,7 +91,7 @@ sit :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotation, t
 	LOWERS_IN, RISES_IN :: .85, .7
 	// Something else must be in the way after this long.
 	LONGEST_WAY :: 3
-	p, s, steps := &w.player, &w.sitting, &w.steps
+	p, s := &w.player, &w.sitting
 	s.age += dt
 	s.is_quiet ||= !wants_away
 	leaves := wants_away && s.is_quiet
@@ -129,18 +129,27 @@ sit :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotation, t
 			sit_stage(s, .None)
 		}
 	}
+	// Whoever sits down looks away from the bench, and up from its seat.
+	OUTLOOK :: -.12
+	rotation = turn_around(w, dt, turn, facing, OUTLOOK if s.stage == .Coming || s.stage == .Lowering else nil)
+	return
+}
+
+// Turn on the spot by up to `turn`, to face `facing`. In first person, the view goes there as well, at
+// the pitch `outlook` if there is one. Returns how far the body turns.
+@(private, require_results)
+turn_around :: proc "contextless" (w: ^World, dt, turn, facing: f64, outlook: Maybe(f64)) -> (rotation: f64) {
+	p, turn := &w.player, turn
 	if w.chase.mode == .Stream {
 		// The lens goes around with them.
 		SLOW :: .25
 		turn = clamp(turn, -SLOW, SLOW)
 	}
-	rotation = steps_steer(steps, dt, turn)
+	rotation = steps_steer(&w.steps, dt, turn)
 	p.facing += rotation
-	if (s.stage == .Coming || s.stage == .Lowering) && w.chase.mode == .First_Person {
-		// Whoever sits down looks away from the bench, and up from its seat.
-		OUTLOOK :: -.12
+	if pitch, ok := outlook.?; ok && w.chase.mode == .First_Person {
 		p.aim += wrap_angle(facing - p.aim) * (1 - math.exp(-4 * dt))
-		p.tilt = damp(p.tilt, OUTLOOK, 3, dt)
+		p.tilt = damp(p.tilt, pitch, 3, dt)
 	}
 	return
 }

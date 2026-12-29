@@ -6,6 +6,7 @@ import "core:math/linalg"
 import "core:testing"
 
 import "../benches"
+import "../restroom"
 import "../stairs"
 import "../vending"
 
@@ -834,4 +835,78 @@ drinks_are_only_left_where_there_is_room :: proc(t: ^testing.T) {
 	testing.expect_value(t, world.output.keep, vending.Keep{.No_Room, .Cola})
 	world_keep(world)
 	testing.expect_value(t, world.purchase.stage, type_of(world.purchase.stage).Held)
+}
+
+// Somebody in the men's toilet before its first urinal.
+@(private = "file")
+guest :: proc(mode := Mode.First_Person) -> ^World {
+	URINAL :: 4
+	world := new(World)
+	world_init(world)
+	world.input.fov = 61
+	f := restroom.fixtures[URINAL]
+	at := restroom.place(f, 0)
+	append(&world.obstacles, Obstacle{at.x + .165, at.z, .165, .2, 1.14, 0})
+	world.obstacles[0].base = stairs.FLOOR
+	p := &world.player
+	p.height = stairs.FLOOR
+	p.position = restroom.front_of(f) + {.35, .15}
+	facing := restroom.out_of(f) * math.PI / 2
+	p.aim, p.yaw, p.facing, p.tilt, p.pitch = facing, facing, facing, -.5, -.5
+	world.chase.mode = mode
+	publish_mode(world)
+	chase_restart(&world.chase)
+	world_update(world, 0, 0)
+	return world
+}
+
+@(test)
+urinals_are_used_and_flush :: proc(t: ^testing.T) {
+	for mode in Mode {
+		world := guest(mode)
+		defer free(world)
+		o := &world.output
+		world.restroom.visit = {fixture = 4}
+		if mode == .First_Person {
+			world.restroom = {}
+			testing.expect_value(t, o.fixture_offer, restroom.Offer.Go)
+			world_use(world)
+		}
+		visit_stage(&world.restroom.visit, .Coming)
+		zips, trickled, flushed: int
+		relieved, facing: f64 = 0, o.facing
+		for frame in 0 ..< 60 * 16 {
+			world_update(world, FRAME, f64(frame) * FRAME)
+			zips += int(o.zipped)
+			trickled += int(o.water.trickle > 0)
+			flushed += int(o.flows[4] > .9)
+			testing.expect(t, o.water.trickle == 0 || o.relieved == 1, "nothing runs before the hands are there")
+			testing.expectf(t, abs(o.relieved - relieved) < .06 && abs(o.facing - facing) < .12, "%v jumps at %v", mode, frame)
+			relieved, facing = o.relieved, o.facing
+		}
+		testing.expectf(t, zips == 2 && trickled > 60 * 6 && flushed > 60 * 3, "%v: %v %v %v", mode, zips, trickled, flushed)
+		testing.expect(t, o.relieved == 0 && o.flows == {} && world.restroom.visit.stage == .None)
+	}
+	// Whoever walks on is done early.
+	world := guest()
+	defer free(world)
+	world_use(world)
+	_ = wait(world, 4)
+	testing.expect_value(t, world.output.fixture_offer, restroom.Offer.Finish)
+	world.input.forward = -1
+	_ = wait(world, 2)
+	testing.expect(t, world.restroom.visit.stage == .None && world.output.relieved == 0 && world.output.flows[4] > .9)
+}
+
+@(test)
+the_water_is_off_in_2126 :: proc(t: ^testing.T) {
+	world := guest()
+	defer free(world)
+	world_use(world)
+	world.restroom.left[0] = 9
+	_ = wait(world, 3)
+	testing.expect(t, world.output.flows[0] == 1 && world.output.water.tap > 0)
+	world.timeline.age, world.timeline.future = 1, true
+	_ = wait(world, 6)
+	testing.expect(t, world.output.flows == {} && world.output.fixture_offer == .None && world.output.relieved == 0)
 }

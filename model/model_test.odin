@@ -11,6 +11,7 @@ import "core:strings"
 import "core:testing"
 
 import "../benches"
+import "../restroom"
 import "../sim"
 import "../stairs"
 
@@ -188,6 +189,37 @@ expect_toilets_to_be_open :: proc(t: ^testing.T) {
 			way, stall := WAY, INTO_A_STALL
 			walk(t, world, side, way[:])
 			walk(t, world, side, stall[:])
+		}
+	}
+	// Whatever works there is within reach, wherever they look from.
+	for mode in ([?]sim.Mode{.First_Person, .Third_Person}) {
+		for f, i in restroom.fixtures {
+			AWAY := [restroom.Kind]f64{.Tap = .78, .Toilet = 1.02, .Urinal = .85}
+			sim.world_restart(world)
+			world.chase.mode = mode
+			world.input = {fov = 61}
+			p.position = restroom.place(f, {.05, 0, AWAY[f.kind]}).xz
+			p.height = stairs.FLOOR
+			low, high := restroom.room_of(f)
+			for _ in 0 ..< 90 {
+				sim.world_update(world, FRAME, 0)
+				to := (low + high) / 2 - {out.camera_x, out.camera_y, out.camera_z}
+				p.aim, p.tilt = math.atan2(-to.x, -to.z), math.atan2(to.y, math.hypot(to.x, to.z))
+			}
+			offer: restroom.Offer
+			switch f.kind {
+			case .Tap:    offer = .Open_Tap
+			case .Toilet: offer = .Flush
+			case .Urinal: offer = .Go
+			}
+			testing.expectf(t, out.fixture_offer == offer, "%v offers %v in %v", f, out.fixture_offer, mode)
+			sim.world_use(world)
+			flushed: int
+			for _ in 0 ..< 60 * 13 {
+				sim.world_update(world, FRAME, 0)
+				flushed += int(out.flows[i] > .9)
+			}
+			testing.expectf(t, flushed > 60 * 2, "%v stays dry in %v", f, mode)
 		}
 	}
 	// The platform over them is as solid as ever.

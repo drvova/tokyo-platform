@@ -3,6 +3,7 @@
 #+private file
 package model
 
+import "../restroom"
 import "../stairs"
 import "core:math"
 
@@ -19,8 +20,9 @@ TUBE_LIGHT :: [3]f64{1.12, 1.17, 1.12}
 
 // Across, both rooms run from the wall of the stairs to that of the concourse. Along the
 // platform, they run from the foot of the stairs back under them.
-NEAR :: 1.15
-FAR :: CONCOURSE_HALF_WIDTH
+NEAR :: restroom.NEAR
+FAR :: restroom.FAR
+#assert(FAR == CONCOURSE_HALF_WIDTH)
 ACROSS :: (NEAR + FAR) / 2
 DEPTH :: 5.0
 END :: stairs.BOTTOM + DEPTH
@@ -36,7 +38,7 @@ SCREEN :: 1.2 // Behind the doorway.
 SCREEN_END :: 2.6
 SCREEN_HEIGHT :: 2.3
 
-STALL :: 1.0
+STALL :: restroom.STALL
 STALL_DEPTH :: 1.3
 
 Side :: struct {
@@ -195,7 +197,7 @@ vanity :: proc(g: ^Node, side: Side, z: f64, is_far: bool) {
 	put(w, carving(.Vanity), CERAMIC, 0)
 	slab(w, side.trim, 0, .4, .16, WIDTH - .08, .6, .32, .006)
 	box(w, DARK, 0, .05, .14, WIDTH - .1, .1, .28)
-	for x in ([?]f64{-.37, .37}) {
+	for x in ([?]f64{-restroom.BASIN, restroom.BASIN}) {
 		put(w, carving(.Tap), STEEL, {x, .84, .055})
 		put(w, carving(.Soap), PLASTIC, {x + .27, .84, .1})
 		rod(w, STEEL, x, .735, .21, x, .7365, .21, .022, 14)
@@ -211,10 +213,10 @@ vanity :: proc(g: ^Node, side: Side, z: f64, is_far: bool) {
 	solid(side, near, far, z - WIDTH / 2, z + WIDTH / 2, .93)
 }
 
-urinals :: proc(g: ^Node, side: Side, start: f64, count: int) {
-	PITCH :: .8
+urinals :: proc(g: ^Node, side: Side, count: int) {
+	PITCH :: restroom.URINAL_PITCH
 	for i in 0 ..< count {
-		z := start + f64(i) * PITCH
+		z := restroom.URINALS + f64(i) * PITCH
 		w := on_wall(g, side, z, is_far = true)
 		put(w, carving(.Urinal), CERAMIC, 0)
 		put(w, carving(.Sensor_Plate), STEEL, {0, 1.3, 0})
@@ -257,15 +259,15 @@ build_toilets :: proc(g: ^Node, linings: Linings) {
 		entrance(g, side)
 	}
 
-	vanity(g, mens, 2.12, is_far = false)
-	stalls(g, mens, 2.93, 2)
+	vanity(g, mens, restroom.MENS_VANITY, is_far = false)
+	stalls(g, mens, restroom.MENS_STALLS, 2)
 	dryer(g, mens, 1.62, is_far = true)
-	urinals(g, mens, 2.55, 3)
+	urinals(g, mens, 3)
 	bin(g, mens, 4.8, is_far = true)
 
 	dryer(g, womens, 1.62, is_far = false)
-	stalls(g, womens, 1.93, 3)
-	vanity(g, womens, 2.7, is_far = true)
+	stalls(g, womens, restroom.WOMENS_STALLS, 3)
+	vanity(g, womens, restroom.WOMENS_VANITY, is_far = true)
 	// For changing babies, folded against the wall.
 	table := on_wall(g, womens, 4.1, is_far = true)
 	put(table, carving(.Baby_Table), PLASTIC, {0, 1.05, 0})

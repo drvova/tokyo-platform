@@ -19,6 +19,7 @@ Motion :: struct {
 	yaw:         f64,
 	crouch:      f64,
 	seated:      f64, // How far down on a seat behind them, as in benches/.
+	relieved:    f64, // How far both hands are together before the hips.
 	hold:        Hold,
 	using steps: Steps,
 }

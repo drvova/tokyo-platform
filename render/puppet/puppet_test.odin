@@ -288,3 +288,25 @@ the_hand_gets_to_what_is_left :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// Both hands meet before the hips, inside the reach of the arms.
+@(test)
+hands_come_together_in_front :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	for turned in ([?]bool{false, true}) {
+		m: vrm.Model
+		stick_figure(&m, turned)
+		p: Puppet
+		puppet_init(&p, &m)
+		_ = advance(&p, &m, Motion{dt = 1. / 60, relieved = 1, steps = {forward = 1}}, nil)
+		at :: proc(m: ^vrm.Model, bone: vrm.Bone) -> vrm.Vector {
+			return vrm.position_of(m.worlds[m.bone_nodes[bone]])
+		}
+		hips, left, right := at(&m, .Hips), at(&m, .Left_Hand), at(&m, .Right_Hand)
+		for hand in ([?]vrm.Vector{left, right}) {
+			ahead := p.front * (hand.z - hips.z)
+			testing.expectf(t, ahead > .08 && ahead < .3 && abs(hand.y - hips.y) < .15, "%v before %v", hand, hips)
+		}
+		testing.expectf(t, abs(left.x - right.x) > .03 && abs(left.x - right.x) < .22, "%v and %v", left, right)
+	}
+}

@@ -235,7 +235,7 @@ is_at_tray :: proc "contextless" (w: ^World) -> bool {
 	return p.stage == .Paid && is_near(w.player, vending.place_of(vending.machines[p.machine], vending.TRAY), TRAY_REACH)
 }
 
-// Take up what the machine or the bench offers, if it does. A machine also takes notice of what it
+// Take up what the machine, the bench or the fixture of a toilet offers, if it does. A machine also takes notice of what it
 // refuses.
 world_use :: proc "contextless" (w: ^World) {
 	p := &w.purchase
@@ -244,6 +244,7 @@ world_use :: proc "contextless" (w: ^World) {
 		seat, offer := seat_aim(w)
 		switch offer {
 		case .None:
+			fixture_use(w)
 		case .Sit:
 			w.sitting = {seat = seat}
 			sit_stage(&w.sitting, .Coming)

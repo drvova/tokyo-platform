@@ -315,7 +315,10 @@ gait :: proc(p: ^Puppet, m: ^vrm.Model, motion: Motion, portrait: f64) {
 		m.pose[vrm.sided(.Left_Thumb_Distal, limb_side)] = 1
 	}
 	if seated > 0 {
-		rest_hands(p, m, seated)
+		rest_hands(p, m, .Thighs, seated)
+	}
+	if motion.relieved > 0 {
+		rest_hands(p, m, .Front, motion.relieved)
 	}
 	blink := math.mod(t + .3 * sin(1.12 * t) + .19 * sin(.54 * t), 4.35)
 	vrm.expression_set(m, .Blink, math.smoothstep(f64(4.13), 4.21, blink) * (1 - math.smoothstep(f64(4.22), 4.35, blink)))

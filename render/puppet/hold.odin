@@ -196,9 +196,17 @@ hold :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold, base: vrm.Matrix) {
 	close_hand(m, .Left, opening, 1 if h.keeps_cap else active[.Left])
 }
 
-// Lay the hands on the thighs, from where they are, by `share`.
+// Where hands rest: on the thighs, or together before the hips.
 @(private)
-rest_hands :: proc(p: ^Puppet, m: ^vrm.Model, share: f64) {
+Rest :: enum {
+	Thighs,
+	Front,
+}
+
+// Lay the hands there, from where they are, by `share`.
+@(private)
+rest_hands :: proc(p: ^Puppet, m: ^vrm.Model, rest: Rest, share: f64) {
+	hips := vrm.position_of(vrm.bone_world(m, .Hips, 1))
 	ALONG, THICK :: .62, .075
 	for side in vrm.Side {
 		inward, up, ahead := expand_values(axes_of(p, side))
@@ -211,6 +219,11 @@ rest_hands :: proc(p: ^Puppet, m: ^vrm.Model, share: f64) {
 			point   = math.lerp(hip, knee, ALONG) + THICK * arm_size(m, side) * up,
 			fingers = linalg.normalize(ahead + .35 * inward - .2 * up),
 			thumb   = inward,
+		}
+		if rest == .Front {
+			// The wrists are apart, and the fingers meet.
+			to.point = hips + arm_size(m, side) * (.2 * ahead - .03 * up - .06 * inward)
+			to.fingers = linalg.normalize(.6 * ahead - .55 * up + .45 * inward)
 		}
 		bones := [3]vrm.Bone{arm, vrm.sided(.Left_Lower_Arm, side), vrm.sided(.Left_Hand, side)}
 		for turn, i in bend_arm(p, m, side, shoulder, chest, to, .35) {

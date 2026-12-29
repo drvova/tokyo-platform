@@ -8,6 +8,7 @@ package sim
 import "core:math"
 
 import "../benches"
+import "../restroom"
 import "../stairs"
 import "../vending"
 
@@ -75,6 +76,12 @@ Output :: struct {
 	// Of the benches, and how far down on one the player is, from 0 to 1.
 	seat_offer:                                   benches.Offer,
 	seated:                                       f64,
+	// Of the toilets, and how far both hands are in front of the player at a urinal, from 0 to 1.
+	fixture_offer:                                restroom.Offer,
+	relieved:                                     f64,
+	flows:                                        restroom.Flows,
+	water:                                        Water_Noise,
+	zipped:                                       bool, // Up or down, in this update.
 }
 
 World :: struct {
@@ -86,6 +93,7 @@ World :: struct {
 	controls:  Controls,
 	purchase:  Purchase,
 	sitting:   Sitting,
+	restroom:  Restroom,
 	kept:      [dynamic; vending.MOST_KEPT]Kept,
 	input:     Input,
 	output:    Output,
@@ -119,6 +127,7 @@ world_restart :: proc "contextless" (w: ^World) {
 	w.controls.crouch_toggle = false
 	purchase_init(&w.purchase)
 	w.sitting = {}
+	w.restroom = {}
 	w.kept = {}
 	player_halt(w)
 }
@@ -301,11 +310,13 @@ world_update :: proc "contextless" (w: ^World, dt, time: f64) {
 	p.pitch = damp(p.pitch, p.tilt, 25, dt)
 	wants_away := strafe != 0 || forward != 0
 	fetch_begin(w, wants_away)
-	p.crouch = damp(p.crouch, 1 if (input.crouch || bends_down(w.purchase)) && !streaming && w.sitting.stage == .None else 0, 4.5 if w.purchase.fetch.is_on else 10, dt)
+	p.crouch = damp(p.crouch, 1 if (input.crouch || bends_down(w.purchase)) && !streaming && w.sitting.stage == .None && w.restroom.visit.stage == .None else 0, 4.5 if w.purchase.fetch.is_on else 10, dt)
 
+	visited := w.restroom.visit.stage
 	rotation, traveled: f64
 	switch {
 	case w.sitting.stage != .None: rotation, traveled = sit(w, dt, wants_away)
+	case visited != .None:         rotation, traveled = relieve(w, dt, wants_away)
 	case w.purchase.fetch.is_on:   rotation, traveled = fetch(w, dt, wants_away)
 	case:                          rotation, traveled = walk(w, dt, strafe, forward)
 	}
@@ -362,4 +373,5 @@ world_update :: proc "contextless" (w: ^World, dt, time: f64) {
 	if out.offer != nil {
 		out.seat_offer = .None
 	}
+	restroom_update(w, dt, visited)
 }
