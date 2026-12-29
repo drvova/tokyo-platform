@@ -28,7 +28,9 @@ const PARTS = ['Leg', 'Foot', 'Anchor', 'Bracket', 'Rear_Arm', 'Front_Arm', 'Pad
   'Reader', 'Pan_Base',
   'Machine_Body', 'Machine_Header', 'Flap_Frame', 'Bin_Body', 'Tray_Side', 'Gutter', 'Truss_Chord', 'Pole_Foot', 'Truss_Head',
   'Board_Lamp', 'Cross_Arm', 'Pole_Box', 'Lantern_Cap', 'Lantern_Glass', 'Arch_Pier', 'Stop_Housing', 'Nosing', 'Parapet_Cap',
-  'Exit_Case', 'End_Post'];
+  'Exit_Case', 'End_Post',
+  'Ticket_Body', 'Ticket_Shelf', 'Fence_Bar', 'Lens_Hood', 'Ladder', 'Relay_Case', 'Cable_Box', 'Pipe_Hanger', 'Corner_Guard', 'Curb',
+  'Balcony_Slab', 'Balcony_Wall', 'Balcony_Rail', 'Balcony_Post', 'Parapet', 'Roof_Trim', 'Story_Band', 'Window_Trim'];
 const CODE = `
 _rim = [(-0.478,0.028), (0.478,0.028), (0.478,0.056,0.008), (0.385,0.056,0.02), (0.33,0.085,0.03), (0.285,0.155,0.06), (0.325,0.235,0.05), (0.45,0.277,0.012), (0.45,0.301), (-0.45,0.301), (-0.45,0.277,0.012), (-0.325,0.235,0.05), (-0.285,0.155,0.06), (-0.33,0.085,0.03), (-0.385,0.056,0.02), (-0.478,0.056,0.008)]
 _opening = [(-0.232,0.088,0.025), (0.232,0.088,0.025), (0.212,0.155,0.05), (0.245,0.238,0.02), (-0.245,0.238,0.02), (-0.212,0.155,0.05)]
@@ -153,6 +155,24 @@ Nosing = extrude2d([(-0.025,-0.03), (-0.019,-0.03), (-0.019,-0.002), (0.024,-0.0
 Parapet_Cap = extrude2d(fillet2d([(-0.0785,-0.034,0.005), (0.0785,-0.034,0.005), (0.0785,0.034,0.025), (-0.0785,0.034,0.025)], segs=4), -1.095, 1.095, plane="yz") | smooth(angle=40)
 Exit_Case = extrude2d(rect2d(2.1, 0.55, r=0.035, segs=4), -0.08, 0.08) | bevel(top_rim, 0.008) | bevel(bottom_rim, 0.008) | rot(90,0,0) | smooth(angle=35)
 End_Post = extrude2d(rect2d(0.077, 0.077, r=0.014, segs=3), 0, 1.132) | bevel(top_rim, 0.01) | add(extrude2d(rect2d(0.161, 0.193, r=0.02, segs=2), 0, 0.03)) | add(cyl(0.011, 0.018, segs=6, z0=0.026), at=[(-0.06,-0.076,0), (0.06,-0.076,0), (-0.06,0.076,0), (0.06,0.076,0)]) | smooth(angle=35)
+Ticket_Body = extrude2d(rect2d(0.92, 0.4, r=0.03, segs=4), -0.9, 0.9) | bevel(top_rim, 0.02) | cut(box(0.012, 0.012, 1.5), at=[(-0.46,0.1,-0.05), (0.46,0.1,-0.05)]) | smooth(angle=35)
+Ticket_Shelf = extrude2d(fillet2d([(-0.07,-0.025,0.004), (0.045,-0.025,0.012), (0.07,-0.005,0.01), (0.07,0.025,0.012), (-0.07,0.025,0.004)], segs=4), -0.44, 0.44, plane="yz") | rot(0,0,180) | smooth(angle=40)
+Fence_Bar = extrude2d(rect2d(0.025, 0.052, r=0.009, segs=3), -0.345, 0.345) | smooth(angle=40)
+Lens_Hood = revolve([(0.146,0), (0.161,0), (0.161,0.16), (0.151,0.16)], segs=20) | cut(cyl(0.148, 1, segs=20)) | cut(box(0.5, 0.2, 0.2), at=(0,-0.19,0.13)) | rot(90,0,0) | smooth(angle=35)
+Ladder = union([extrude2d(rect2d(0.052, 0.053, r=0.01, segs=2), -1.6695, 1.6695) | move(s*0.204,0,0) for s in [-1,1]]) | add(cyl(0.017, 0.42, segs=8, axis=x), at=[(0,0,-1.507+0.279*i) for i in range(12)]) | smooth(angle=35)
+Relay_Case = extrude2d(rect2d(1.168, 0.735, r=0.02, segs=2), -0.6, 0.56) | add(extrude2d(rect2d(1.341, 0.91, r=0.03, segs=2), -1.047, -0.548) | bevel(top_rim, 0.03)) | add(extrude2d(rect2d(1.26, 0.847, r=0.03, segs=2), 0.55, 0.652) | bevel(top_rim, 0.025)) | cut(box(0.34, 0.03, 0.02), at=[(x,y,0.3-0.05*i) for x in [-0.28,0.28] for y in [-0.3675,0.3675] for i in range(4)]) | smooth(angle=35)
+Cable_Box = extrude2d(rect2d(0.314, 0.516, r=0.02, segs=2), -0.108, 0.108) | bevel(top_rim, 0.015) | smooth(angle=35)
+Pipe_Hanger = extrude2d([(-0.0225,-0.012), (0.0225,-0.012), (0.0225,0.012), (0.0175,0.012), (0.0175,-0.006), (-0.0175,-0.006), (-0.0175,0.012), (-0.0225,0.012)], -0.165, 0.165, plane="yz") | add(cyl(0.006, 0.15, segs=6, z0=-0.01), at=(-0.15,0,0)) | add(cyl(0.012, 0.012, segs=6, z0=-0.02), at=(-0.15,0,0)) | smooth(angle=30)
+Corner_Guard = extrude2d(rect2d(0.07, 1, r=0.012, segs=3), -0.006, 0.006) | bevel(top_rim, 0.003) | add(cyl(0.008, 0.016, segs=8), at=[(0,-0.44,0), (0,0,0), (0,0.44,0)]) | rot(90,0,0) | smooth(angle=35)
+Curb = extrude2d(fillet2d([(-0.72,-0.07,0), (0.72,-0.07,0), (0.72,0.07,0.04), (0.56,0.07,0), (0.55,0.06,0), (0.54,0.07,0), (-0.54,0.07,0), (-0.55,0.06,0), (-0.56,0.07,0), (-0.72,0.07,0.04)], segs=3), -139, 139, plane="xz") | smooth(angle=35)
+Balcony_Slab = extrude2d([(-0.5775,-0.105), (0.5,-0.105), (0.51,-0.09), (0.53,-0.09), (0.54,-0.105), (0.5775,-0.105), (0.5775,0.09), (0.5625,0.105), (-0.5775,0.105)], -0.5, 0.5, plane="yz") | rot(0,0,180) | smooth(angle=30)
+Balcony_Wall = extrude2d([(-0.0575,-0.42), (0.0575,-0.42), (0.0575,-0.33), (0.045,-0.32), (0.045,0.32), (0.0575,0.33), (0.0575,0.42), (-0.0575,0.42)], -0.5, 0.5, plane="yz") | rot(0,0,180) | smooth(angle=30)
+Balcony_Rail = extrude2d(fillet2d([(-0.035,-0.03,0.01), (0.035,-0.03,0.01), (0.035,0.03,0.025), (-0.035,0.03,0.025)], segs=3), -0.5, 0.5, plane="yz") | smooth(angle=40)
+Balcony_Post = extrude2d(rect2d(0.06, 0.059, r=0.01, segs=2), -0.545, 0.545) | add(box(0.1, 0.075, 0.05), at=[(0,0.012,-0.5), (0,0.012,0.46)]) | smooth(angle=35)
+Parapet = extrude2d([(-0.085,-0.27), (0.085,-0.27), (0.085,0.15), (0.11,0.165), (0.11,0.25), (0.09,0.27), (-0.085,0.27)], -0.5, 0.5, plane="yz") | rot(0,0,180) | smooth(angle=30)
+Roof_Trim = extrude2d([(-0.11,-0.0395), (0.11,-0.0395), (0.125,-0.03), (0.125,0.02), (0.1,0.0395), (-0.11,0.0395)], -0.5, 0.5, plane="yz") | rot(0,0,180) | smooth(angle=30)
+Story_Band = extrude2d([(-0.155,-0.125), (0.1,-0.125), (0.115,-0.05), (0.155,-0.035), (0.155,0.08), (0.14,0.095), (-0.155,0.125)], -0.5, 0.5, plane="yz") | rot(0,0,180) | smooth(angle=30)
+Window_Trim = extrude2d([(-0.14,-0.04), (0.12,-0.04), (0.14,-0.025), (0.14,0.02), (0.12,0.035), (-0.14,0.04)], -0.5, 0.5, plane="yz") | rot(0,0,180) | smooth(angle=30)
 `;
 
 // The moulded seat as a cage that Sculta rounds: a closed side profile swept across a shallow bowl, with
@@ -213,7 +233,7 @@ if (!ok) {
   throw new Error(text);
 }
 // A profile that ends before the axis is filled up to it, so that a ring needs its opening cut.
-for (const ring of ['Button_Ring', 'Clock_Rim', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Strap', 'Headlight', 'Pole_Band', 'Leaf_Frame', 'Leaf_Gasket', 'Poster_Frame', 'Flap_Frame']) {
+for (const ring of ['Button_Ring', 'Clock_Rim', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Strap', 'Headlight', 'Pole_Band', 'Leaf_Frame', 'Leaf_Gasket', 'Poster_Frame', 'Flap_Frame', 'Lens_Hood']) {
   if (session.invariants(ring).genus !== 1) {
     throw new Error(`${ring} is closed`);
   }

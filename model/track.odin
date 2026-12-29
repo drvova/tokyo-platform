@@ -110,7 +110,7 @@ equipment :: proc(group: ^Node, side: f64) {
 		box(group, OIL, x, -1.179, z + .05, .391, .009, .018)
 		if i % 3 == 0 {
 			ex := 7.166 * side
-			box(group, AGED, ex, -1.267, z, .314, .216, .516)
+			put(group, carving(.Cable_Box), AGED, {ex, -1.267, z})
 			put(group, carving(.Track_Box), CAB, {ex, -1.122, z})
 			box(group, YELLOW, ex, -1.009, z, .144, .009, .257)
 			for s in ([?]f64{-1, 1}) {
@@ -162,9 +162,7 @@ build_track :: proc(group: ^Node) {
 				box(group, STEEL, -1.125, -1.03, az, .511, .046, .078)
 			}
 			if j % 19 == 2 {
-				box(group, STEEL, -2.81, -1.177, az, 1.341, .499, .91)
-				box(group, CAB, -2.81, -.38, az, 1.168, 1.143, .735)
-				box(group, STEEL, -2.81, .229, az, 1.26, .086, .847)
+				put(group, carving(.Relay_Case), CAB, {-2.81, -.38, az})
 				box(group, OIL, -2.81, -.38, az + side * .37, .018, 1.048, .021)
 				for dx in ([?]f64{-.047, .047}) {
 					box(group, HEAD, -2.81 + dx, -.417, az + side * .385, .021, .137, .051)

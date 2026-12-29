@@ -86,7 +86,7 @@ gates :: proc(g: ^Node, dice: ^Random) {
 		}
 		o.position -= truss.position
 		add(truss, o)
-		if o.scale.y == .69 && o.scale.x < .05 && random(dice) < .32 {
+		if o.geometry == carving(.Fence_Bar) && random(dice) < .32 {
 			o.hidden = random(dice) <= .52
 			o.angles.z = (random(dice) - .5) * .58
 		}

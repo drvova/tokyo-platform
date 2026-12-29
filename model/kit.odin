@@ -169,6 +169,25 @@ Carving :: enum {
 	Parapet_Cap,
 	Exit_Case,
 	End_Post, // It stands on the origin.
+	Ticket_Body,
+	Ticket_Shelf,
+	Fence_Bar,
+	Lens_Hood, // Its back is at the origin.
+	Ladder,
+	Relay_Case,
+	Cable_Box,
+	Pipe_Hanger, // It hangs from its end at -x.
+	Corner_Guard,
+	Curb,
+	// One meter along x, to be stretched that way alone.
+	Balcony_Slab,
+	Balcony_Wall,
+	Balcony_Rail,
+	Balcony_Post, // As it is.
+	Parapet,
+	Roof_Trim,
+	Story_Band,
+	Window_Trim,
 }
 
 STONES :: 8

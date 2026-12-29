@@ -132,7 +132,7 @@ fixed_panel :: proc(g: ^Node, n: int, art: Art) {
 		sheet(g, art.notice, 2.5, 1.058, .117, .434, .113)
 	} else {
 		for i in -5 ..= 5 {
-			box(g, INOX, 2.5 + f64(i) * .14, .57, -.003, .025 if i != 0 else .049, .69, .052)
+			put(g, carving(.Fence_Bar), INOX, {2.5 + f64(i) * .14, .57, -.003}).scale.x = 1 if i != 0 else 1.96
 		}
 	}
 }

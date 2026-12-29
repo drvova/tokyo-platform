@@ -155,11 +155,10 @@ fittings :: proc(g: ^Node) {
 		}
 		for z := stairs.BOTTOM - .7; z > BACK; z -= 1.3 {
 			x := s * (CONCOURSE_HALF_WIDTH - .185)
-			box(g, STEEL, x, HEIGHT - .145, z, .33, .012, .045)
-			rod(g, STEEL, x - s * .15, HEIGHT - .145, z, x - s * .15, HEIGHT, z, .006)
+			put(g, carving(.Pipe_Hanger), STEEL, {x, HEIGHT - .145, z}, {0, 0 if s > 0 else math.PI, 0})
 		}
 		// Steel on the corners that people brush past.
-		box(g, STEEL, s * 1.055, .62, stairs.BOTTOM - .008, .07, 1, .012)
+		put(g, carving(.Corner_Guard), STEEL, {s * 1.055, .62, stairs.BOTTOM - .008}, {0, math.PI, 0})
 		rod(g, STEEL, s * (CONCOURSE_HALF_WIDTH - .06), .92, stairs.BOTTOM - .3, s * (CONCOURSE_HALF_WIDTH - .06), .92, -23, .02, 10)
 	}
 	for z in ([?]f64{-24.4, -29.4, -34.6}) {
@@ -176,9 +175,9 @@ ticket_machines :: proc(g: ^Node) {
 	screen := label(.Ticket_Machine, .9)
 	for machine in vending.ticket_machines {
 		m := group(g, machine.position.x, 0, machine.position.z, machine.side * math.PI / 2)
-		slab(m, PANEL, 0, .98, .2, WIDTH, 1.8, .4, .02)
+		put(m, carving(.Ticket_Body), PANEL, {0, .98, .2})
 		box(m, DARK, 0, .04, .19, WIDTH - .06, .08, .36)
-		slab(m, STEEL, 0, 1.02, .43, WIDTH - .04, .05, .14, .015)
+		put(m, carving(.Ticket_Shelf), STEEL, {0, 1.02, .43})
 		put(m, carving(.Screen), DARK, {-.1, 1.38, .4})
 		sheet(m, screen, -.1, 1.38, .406, .54, .405)
 		// Notes, cards and coins, then the tray that tickets fall into.

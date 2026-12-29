@@ -202,7 +202,7 @@ build_streets :: proc(scene: ^Node) {
 		viaduct(scene, notice, outer)
 		distribution(scene, outer + side * 2, rand)
 		for lane in ([?]f64{-1, 1}) {
-			box(scene, CURB, center + lane * 4.1, -7.443, 0, 1.44, .14, 278)
+			put(scene, carving(.Curb), CURB, {center + lane * 4.1, -7.443, 0})
 			box(scene, IVORY, center + lane * 3.05, -7.485, 0, .132, .02, 278)
 		}
 		for z := -117.0; z < 120; z += 9 {

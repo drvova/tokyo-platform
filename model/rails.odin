@@ -132,26 +132,22 @@ signal :: proc(scene: ^Node, plates: ^Material, s: Signal, index: int) {
 	g := group(scene, s.x, 0, s.z, 0 if s.faces_north else math.PI)
 	LAMPS := [?]Paint{{0xff2411, .2, .08, 10}, {0xffac17, .2, .08, 8}, {0x2ff2a3, .2, .08, 6}}
 	UNLIT :: Paint{0x151c1d, .17, .36, 0}
-	box(g, POLE, 0, -1.147, 0, .528, .672, .537)
+	put(g, carving(.Pole_Foot), POLE, {0, -1.147, 0}).scale = {1.2, 1.1, 1.1}
 	rod(g, SHELL, 0, -.992, 0, 0, 2.702, 0, .084, 12)
 	rod(g, DARK, -.09, -1.24, 0, -.09, 2.417, 0, .025)
 	for y in ([?]f64{-.62, .521, 1.42, 2.491}) {
 		rod(g, ANGLE_IRON, 0, y, 0, 0, y + .065, 0, .143)
 	}
 	for side in ([?]f64{-1, 1}) {
-		box(g, ALLOY, .204 * side, .751, -.297, .052, 3.339, .053)
 		for y in ([?]f64{.362, 1.937}) {
 			rod(g, ANGLE_IRON, 0, y, 0, .204 * side, y, -.297, .026)
 		}
 	}
-	for i in 0 ..< 12 {
-		h := -.756 + f64(i) * .279
-		rod(g, ANGLE_IRON, -.204, h, -.297, .204, h, -.297, .017)
-	}
+	put(g, carving(.Ladder), ALLOY, {0, .751, -.297})
 	put(g, carving(.Signal_Head), DARK, {0, 2.235, .239})
 	for i in 0 ..< 3 {
 		y := 1.878 + f64(i) * .356
-		rod(g, SHELL, 0, y, .405, 0, y, .452, .161, 20)
+		put(g, carving(.Lens_Hood), SHELL, {0, y, .405})
 		rod(g, DARK, 0, y, .446, 0, y, .478, .146, 20)
 		rod(g, LAMPS[i] if i == s.lamp else UNLIT, 0, y, .469, 0, y, .487, .109, 20)
 	}

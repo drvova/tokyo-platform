@@ -34,6 +34,11 @@ City :: struct {
 	next_board:                                        int,
 }
 
+// Of a part that is modeled one meter wide.
+strip :: proc(g: ^Node, part: Carving, paint: Paint, y, z, w: f64) {
+	put(g, carving(part), paint, {0, y, z}).scale.x = w
+}
+
 billboard :: proc(city: ^City, g: ^Node, w: f64, h: f64, index: int) {
 	width := min(9, w * .92)
 	height := width * .25
@@ -72,12 +77,12 @@ equipment :: proc(rand: ^Random, g: ^Node, w: f64, d: f64, h: f64, style: int) {
 balcony :: proc(rand: ^Random, g: ^Node, w: f64, bays: int, y: f64, story: f64, style: int) {
 	// End the slab at the facade plane so its ends never cover the side walls.
 	DEPTH :: 1.155
-	box(g, walls[style], 0, y + .05, DEPTH / 2, w, .21, DEPTH)
-	box(g, GLASS if style == 0 || style == 2 else walls[style], 0, y + .68, 1.105, w, .84, .115)
-	box(g, SILVER, 0, y + 1.24, 1.1, w + .06, .06, .07)
+	strip(g, .Balcony_Slab, walls[style], y + .05, DEPTH / 2, w)
+	strip(g, .Balcony_Wall, GLASS if style == 0 || style == 2 else walls[style], y + .68, 1.105, w)
+	strip(g, .Balcony_Rail, SILVER, y + 1.24, 1.1, w + .06)
 	for k in 0 ..= bays {
 		x := (f64(k) / f64(bays) - .5) * w
-		box(g, RAILING, x, y + .72, 1.165, .06, 1.09, .059)
+		put(g, carving(.Balcony_Post), RAILING, {x, y + .72, 1.165})
 		if k == 0 || k == bays {
 			box(g, walls[style], x, y + story / 2, .54, .15, story, 1.14)
 		} else {
@@ -113,8 +118,8 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 	panel(g, city.facades, style * 8 + 7, 0, h / 2, -d, w, h, math.PI)
 	box(g, ROOF, 0, h + .045, -.5 * d, w + .45, .21, d + .38)
 	if detailed {
-		box(g, walls[style], 0, h + .33, .02, w + .1, .54, .17)
-		box(g, METAL, 0, h + .59, .02, w + .17, .079, .22)
+		strip(g, .Parapet, walls[style], h + .33, .02, w + .1)
+		strip(g, .Roof_Trim, METAL, h + .59, .02, w + .17)
 		if random(rand) < .91 {
 			equipment(rand, g, w, d, h, style)
 		}
@@ -154,8 +159,8 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 			if terrace && floor > 0 {
 				balcony(rand, g, w, bays, y, story, style)
 			} else {
-				box(g, walls[4] if style == 4 else ROOF, 0, y + .17, .12, w + .2, .25, .31)
-				box(g, SILVER, 0, y + story - .38, .11, w + .12, .08, .28)
+				strip(g, .Story_Band, walls[4] if style == 4 else ROOF, y + .17, .12, w + .2)
+				strip(g, .Window_Trim, SILVER, y + story - .38, .11, w + .12)
 			}
 		}
 	}
