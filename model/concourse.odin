@@ -135,12 +135,14 @@ toilets :: proc(g: ^Node) {
 	for s, i in ([?]f64{-1, 1}) {
 		box(t, PANEL, s * (TOILETS_WIDTH / 2 + .02), TOILETS_HEIGHT / 2, -DEPTH / 2, .04, TOILETS_HEIGHT, DEPTH)
 		door := Paint{0x35648f, .42, .06, 0} if i == 0 else Paint{0xa8463c, .42, .06, 0}
-		x := s * .23
+		x := s * .25
 		slab(back, door, x, 1, .02, .4, 2, .05, .006)
 		put(back, carving(.Handle), STEEL, {x + s * .14, 1, .06})
 		box(back, DARK, x, 2.03, .015, .46, .05, .05)
 		face(back, signs, s * .69, 1.12, .006, .44, 1.056, i, 2, 1)
 	}
+	box(back, PANEL, 0, TOILETS_HEIGHT / 2, .2, .07, TOILETS_HEIGHT, .4)
+	box(back, STEEL, 0, TOILETS_HEIGHT / 2, .402, .076, TOILETS_HEIGHT, .01)
 	rod(t, TUBE, -.7, TOILETS_HEIGHT - .04, -.3, .7, TOILETS_HEIGHT - .04, -.3, .016, 10)
 	shine(g, {TOILETS - .7, TOILETS_HEIGHT - .06, stairs.BOTTOM + .3}, {TOILETS + .7, TOILETS_HEIGHT - .06, stairs.BOTTOM + .3}, {.5, .52, .5}, 2)
 	slab(t, DARK, 0, TOILETS_HEIGHT + .22, .05, 1.76, .36, .09, .01)
@@ -186,10 +188,14 @@ screens :: proc(g: ^Node) {
 	Place :: struct {
 		x, z, yaw: f64,
 	}
-	for at in ([?]Place{{-2.4, BACK, 0}, {2.4, BACK, 0}, {1.85, stairs.BOTTOM, math.PI}, {2.9, stairs.BOTTOM, math.PI}}) {
+	for at, i in ([?]Place{{-2.4, BACK, 0}, {2.4, BACK, 0}, {1.85, stairs.BOTTOM, math.PI}, {2.9, stairs.BOTTOM, math.PI}}) {
 		s := group(g, at.x, 1.52, at.z, at.yaw)
 		slab(s, DARK, 0, 0, .05, WIDTH + .07, HEIGHT + .07, .1, .012)
-		sheet(s, picture, 0, 0, .102, WIDTH, HEIGHT)
+		front := sheet(s, picture, 0, 0, .102, WIDTH, HEIGHT)
+		// Those next to each other do not show the same.
+		for &uv in front.geometry.uvs {
+			uv.x += f32(i)
+		}
 	}
 }
 

@@ -155,9 +155,9 @@ locker_sign :: proc(c: Canvas, _: ^Random) {
 	rect(c, WHITE, 26, 20, 66, 68, 8)
 	rect(c, 0x1b4f8cff, 36, 30, 46, 48, 4)
 	rect(c, WHITE, 66, 50, 8, 14)
-	centered(c, "コインロッカー", 340, 56, 60, WHITE)
-	centered(c, "Coin Lockers", 680, 56, 44, WHITE)
-	centered(c, "¥400–", 920, 56, 44, 0xffe06bff)
+	centered(c, "コインロッカー", 318, 56, 56, WHITE)
+	centered(c, "Coin Lockers", 690, 56, 40, WHITE)
+	centered(c, "¥400–", 920, 56, 42, 0xffe06bff)
 }
 
 @(private)
