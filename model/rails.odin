@@ -2,6 +2,7 @@
 package model
 
 import "core:math"
+import "core:math/linalg"
 
 SHELL :: Paint{0x898a81, .65, .36, 0}
 ANGLE_IRON :: Paint{0x59554d, .72, .44, 0}
@@ -44,11 +45,10 @@ portal :: proc(g: ^Node, z: f64, near: bool) {
 		rod(g, ALLOY, x, 5.914, z, 6.651 * side, 6.562, z, .021)
 		for line_x in ([?]f64{6.723, 7.58}) {
 			lx := line_x * side
-			rod(g, ENAMEL, lx, 6.6, z, lx, 6.843, z, .046)
 			if near {
-				for y in ([?]f64{6.664, 6.75, 6.8}) {
-					rod(g, ENAMEL, lx, y, z, lx, y + .033, z, .089, 9)
-				}
+				put(g, carving(.Line_Post), ENAMEL, {lx, 6.6, z})
+			} else {
+				rod(g, ENAMEL, lx, 6.6, z, lx, 6.843, z, .046)
 			}
 		}
 		if !near {
@@ -56,7 +56,7 @@ portal :: proc(g: ^Node, z: f64, near: bool) {
 		}
 		box(g, RUST, x, -.845, z, .342, .07, .344)
 		for y in ([?]f64{-.62, 1.82, 3.45, 4.31}) {
-			rod(g, ANGLE_IRON, x, y, z, x, y + .052, z, .166, 12)
+			put(g, carving(.Pole_Band), ANGLE_IRON, {x, y + .026, z})
 		}
 		rod(g, DARK, x - side * .164, -.86, z, x - side * .164, 4.312, z, .026)
 		for k in 0 ..< 15 {
@@ -66,7 +66,7 @@ portal :: proc(g: ^Node, z: f64, near: bool) {
 			rod(g, ANGLE_IRON, outer, h - .026, z, outer, h + .031, z, .022)
 		}
 		box(g, DARK, x - side * .151, .198, z, .067, .831, .319)
-		box(g, SHELL, x - side * .206, .205, z, .094, .807, .284)
+		put(g, carving(.Pole_Cabinet), SHELL, {x - side * .206, .205, z}, {0, math.PI if side > 0 else 0, 0})
 		box(g, ALLOY, x - side * .228, .607, z, .183, .034, .376)
 	}
 }
@@ -74,22 +74,18 @@ portal :: proc(g: ^Node, z: f64, near: bool) {
 suspension :: proc(g: ^Node, x: f64, side: f64, z: f64, near: bool) {
 	mx := 8.03 * side
 	rod(g, ALLOY, x, 5.028, z, x, 5.631, z, .028)
-	rod(g, ENAMEL, x, 5.152, z, x, 5.484, z, .054)
 	if near {
-		for i in 0 ..< 5 {
-			y := 5.172 + f64(i) * .065
-			rod(g, ENAMEL, x, y, z, x, y + .026, z, .105, 10)
-		}
+		put(g, carving(.Insulator), ENAMEL, {x, 5.152, z})
+	} else {
+		rod(g, ENAMEL, x, 5.152, z, x, 5.484, z, .054)
 	}
 	rod(g, ALLOY, mx, 4.42, z, x + side * .385, 4.13, z, .038)
 	rod(g, ALLOY, mx, 3.3, z, x + side * .785, 4.2, z, .027)
 	rod(g, ANGLE_IRON, x + side * .422, 4.139, z, x, 4, z, .023)
 	box(g, ANGLE_IRON, x, 4.021, z, .074, .049, .116)
 	if near {
-		for i in 0 ..< 4 {
-			j := .244 + f64(i) * .073
-			rod(g, ENAMEL, mx - side * j, 4.42 - j * .171, z, mx - side * (j + .04), 4.42 - (j + .04) * .171, z, .089)
-		}
+		SLOPE :: .171
+		put(g, carving(.Line_Post), ENAMEL, {mx - side * .24, 4.42 - .24 * SLOPE, z}).aim = upright_to(linalg.normalize([3]f64{-side, -SLOPE, 0}))
 	}
 }
 
@@ -158,16 +154,12 @@ signal :: proc(scene: ^Node, plates: ^Material, s: Signal, index: int) {
 		h := -.756 + f64(i) * .279
 		rod(g, ANGLE_IRON, -.204, h, -.297, .204, h, -.297, .017)
 	}
-	slab(g, DARK, 0, 2.235, .239, .566, 1.256, .361, .18)
+	put(g, carving(.Signal_Head), DARK, {0, 2.235, .239})
 	for i in 0 ..< 3 {
 		y := 1.878 + f64(i) * .356
 		rod(g, SHELL, 0, y, .405, 0, y, .452, .161, 20)
 		rod(g, DARK, 0, y, .446, 0, y, .478, .146, 20)
 		rod(g, LAMPS[i] if i == s.lamp else UNLIT, 0, y, .469, 0, y, .487, .109, 20)
-		for j in -3 ..= 3 {
-			theta := f64(j) * .368
-			box(g, DARK, math.sin(theta) * .161, y + math.cos(theta) * .156, .569, .064, .013, .28, 0, 0, -theta)
-		}
 	}
 	box(g, DARK, 0, 1.416, .101, .309, .251, .053)
 	face(g, plates, 0, 1.416, .129, .303, .247, index, len(signals), 1)

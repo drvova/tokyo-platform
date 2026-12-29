@@ -28,23 +28,16 @@ bed :: proc(group: ^Node, mat: ^Material, x: f64, z: f64, w: f64, d: f64, y: f64
 	put(group, geometry, mat, {x, y, z}, {-math.PI / 2, 0, 0})
 }
 
-// Rails are rolled in several profiles. The wear band alone is reflective.
+// The wear band alone is reflective.
 rails :: proc(group: ^Node, x: f64) {
 	GAUGE :: 1.067
 	for direction in ([?]f64{-1, 1}) {
 		center := x + direction * (GAUGE / 2 + .034)
-		box(group, STEEL, center, -1.109, 0, .069, .018, 360)
-		box(group, HEAD, center, -1.099, 0, .063, .004, 360)
-		box(group, RUST, center, -1.131, 0, .064, .026, 360)
-		box(group, RUST, center, -1.194, 0, .018, .104, 360)
-		box(group, OIL, center, -1.247, 0, .095, .019, 360)
-		box(group, RUST, center, -1.258, 0, .144, .016, 360)
+		put(group, carving(.Rail), RUST, {center, -1.266, 0})
+		box(group, HEAD, center, -1.099, 0, .056, .004, 360)
 		for i in -5 ..= 5 {
 			z := 12.5 * f64(i) + 4.5
-			box(group, STEEL, center, -1.194, z, .047, .079, .67)
-			for j in -2 ..= 2 {
-				rod(group, OIL, center - .036, -1.19, z + f64(j) * .128, center + .036, -1.19, z + f64(j) * .128, .019, 6)
-			}
+			put(group, carving(.Fishplate), STEEL, {center, -1.189, z})
 		}
 	}
 }
@@ -69,12 +62,8 @@ sleepers :: proc(group: ^Node, x: f64) {
 		}
 		for direction in ([?]f64{-1, 1}) {
 			base := x + direction * .5675
-			box(group, OIL, base, -1.274, z, .325, .024, .187)
-			for side in ([?]f64{-1, 1}) {
-				bx := base + side * .112
-				box(group, STEEL, bx - .025 * side, -1.236, z, .093, .023, .097, 0, 0, -.29 * side)
-				rod(group, RUST, bx, -1.244, z, bx, -1.207, z, .024, 6)
-			}
+			put(group, carving(.Rail_Seat), OIL, {base, -1.274, z})
+			put(group, carving(.Rail_Clips), STEEL, {base, -1.274, z})
 		}
 	}
 }
@@ -122,8 +111,7 @@ equipment :: proc(group: ^Node, side: f64) {
 		if i % 3 == 0 {
 			ex := 7.166 * side
 			box(group, AGED, ex, -1.267, z, .314, .216, .516)
-			box(group, CAB, ex, -1.11, z, .274, .164, .429)
-			box(group, STEEL, ex, -1.028, z, .309, .031, .459)
+			put(group, carving(.Track_Box), CAB, {ex, -1.122, z})
 			box(group, YELLOW, ex, -1.009, z, .144, .009, .257)
 			for s in ([?]f64{-1, 1}) {
 				rod(group, FLEX, ex, -1.113, z + s * .191, x, -1.133, z + s * .854, .022)
@@ -134,7 +122,7 @@ equipment :: proc(group: ^Node, side: f64) {
 		cx := 5.99 * side
 		z := f64(i) * 15 + 2
 		box(group, OIL, cx, -1.242, z, .51, .082, .451)
-		box(group, YELLOW, cx, -1.189, z, .483, .049, .414)
+		put(group, carving(.Beacon), YELLOW, {cx, -1.203, z})
 		box(group, CAB, cx, -1.161, z, .202, .012, .158)
 		for s in ([?]f64{-1, 1}) {
 			rod(group, FLEX, cx + .123 * s, -1.24, z, cx + .267 * s, -1.296, z + .416, .018)

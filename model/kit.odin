@@ -93,6 +93,22 @@ Carving :: enum {
 	Coupler,
 	Headlight,
 	Wiper, // The one at +x, turning around the origin.
+	// Of the track and what stands beside it, in meters.
+	Rail, // All of it, standing on the origin.
+	Fishplate, // Both of a joint, with the web of the rail between them.
+	Rail_Seat,
+	Rail_Clips, // Both of a seat, and around the same origin.
+	Beacon,
+	Track_Box,
+	Insulator, // It and the next stand on the origin.
+	Line_Post,
+	Pole_Band,
+	Pole_Cabinet, // Its door faces +x.
+	Signal_Head,
+	// Under the canopy.
+	Lamp_Housing, // The origin is at the rim of the reflector.
+	Post_Shoe,
+	Cabinet_Door,
 }
 
 STONES :: 8

@@ -24,10 +24,8 @@ station_post :: proc(root: ^Node, z: f64, band: ^Material, number: ^Material) {
 	slab(root, CREAM, 0, 1.92, z, .38, 3.61, .38, .017)
 	box(root, TEAL, 0, 1.679, z, .383, 1.54, .383)
 	box(root, Paint{0xb3cac5, .65, .1, 0}, 0, 1.684, z, .386, 1.346, .386)
-	box(root, IRON, 0, .29, z, .399, .27, .397)
+	put(root, carving(.Post_Shoe), IRON, {0, .29, z})
 	for s in ([?]f64{-1, 1}) {
-		box(root, IRON, s * .208, .27, z, .026, .234, .384)
-		box(root, IRON, s * .222, .187, z, .074, .058, .29)
 		for t in ([?]f64{-1, 1}) {
 			x := .226 * s
 			dz := .227 * t
@@ -50,7 +48,7 @@ station_post :: proc(root: ^Node, z: f64, band: ^Material, number: ^Material) {
 	if math.mod(z, 16) == 0 {
 		slab(root, WEB, 0, .83, z - .274, .309, .422, .148, .021)
 		box(root, RUBBER, 0, .83, z - .349, .298, .411, .006)
-		slab(root, CREAM, 0, .83, z - .359, .297, .408, .022, .01)
+		put(root, carving(.Cabinet_Door), CREAM, {0, .83, z - .359}, {0, math.PI, 0})
 		box(root, IRON, -.111, .82, z - .383, .023, .125, .026)
 		box(root, GALVANIZED, 0, .926, z - .373, .075, .029, .007)
 	}
@@ -61,10 +59,8 @@ lighting :: proc(root: ^Node, x: f64, z: f64, dim: bool) {
 		rod(root, IRON, x, 3.325, z + s * 1.045, x, 4.04, z + s * 1.045, .013)
 		box(root, WEB, x, 3.292, z + s * 1.045, .19, .1, .033)
 	}
-	box(root, IRON, x, 3.291, z, .131, .098, 2.717)
-	box(root, MILK, x, 3.237, z, .206, .032, 2.73)
+	put(root, carving(.Lamp_Housing), MILK, {x, 3.18, z})
 	for s in ([?]f64{-1, 1}) {
-		box(root, CREAM, x + s * .102, 3.213, z, .014, .064, 2.734, 0, 0, .32 * s)
 		for t in ([?]f64{-1, 1}) {
 			a := x + t * .045
 			rod(root, MILK if dim && t < 0 else LIGHT, a, 3.198, z + s * .043, a, 3.198, z + s * 1.313, .021, 10)
