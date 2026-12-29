@@ -118,7 +118,7 @@ RAISED :: bit_set[model.Artwork; u128]{
 	.Way_Out, .Column_Name, .Emergency_Stop, .Clock_Dial, .Ticket_Gates, .To_Platforms,
 	.Poster_Journey, .Poster_Noodles, .Poster_Festival, .Poster_Fares,
 	.Billboards, .Projecting_Signs, .Arch_Koenji, .Arch_Junjo,
-	.Shop_Sign, .Toilet_Sign, .Locker_Sign, .Ways_Out, .Ways_Up,
+	.Shop_Sign, .Toilet_Sign, .Locker_Sign,
 }
 
 // For the model to draw with.

@@ -46,7 +46,9 @@ shell :: proc(g: ^Node) {
 	LENGTH :: stairs.BOTTOM - BACK
 	MIDDLE :: (stairs.BOTTOM + BACK) / 2
 	WIDTH :: CONCOURSE_HALF_WIDTH * 2
-	floor := concrete("concrete_floor", 0xd3e2f7, .3, .16, sculpt(.Trowel)) // Waxed, so that the lamps show in it.
+	// Polished stone, in which the lamps show.
+	floor := new_material({tint = linear(0xb9b7ae), roughness = .24, scan = scan(.Metal, 29)})
+	JOINT :: Paint{0x77766f, .7, .05, 0}
 	tiles := new_material({
 		color_map     = File("wall-tiles"),
 		normal_map    = File("wall-tiles-normal"),
@@ -57,20 +59,29 @@ shell :: proc(g: ^Node) {
 		roughness     = 1,
 		scan          = scan(.Metal, 29),
 	})
-	// Bark or rock would make a cave of it.
 	ceiling := new_material({
 		tint      = linear(PANEL.color),
 		roughness = .7,
 		metalness = PANEL.metalness,
-		scan      = scan(.Mineral, 4),
+		scan      = scan(.Metal, 29),
 	})
 	box(g, DARK, 0, -.11, MIDDLE, WIDTH, .2, LENGTH)
 	paving(g, floor, 0, MIDDLE, WIDTH, LENGTH, 3.54)
+	TILE :: .6
+	for i in -6 ..= 6 {
+		box(g, JOINT, f64(i) * TILE, .0005, MIDDLE, .005, .002, LENGTH)
+	}
+	for z := stairs.BOTTOM - TILE; z > BACK; z -= TILE {
+		box(g, JOINT, 0, .0005, z, WIDTH, .002, .005)
+	}
 	box(g, ceiling, 0, HEIGHT + .05, MIDDLE, WIDTH, .1, LENGTH)
 	// Under the platform, over the last of the stairs.
 	box(g, ceiling, 0, HEIGHT + .085, (stairs.OPENING_END + stairs.BOTTOM) / 2, 1.94, .03, stairs.OPENING_END - stairs.BOTTOM)
 	for z := stairs.BOTTOM - 1.2; z > BACK; z -= 1.2 {
-		box(g, DARK, 0, HEIGHT - .001, z, WIDTH, .006, .03)
+		box(g, DARK, 0, HEIGHT - .001, z, WIDTH, .006, .014)
+	}
+	for i in -3 ..= 3 {
+		box(g, DARK, f64(i) * 1.2, HEIGHT - .001, MIDDLE, .014, .006, LENGTH)
 	}
 	for s in ([?]f64{-1, 1}) {
 		if s > 0 {
