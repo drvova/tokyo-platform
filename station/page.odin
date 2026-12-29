@@ -18,7 +18,7 @@ Elements :: struct {
 	stats_button, stats_switch, perf:    web.Value,
 	pixel_ratio, crouch, mute, progress: web.Value,
 	camera_status, retry, center_face:   web.Value,
-	offer, drink:                        web.Value,
+	offer, drink, keep:                  web.Value,
 	peek:                                f64, // The timer that hides the reflections again.
 }
 
@@ -53,6 +53,7 @@ page_init :: proc() {
 	s.center_face = kept("centerFace")
 	s.offer = kept("offer")
 	s.drink = kept("drink")
+	s.keep = kept("keep")
 
 	s.is_helping = true
 	set_class(s.body, "mobile", s.is_phone)
@@ -93,6 +94,8 @@ show :: proc(shows: ui.Shows) {
 	web.set(s.offer, "hidden", .Offer not_in shows)
 	set_class(s.body, "aiming", .Aim in shows)
 	web.set(s.drink, "hidden", .Drink not_in shows)
+	web.set(s.keep, "hidden", .Keep not_in shows)
+	web.set(s.keep, "disabled", .Keeps not_in shows)
 }
 
 // Tell why the station does not open, unless it is known already.

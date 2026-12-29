@@ -26,6 +26,7 @@ Material :: struct {
 	relief:                           f64, // Strength of `normal_map`.
 	depth:                            f64, // Meters that the red of `roughness_map` goes down. Zero for none.
 	cells:                            [2]f64, // The columns and rows of tiles in the maps, which the shader shuffles. Zero for none.
+	slides:                           f64, // Pictures next to each other in the maps, shown in turn. Zero for a single one.
 	cutoff:                           f64, // Alpha up to which there is a hole. Zero for none.
 	color_map, normal_map:            Texture,
 	roughness_map, metalness_map:     Texture,

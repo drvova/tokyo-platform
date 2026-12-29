@@ -95,7 +95,7 @@ stairwell :: proc(root: ^Node) {
 		y := -stairs.RISE * (f64(i) + 1)
 		z := stairs.TOP - stairs.RUN * (f64(i) + .5)
 		box(root, Paint{0x79766c, .65, .1, 0}, 0, y - .097, z, 2, .194, stairs.RUN)
-		box(root, STEEL, 0, y, z - .125, 1.994, .009, .048)
+		put(root, carving(.Nosing), STEEL, {0, y, z - .125}, {0, math.PI, 0})
 		box(root, CAUTION, 0, y + .004, z - .08, 1.994, .008, .033)
 		box(root, BLACK, 0, y + .003, z - .044, 1.994, .006, .031)
 	}
@@ -109,7 +109,7 @@ stairwell :: proc(root: ^Node) {
 		box(root, LEDGE, s * 1, -3.335, -20.4, .1, 3.13, 1.44)
 		for i in 0 ..< 13 {
 			z := -12.25 - .596 * f64(i)
-			box(root, OFFWHITE, s * 1.052, .501, z, .026, .815, .586)
+			put(root, carving(.Parapet_Panel), OFFWHITE, {s * 1.052, .501, z}, {0, s * math.PI / 2, 0})
 			box(root, STEEL, s * 1.05, .075, z, .05, .15, .596)
 		}
 		for y in ([?]f64{.87, 1.04}) {
@@ -119,29 +119,28 @@ stairwell :: proc(root: ^Node) {
 		rod(root, STEEL, s * .852, .91, -11.8, s * 1.022, .91, -11.996, .035, 14)
 		for i in 0 ..< 6 {
 			z := -12.03 - f64(i) * 1.52
-			rod(root, STEEL, s * 1.02, .04, z, s * 1.02, 1.04, z, .031)
+			put(root, carving(.Stair_Post), STEEL, {s * 1.02, .04, z})
 		}
 		for i in 0 ..< 7 {
 			z := -12.03 - f64(i) * 1.48
 			y := .91 + (z + 11.8) * .5147
-			rod(root, STEEL, s * .852, y, z, s * .852, y - .104, z, .018)
-			rod(root, STEEL, s * .852, y - .104, z, s * .977, y - .104, z, .018)
+			put(root, carving(.Rail_Bracket), STEEL, {s * .852, y, z}, {0, 0 if s > 0 else math.PI, 0})
 		}
-		// The parapet and the handrail, then what is left and right of them below.
+		// The parapet and the handrail, then the wall between the stairs and the toilets.
 		block(s * .945, -15.85, .23, 7.95, 1.1 - stairs.FLOOR, stairs.FLOOR)
-		width := CONCOURSE_HALF_WIDTH - stairs.CLEAR_HALF_WIDTH
+		WALL_END :: 1.16
 		length: f64 = stairs.TOP - stairs.BOTTOM
 		block(
-			s * (stairs.CLEAR_HALF_WIDTH + width / 2), stairs.TOP - length / 2,
-			width, length, stairs.CEILING - stairs.FLOOR, stairs.FLOOR,
+			s * (stairs.CLEAR_HALF_WIDTH + WALL_END) / 2, stairs.TOP - length / 2,
+			WALL_END - stairs.CLEAR_HALF_WIDTH, length, stairs.CEILING - stairs.FLOOR, stairs.FLOOR,
 		)
 	}
 	box(root, LEDGE, 0, .49, -19.72, 2.12, 1, .12)
-	box(root, STEEL, 0, 1, -19.72, 2.19, .068, .157)
+	put(root, carving(.Parapet_Cap), STEEL, {0, 1, -19.72})
 	block(0, -19.7125, 2.12, .225, 1.1)
 	block(0, stairs.OPENING_END - 17.2, 8.4, 34.4, -.01 - stairs.CEILING, stairs.CEILING)
 	exit := label(.Exit, .38)
-	box(root, BLACK, 0, 2.68, -11.79, 2.1, .55, .16)
+	put(root, carving(.Exit_Case), BLACK, {0, 2.68, -11.79})
 	raise(box(root, exit, 0, 2.68, -11.701, 2.05, .515, .012))
 	raise(box(root, exit, 0, -1.456, -19.315, 1.821, .466, .067))
 	for s in ([?]f64{-1, 1}) {

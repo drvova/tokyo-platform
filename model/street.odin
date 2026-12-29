@@ -62,25 +62,24 @@ distribution :: proc(scene: ^Node, x: f64, rand: ^Random) {
 		h := 5.4 + random(rand) * 1.7
 		near := abs(z) < 82
 		rod(scene, POLE, x, -7.5, z, x, h + .4, z, .148, 9)
-		box(scene, ARM, x, h, z + .16, 2.84, .12, .09)
-		box(scene, ARM, x, h - 2.69, z + .17, 2.17, .1, .1)
-		box(scene, ARM, x + .29, h - 4.18, z + .19, 1.15, .1, .09)
+		put(scene, carving(.Cross_Arm), ARM, {x, h, z + .16})
+		put(scene, carving(.Cross_Arm), ARM, {x, h - 2.69, z + .17}).scale.x = .764
+		put(scene, carving(.Cross_Arm), ARM, {x + .29, h - 4.18, z + .19}).scale.x = .405
 		for s in ([?]f64{-1, 1}) {
 			rod(scene, ARM, x, h - 1, z + .16, x + s * 1.16, h, z + .16, .035, 5)
 			if !near || random(rand) < .27 {
 				continue
 			}
 			tx := x + s * .63
-			rod(scene, TRANSFORMER, tx, h - 2.61, z, tx, h - 1.54, z, .36, 10)
-			rod(scene, ARM, tx, h - 1.55, z, tx, h - 1.45, z, .39, 10)
+			put(scene, carving(.Transformer), TRANSFORMER, {tx, h - 2.61, z})
 			for a in ([?]f64{-1, 1}) {
 				dx := a * .16
-				rod(scene, INSULATOR, tx + dx, h - 1.5, z, tx + dx, h - 1.27, z, .061, 6)
+				put(scene, carving(.Line_Post), INSULATOR, {tx + dx, h - 1.5, z}).scale = {.7, .95, .7}
 				rod(scene, LINE, tx + dx, h - 1.27, z, tx + dx * 2, h, z + .16, .017, 5)
 			}
 		}
 		if near {
-			box(scene, TRANSFORMER, x, h - 3.48, z + .27, .57, .53, .29)
+			put(scene, carving(.Pole_Box), TRANSFORMER, {x, h - 3.48, z + .27})
 			for i in 0 ..< 13 {
 				box(scene, ARM, x + RUNGS[i % 2] * 2, h - 5.2 + .36 * f64(i), z, .29, .033, .034)
 			}
@@ -92,7 +91,7 @@ distribution :: proc(scene: ^Node, x: f64, rand: ^Random) {
 			offset, dy, radius := expand_values(entry)
 			cx := x + offset
 			if dy > -3 {
-				rod(scene, INSULATOR, cx, h + dy - .23, z + .16, cx, h + dy, z + .16, .062)
+				put(scene, carving(.Line_Post), INSULATOR, {cx, h + dy - .23, z + .16}).scale = {.72, .95, .72}
 			}
 			last := previous.? or_continue
 			sag := .28 + radius * 11 + random(rand) * .18
@@ -122,14 +121,14 @@ viaduct :: proc(scene: ^Node, signal: ^Material, x: f64) {
 	box(scene, cast_, x - edge * .28, -1.965, 0, .39, .57, 360)
 	for z := -178.5; z < 180; z += 3 {
 		box(scene, cast_, x, -1.13, z, .3, 2.24, 2.983)
-		box(scene, CAP, x, 0, z, .346, .099, 2.985)
+		put(scene, carving(.Coping), CAP, {x, 0, z})
 		if abs(z) > 84 {
 			continue
 		}
 		for y in ([?]f64{-.8, -.98}) {
 			rod(scene, DARK, inner, y, z - 1.5, inner, y, z + 1.5, .04)
 		}
-		box(scene, IRON, x - edge * .22, -.88, z, .09, .42, .088)
+		put(scene, carving(.Pipe_Post), IRON, {x - edge * .22, -.88, z})
 		if math.mod((z - 1.5), 24) == 0 {
 			box(scene, IRON, x - edge * .2, -.49, z, .09, .38, .55)
 			box(scene, signal, x - edge * .252, -.49, z, .51, .31, .01, 0, -edge * math.PI / 2)
@@ -162,11 +161,11 @@ shopping_street :: proc(scene: ^Node) {
 		put(g, extruded_geometry(panel[:], .42), IVORY, {0, 0, .15})
 	for side in ([?]f64{-1, 1}) {
 		rod(g, STEEL, side * 3.92, -7.62, .29, side * 3.92, .72, .29, .158, 12)
-		box(g, RUST, side * 3.92, .71, .33, .72, 2.15, .82)
+		put(g, carving(.Arch_Pier), RUST, {side * 3.92, .71, .33})
 		box(g, RUST, side * 3.44, .82, .29, .64, .88, .57)
 		for x in ([?]f64{side * .57, side * 1.77}) {
-			box(g, STEEL, x, .252, .34, .42, .09, .39)
-			box(g, GLOW, x, .146, .34, .31, .22, .31)
+			put(g, carving(.Lantern_Cap), STEEL, {x, .3, .34})
+			put(g, carving(.Lantern_Glass), GLOW, {x, .146, .34})
 		}
 	}
 	rod(g, STEEL, -3.92, -.74, .28, 3.92, -.74, .28, .041)
@@ -203,7 +202,7 @@ build_streets :: proc(scene: ^Node) {
 		viaduct(scene, notice, outer)
 		distribution(scene, outer + side * 2, rand)
 		for lane in ([?]f64{-1, 1}) {
-			box(scene, CURB, center + lane * 4.1, -7.443, 0, 1.44, .14, 278)
+			put(scene, carving(.Curb), CURB, {center + lane * 4.1, -7.443, 0})
 			box(scene, IVORY, center + lane * 3.05, -7.485, 0, .132, .02, 278)
 		}
 		for z := -117.0; z < 120; z += 9 {
@@ -218,7 +217,7 @@ build_streets :: proc(scene: ^Node) {
 			px := center + side * 3.76
 			rod(scene, CHROME, px, -7.5, z, px, -.41, z, .081)
 			rod(scene, CHROME, px, -.53, z, px - side * 1.46, -.04, z, .055)
-			box(scene, CHROME, px - side * 1.49, -.08, z, .74, .16, .37)
+			put(scene, carving(.Street_Lamp), CHROME, {px - side * 1.49, -.08, z}, {0, 0 if side > 0 else math.PI, 0})
 			box(scene, LAMP, px - side * 1.49, -.17, z, .625, .068, .33)
 			tree(scene, rand, crown, px, -7.36, z + 5.4, 6.61 + random(rand) * 3.14)
 		}

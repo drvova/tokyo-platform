@@ -110,10 +110,8 @@ underframe :: proc(g: ^Node, wreck: ^Wreck, car: int) {
 	for base in ([?]f64{-6.65, 6.65}) {
 		for t in ([?]f64{-1, 1}) {
 			z := base + t * .978
-			rod(g, IRON, -.883, -.695, z, .883, -.695, z, .096, 10)
+			put(g, carving(.Wheelset), SCALE, {0, -.695, z})
 			for d in ([?]f64{-1, 1}) {
-				rod(g, SCALE, d * .498, -.695, z, d * .631, -.695, z, .41, 18)
-				rod(g, IRON, d * .632, -.695, z, d * .677, -.695, z, .303, 16)
 				rod(g, RUST, d * .79, -.695, z, d * .926, -.695, z, .137, 10)
 				box(g, IRON, d * .849, -.584, z, .197, .269, .351)
 			}

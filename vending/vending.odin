@@ -28,8 +28,9 @@ CANS :: bit_set[Drink]{.Black_Coffee, .Coffee}
 // Of what is sold, which stands on its own Y = 0.
 BOTTLE_HEIGHT :: .201
 CAN_HEIGHT    :: .14
-// Where a hand holds it.
+// Where a hand holds it, and how high that is.
 DRINK_RADIUS  :: .032
+DRINK_GRIP    :: .085
 
 // The outside of a bottle without its cap, from the ground up: how high and how wide it is.
 @(rodata)
@@ -95,11 +96,12 @@ machines := [?]Machine{
 	{{-3.25, stairs.FLOOR, -24.72}, 1, false},
 }
 
-// Those by the gates, which top up the card that pays for the drinks.
+// Those by the gates, which top up the card that pays for the drinks. The one on the left settles fares.
 @(rodata)
 ticket_machines := [?]Machine{
 	{{3.7, stairs.FLOOR, -30.52}, -1, false},
 	{{3.7, stairs.FLOOR, -29.58}, -1, false},
+	{{-3.7, stairs.FLOOR, -30.55}, 1, false},
 }
 // How wide, how high and how far before its middle the front of one is.
 TICKET_FRONT  :: [3]f64{.92, 1.88, .418}
@@ -121,6 +123,22 @@ Offer :: struct {
 	},
 	drink: Drink, // Unless it is a top-up.
 	price: int, // Or by how much to top up.
+}
+
+// So many can be left in the station at once.
+MOST_KEPT :: 12
+
+// What becomes of a drink that is left in the station, or of the place that somebody looks at.
+Keep :: struct {
+	kind:  enum {
+		None,
+		Leave,
+		Take, // Back.
+		Found, // A hundred years later.
+		No_Room, // For any more of them.
+		Bag_Full,
+	},
+	drink: Drink,
 }
 
 // A drink in a machine, from the lowest row and from the left as one stands before it.

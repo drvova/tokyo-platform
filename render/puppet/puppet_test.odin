@@ -259,3 +259,54 @@ the_hand_gets_into_the_tray :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// The same for what stands on the ground or on a bench. The hand comes from the side.
+@(test)
+the_hand_gets_to_what_is_left :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	for at in ([?][2]f64{{0, .46}, {benches.CUSHION, .56}}) { // How high, and how far from the player.
+		for turned in ([?]bool{false, true}) {
+			m: vrm.Model
+			stick_figure(&m, turned)
+			p: Puppet
+			puppet_init(&p, &m)
+			tray := vrm.Vector{-.16 * p.front, at[0] + GRIP, at[1] * p.front}
+			for frame in 0 ..= 60 {
+				reaching := f64(frame) / 60
+				v := advance(&p, &m, Motion{time = reaching, dt = 1. / 60, crouch = 1, hold = {reaching = reaching, tray = tray, stands = true}, steps = {forward = 1}}, nil)
+				for foot in ([?]vrm.Bone{.Left_Foot, .Right_Foot}) {
+					height := vrm.position_of(m.worlds[m.bone_nodes[foot]]).y
+					testing.expectf(t, abs(height - .07) < .012, "%v is at %v", foot, height)
+				}
+				if frame == 60 {
+					up := linalg.mul(v.grip.rotation, vrm.Vector{0, 1, 0})
+					around := v.grip.position + GRIP * up
+					testing.expectf(t, linalg.distance(around, tray) < .02, "%v from the drink at %v", around - tray, at)
+					testing.expectf(t, up.y > .85, "it is held along %v", up)
+				}
+			}
+		}
+	}
+}
+
+// Both hands meet before the hips, inside the reach of the arms.
+@(test)
+hands_come_together_in_front :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	for turned in ([?]bool{false, true}) {
+		m: vrm.Model
+		stick_figure(&m, turned)
+		p: Puppet
+		puppet_init(&p, &m)
+		_ = advance(&p, &m, Motion{dt = 1. / 60, relieved = 1, steps = {forward = 1}}, nil)
+		at :: proc(m: ^vrm.Model, bone: vrm.Bone) -> vrm.Vector {
+			return vrm.position_of(m.worlds[m.bone_nodes[bone]])
+		}
+		hips, left, right := at(&m, .Hips), at(&m, .Left_Hand), at(&m, .Right_Hand)
+		for hand in ([?]vrm.Vector{left, right}) {
+			ahead := p.front * (hand.z - hips.z)
+			testing.expectf(t, ahead > .08 && ahead < .3 && abs(hand.y - hips.y) < .15, "%v before %v", hand, hips)
+		}
+		testing.expectf(t, abs(left.x - right.x) > .03 && abs(left.x - right.x) < .22, "%v and %v", left, right)
+	}
+}

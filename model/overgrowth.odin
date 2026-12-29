@@ -345,9 +345,11 @@ grow_over :: proc(root: ^Node) {
 		}
 	}
 	for _ in 0 ..< 70 {
+		// On the steps, beside those who walk down the middle.
 		x := range(rand, -.9, .9)
-		z := range(rand, -19.4, -13)
-		spray(g, x, TRACK_WATER - .08, z, range(rand, .21, .77))
+		x = math.lerp(math.sign(x) * .9, x, .2)
+		z := range(rand, -19.4, -12.4)
+		spray(g, x, stairs.tread(z), z, range(rand, .1, .36))
 	}
 	// Seed banks run along the far platform curb, with smaller tufts around
 	// their edges. Leave some stretches of old paving completely exposed.

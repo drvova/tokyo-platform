@@ -1,6 +1,7 @@
 package ui
 
 import "../benches"
+import "../restroom"
 import "../vending"
 
 Language :: enum {
@@ -53,6 +54,7 @@ Place :: enum {
 	Avatar,
 	Offer,
 	Drink,
+	Keep,
 }
 
 @(private, rodata)
@@ -68,14 +70,14 @@ labels := #partial [Place]Words{
 
 @(private, rodata)
 canvas := Words{
-	.Japanese = "高円寺駅のホーム。クリックして開始。マウスで視点を回転。TPS と配信ではホイールでズーム。WASD で移動、Shift で走る、C でかがむ、V で FPS、TPS、配信の順に視点を切り替え、N で顔の正面を設定、T で時代を切り替え、R で最初から、M で消音、P で負荷表示、E で自動販売機の飲み物を買い、券売機でカードにチャージ、ベンチに座る（クリックでも可）、Q で飲む、H で操作表示、Esc でマウスを解放。VRM ファイルをドロップしてアバターを変更。PLY ファイルをドロップして立体を目の前に置く。2126年は F で水面反射を切り替え。",
-	.English  = "Kōenji Station platform. Click to start. Look around with the mouse. Zoom with the wheel in third-person and stream modes. Use WASD to move, Shift to run, C to crouch, V to cycle through first-person, third-person and stream modes, N to recenter your face, T to switch years, R to restart, M to mute, P to toggle stats, E to buy a drink from a vending machine or top up your card at a ticket machine, or sit down on a bench and get up again, a click to buy or sit as well, Q to drink, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars, or a PLY file to place its splats or mesh in front of you. In 2126, press F to switch water reflections.",
+	.Japanese = "高円寺駅のホーム。クリックして開始。マウスで視点を回転。TPS と配信ではホイールでズーム。WASD で移動、Shift で走る、C でかがむ、V で FPS、TPS、配信の順に視点を切り替え、N で顔の正面を設定、T で時代を切り替え、R で最初から、M で消音、P で負荷表示、E で自動販売機の飲み物を買い、券売機でカードにチャージ、ベンチに座る（クリックでも可）、Q で飲み、G で飲み物をその場に置く・拾う、H で操作表示、Esc でマウスを解放。VRM ファイルをドロップしてアバターを変更。PLY ファイルをドロップして立体を目の前に置く。2126年は F で水面反射を切り替え。",
+	.English  = "Kōenji Station platform. Click to start. Look around with the mouse. Zoom with the wheel in third-person and stream modes. Use WASD to move, Shift to run, C to crouch, V to cycle through first-person, third-person and stream modes, N to recenter your face, T to switch years, R to restart, M to mute, P to toggle stats, E to buy a drink from a vending machine or top up your card at a ticket machine, sit down on a bench and get up again, or use the taps and toilets below, a click to buy or sit as well, Q to drink, G to leave a drink where you look or take it back, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars, or a PLY file to place its splats or mesh in front of you. In 2126, press F to switch water reflections.",
 }
 
 @(private, rodata)
 touch_canvas := Words{
-	.Japanese = "高円寺駅のホーム。左のスティックで移動、画面をドラッグして見回します。自動販売機の前で飲み物を買えます。カードは改札横の券売機でチャージできます。ベンチには座れます。",
-	.English  = "Kōenji Station platform. Move with the left stick and drag to look around. You can buy drinks at the vending machines, and top up your card at the ticket machines, and sit down on the benches.",
+	.Japanese = "高円寺駅のホーム。左のスティックで移動、画面をドラッグして見回します。自動販売機の前で飲み物を買えます。カードは改札横の券売機でチャージできます。ベンチには座れ、階段下のお手洗いでは蛇口や水洗を使えます。飲み物をホームに置いておくと、100年後にも残っています。",
+	.English  = "Kōenji Station platform. Move with the left stick and drag to look around. You can buy drinks at the vending machines, and top up your card at the ticket machines, sit down on the benches, and use the taps and toilets at the foot of the stairs. A drink that you leave on the platform is still there 100 years later.",
 }
 
 @(private, rodata)
@@ -154,4 +156,23 @@ seating := [benches.Offer]Words{
 	.Rise = {.Japanese = "立ち上がる", .English = "Stand up"},
 }
 @(private, rodata)
+washing := [restroom.Offer]Words{
+	.None      = {},
+	.Open_Tap  = {.Japanese = "水を出す", .English = "Turn on the tap"},
+	.Close_Tap = {.Japanese = "水を止める", .English = "Turn off the tap"},
+	.Flush     = {.Japanese = "流す", .English = "Flush"},
+	.Go        = {.Japanese = "用を足す", .English = "Use the urinal"},
+	.Finish    = {.Japanese = "済ませる", .English = "Finish"},
+}
+@(private, rodata)
 drinking := Words{.Japanese = "%sを飲む", .English = "Drink the %s"}
+// With the drink.
+@(private, rodata)
+keeping := [type_of(vending.Keep{}.kind)]Words{
+	.None     = {},
+	.Leave    = {.Japanese = "%sをここに置く", .English = "Leave the %s here"},
+	.Take     = {.Japanese = "%sを拾う", .English = "Take back the %s"},
+	.Found    = {.Japanese = "100年前に置いた%s", .English = "The %s you left 100 years ago"},
+	.No_Room  = {.Japanese = "%sを置く余裕はもうありません", .English = "No room to leave the %s too"},
+	.Bag_Full = {.Japanese = "%sを入れるには、かばんがいっぱいです", .English = "Your bag is too full for the %s"},
+}

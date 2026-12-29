@@ -26,6 +26,7 @@ places := [Place]struct {
 	.Avatar             = {"#avatarStatus", false},
 	.Offer              = {"#offerText", false},
 	.Drink              = {"#drinkText", false},
+	.Keep               = {"#keepText", false},
 }
 
 @(private)

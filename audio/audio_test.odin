@@ -64,12 +64,15 @@ sell_a_drink :: proc() {
 	open_drink(true)
 	open_drink(false)
 	gulp()
+	zip()
+	pour(1, 0, 0)
 }
 
 drinks_are_heard :: proc(t: ^testing.T) {
 	clear(&heard.played)
 	sell_a_drink()
 	testing.expect(t, len(heard.played) > 5)
+	testing.expect_value(t, heard.levels[s.tap], 1)
 	for voice in heard.played {
 		testing.expect(t, voice.start >= heard.time, "a sound of the past")
 		check_curve(t, voice.pitch)

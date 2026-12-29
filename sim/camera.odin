@@ -146,12 +146,20 @@ ray_box :: proc "contextless" (ray: Ray, box: Box) -> f64 {
 }
 
 // Distance at which a ray from somebody on the stairs or below comes down to `clearance`
-// above the ground, or infinity.
+// above the ground, or infinity. Walls keep it from passing between the stairs and the rooms
+// next to them.
 @(private, require_results)
 ray_stairs :: proc "contextless" (ray: Ray, clearance: f64) -> f64 {
 	above :: proc "contextless" (ray: Ray, t, clearance: f64) -> f64 {
 		at := ray.origin + ray.direction * t
 		return at.y - stairs.slope(at.z) - clearance
+	}
+	entry := ray.origin
+	if ray.origin.z <= stairs.BOTTOM && ray.direction.z > 0 {
+		entry += ray.direction * ((stairs.BOTTOM - ray.origin.z) / ray.direction.z)
+	}
+	if abs(entry.x) > 1 && (ray.origin.z > stairs.BOTTOM || ray.direction.z > 0) {
+		return max(0, (stairs.FLOOR + clearance - ray.origin.y) / ray.direction.y) if ray.direction.y < 0 else math.INF_F64
 	}
 	FARTHEST :: 100
 	// The ground is straight between its two bends, so the first of these behind it tells

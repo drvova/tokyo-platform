@@ -14,6 +14,7 @@ Hold :: struct {
 	// The left hand: to `button`, and to the top of the drink.
 	touching, opening:         f64,
 	tray, button:              vrm.Vector, // In the station.
+	stands:                    bool, // What is at `tray`. Otherwise it lies across.
 	has_drink:                 bool, // The right hand stays closed around it, wherever it goes.
 	above:                     f64, // How much of the drink is above the hand, in meters.
 	has_cap:                   bool, // A can has a tab.
@@ -37,7 +38,7 @@ Grip :: struct {
 }
 
 // Height at which a drink is held, in meters. The other hand is at `CAP_GRIP` on a bottle.
-GRIP     :: .085
+GRIP     :: vending.DRINK_GRIP
 CAP_GRIP :: vending.BOTTLE_HEIGHT + ABOVE_CAP
 
 // An arm as the player sees it from inside.
@@ -195,9 +196,17 @@ hold :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold, base: vrm.Matrix) {
 	close_hand(m, .Left, opening, 1 if h.keeps_cap else active[.Left])
 }
 
-// Lay the hands on the thighs, from where they are, by `share`.
+// Where hands rest: on the thighs, or together before the hips.
 @(private)
-rest_hands :: proc(p: ^Puppet, m: ^vrm.Model, share: f64) {
+Rest :: enum {
+	Thighs,
+	Front,
+}
+
+// Lay the hands there, from where they are, by `share`.
+@(private)
+rest_hands :: proc(p: ^Puppet, m: ^vrm.Model, rest: Rest, share: f64) {
+	hips := vrm.position_of(vrm.bone_world(m, .Hips, 1))
 	ALONG, THICK :: .62, .075
 	for side in vrm.Side {
 		inward, up, ahead := expand_values(axes_of(p, side))
@@ -210,6 +219,11 @@ rest_hands :: proc(p: ^Puppet, m: ^vrm.Model, share: f64) {
 			point   = math.lerp(hip, knee, ALONG) + THICK * arm_size(m, side) * up,
 			fingers = linalg.normalize(ahead + .35 * inward - .2 * up),
 			thumb   = inward,
+		}
+		if rest == .Front {
+			// The wrists are apart, and the fingers meet.
+			to.point = hips + arm_size(m, side) * (.2 * ahead - .03 * up - .06 * inward)
+			to.fingers = linalg.normalize(.6 * ahead - .55 * up + .45 * inward)
 		}
 		bones := [3]vrm.Bone{arm, vrm.sided(.Left_Lower_Arm, side), vrm.sided(.Left_Hand, side)}
 		for turn, i in bend_arm(p, m, side, shoulder, chest, to, .35) {
@@ -247,9 +261,13 @@ reaches_of_body :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold, at: Places) -> (reac
 		reaches[.Left] = open(p, m, h, right)
 		reaches[.Left].point += arc(LIFT_OF_BODY, h.opening) / m.scale * squared(right).thumb
 	}
-	// The drink lies across, so the palm comes down on it.
 	take := towards(axes, at.shoulders[.Right], at.tray, 0)
-	take.thumb = inward
+	if h.stands {
+		take = beside(axes, take)
+	} else {
+		// The palm comes down on it.
+		take.thumb = inward
+	}
 	reaches[.Right] = blend_reaches(right, squared(take), h.reaching)
 	return
 }
@@ -290,7 +308,14 @@ reaches_of_view :: proc(p: ^Puppet, m: ^vrm.Model, h: Hold) -> (reaches: [vrm.Si
 		reaches[.Left].point += arc(LIFT_OF_VIEW, h.opening) / m.scale * squared(right).thumb
 	}
 	right.point -= .32 / m.scale * (1 - max(h.raised, h.reaching)) * up
-	reaches[.Right] = blend_reaches(right, towards(axes, view(p, m, 0), view(p, m, covering(h, h.tray)), 0), h.reaching)
+	take := towards(axes, view(p, m, 0), view(p, m, covering(h, h.tray)), 0)
+	if h.stands {
+		// Up in the station is not up where the player looks.
+		take = beside(axes, take)
+		up_there := linalg.matrix4_inverse(h.lens) * [4]f64{0, 1, 0, 0}
+		take.thumb = squared({fingers = take.fingers, thumb = up_there.xyz * {-p.front, 1, -p.front}}).thumb
+	}
+	reaches[.Right] = blend_reaches(right, take, h.reaching)
 	return
 }
 
@@ -398,6 +423,14 @@ towards :: proc(axes: Axes, from, to: vrm.Vector, short: f64) -> (r: Reach) {
 	r.point = to - r.fingers * short
 	r.thumb = up + .5 * inward + .3 * ahead
 	return squared(r)
+}
+
+// The same hand around something that stands there: it comes from the side, and the thumb is up.
+@(private, require_results)
+beside :: proc(axes: Axes, r: Reach) -> Reach {
+	level := r.fingers
+	level -= .7 * linalg.dot(level, axes.up) * axes.up
+	return squared({r.point, linalg.normalize(level + .3 * axes.inward), axes.up})
 }
 
 // Bend an arm so that its hand gets to `to`, or as close as it can. `chest` is how the parent of

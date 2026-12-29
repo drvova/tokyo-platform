@@ -52,6 +52,7 @@ nothing_is_left_untranslated :: proc(t: ^testing.T) {
 					travel(&u, 0, age, age > 0)
 					u.camera = status
 					u.offer, u.drink = vending.Offer{.Sale, .Cola, 130}, .Cola
+					u.keep = {.Leave, .Cola}
 					said[language] = texts(u, buffer[:])
 				}
 				for place in Place {
@@ -91,7 +92,14 @@ offers_name_the_drink_and_its_price :: proc(t: ^testing.T) {
 	testing.expect_value(t, shows(u, 5), Shows{.Offer, .Aim, .Drink})
 	u.seat = .Rise
 	testing.expect_value(t, shows(u, 5), Shows{.Offer, .Drink})
-	u.seat, u.is_aimed = .None, false
+	u.seat = .None
+	u.keep = {.Leave, .Black_Tea}
+	testing.expect_value(t, texts(u, buffer[:])[.Keep], "Leave the black tea here")
+	testing.expect_value(t, shows(u, 5), Shows{.Aim, .Drink, .Keep, .Keeps})
+	u.keep, u.is_aimed = {.Found, .Cola}, false
+	testing.expect_value(t, texts(u, buffer[:])[.Keep], "The cola you left 100 years ago")
+	testing.expect_value(t, shows(u, 5), Shows{.Drink, .Keep})
+	u.keep = {}
 	testing.expect_value(t, shows(u, 5), Shows{.Drink})
 	// Every one of them fits: whole letters only, and all of the template after the last number.
 	for drink in vending.Drink {
@@ -101,6 +109,11 @@ offers_name_the_drink_and_its_price :: proc(t: ^testing.T) {
 			said = texts(u, buffer[:])
 			testing.expect(t, strings.has_suffix(said[.Offer], words[strings.last_index(words, "%d") + 2:]))
 			testing.expect(t, strings.contains(said[.Drink], drinks[drink][language]))
+			for kept, kind in keeping {
+				u.keep = {kind, drink}
+				last := texts(u, buffer[:])[.Keep]
+				testing.expect(t, kind == .None || strings.has_suffix(last, kept[language][strings.last_index(kept[language], "%s") + 2:]))
+			}
 		}
 	}
 }

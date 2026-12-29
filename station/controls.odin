@@ -30,6 +30,7 @@ key_codes := [sim.Key]string {
 	.Left        = "ArrowLeft",
 	.Right       = "ArrowRight",
 	.F           = "KeyF",
+	.G           = "KeyG",
 	.H           = "KeyH",
 	.M           = "KeyM",
 	.N           = "KeyN",
@@ -119,6 +120,7 @@ controls_init :: proc() {
 	on_click(web.element("btnRestart"), restart)
 	on_click(s.offer, use)
 	on_click(s.drink, drink)
+	on_click(s.keep, keep)
 	on_click(s.crouch, proc() {
 		begin()
 		c := &s.world.controls
@@ -167,6 +169,7 @@ on_key_down :: proc(_: rawptr, event: web.Value) {
 	case .Center_Face:        camera_center()
 	case .Use:                use()
 	case .Drink:              drink()
+	case .Keep:               keep()
 	case .Restart:            restart()
 	}
 }
@@ -235,7 +238,7 @@ on_press :: proc(_: rawptr, event: web.Value) {
 	}
 	if .Lock in reactions && was_locked {
 		// The pointer is the middle of the picture. A click there does not make anybody get up.
-		if o := &s.world.output; o.offer != nil || o.seat_offer == .Sit {
+		if o := &s.world.output; o.offer != nil || o.seat_offer == .Sit || o.fixture_offer != .None {
 			use()
 		}
 	} else if .Lock in reactions {
@@ -330,7 +333,7 @@ travel :: proc() {
 	web.call(s.canvas, "focus")
 }
 
-// Buy what the player looks at, top up the card, sit down or get up.
+// Buy what the player looks at, top up the card, sit down or get up, or use what is in the toilets.
 @(private="file")
 use :: proc() {
 	begin()
@@ -342,6 +345,14 @@ use :: proc() {
 drink :: proc() {
 	begin()
 	sim.world_drink(&s.world)
+	web.call(s.canvas, "focus")
+}
+
+// Leave what is in hand, or take back what the player looks at.
+@(private="file")
+keep :: proc() {
+	begin()
+	sim.world_keep(&s.world)
 	web.call(s.canvas, "focus")
 }
 
@@ -404,9 +415,14 @@ walk :: proc(dt: f64) {
 	}
 	carried: Maybe(render.Carried)
 	if c, ok := o.carried.?; ok {
-		carried = render.Carried{c.drink, c.left, c.turned, c.uncapped, c.lifted, c.torn, c.at, c.turn, c.loose}
+		carried = render.Carried{c.drink, c.left, c.turned, c.uncapped, c.lifted, c.torn, c.at, c.turn, c.loose, !o.hands.stands}
 	}
 	render.carry_drink(carried)
+	kept: [vending.MOST_KEPT]render.Kept
+	for k, i in o.kept {
+		kept[i] = {k.drink, k.left, {.Present = k.then.at, .Future = k.late.at}, {.Present = k.then.turn, .Future = k.late.turn}}
+	}
+	render.keep_drinks(kept[:len(o.kept)])
 	button: Maybe(render.Button)
 	if b, ok := o.button.?; ok {
 		button = render.Button{b.at, b.out, b.is_wide, b.pressed, b.lit, b.is_refused}
@@ -416,6 +432,11 @@ walk :: proc(dt: f64) {
 	render.swing_flap(flap.at, flap.out, flap.angle)
 	audio.knock_drink(o.knocks.drink, carried.?.drink in vending.CANS if carried != nil else false)
 	audio.knock_flap(o.knocks.flap)
+	render.run_water(o.flows)
+	audio.pour(o.water.tap, o.water.flush, o.water.trickle)
+	if o.zipped {
+		audio.zip()
+	}
 	audio.update(o.x, o.z, o.view_yaw, t.nose, t.seconds, t.age, t.night)
 	if !s.is_phone {
 		camera_update()
@@ -432,6 +453,7 @@ walk :: proc(dt: f64) {
 			yaw      = o.facing,
 			crouch   = o.crouch,
 			seated   = o.seated,
+			relieved = o.relieved,
 			hold     = {
 				raised   = o.hands.raised,
 				sipping  = o.hands.sipping,
@@ -443,6 +465,7 @@ walk :: proc(dt: f64) {
 				lifting  = o.hands.lifting,
 				keeps_cap = carried != nil && carried.?.uncapped > 0,
 				tray     = o.hands.tray,
+				stands   = o.hands.stands,
 				button   = o.hands.button,
 				above    = render.above_grip(carried),
 				has_drink = carried != nil && carried.?.loose < 1,
@@ -454,7 +477,7 @@ walk :: proc(dt: f64) {
 			steps    = {c.cycle, c.stride, c.weight, c.run, c.turn, c.pivot, c.direction, c.lateral, c.forward, c.heading},
 		},
 		f32(o.opacity),
-		s.avatar.is_cut || o.surfaced,
+		s.avatar.is_cut,
 		max(0, o.blend),
 		lens,
 		&s.camera.sight,

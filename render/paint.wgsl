@@ -73,7 +73,9 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
   let is_plastic = in.scan <= SCAN_LAST_METAL && in.finish.y <= .2;
   // Coats of paint fill bark and rock until little of them shows.
   let is_filled = in.scan > SCAN_LAST_ENAMEL && in.scan <= SCAN_LAST_MINERAL;
-  let wear = select(select(1., .5, is_enamel || is_plastic), .2, is_filled);
+  // Steel that hands and cloths keep smooth shows fine scratches, and rough iron all of its wear.
+  let is_smooth = in.scan <= SCAN_LAST_METAL && in.finish.x < .5;
+  let wear = select(select(select(1., .5, is_enamel || is_plastic), .3, is_smooth), .2, is_filled);
   let varies = varied(in.position - placement.origin, f32(in.scan));
   let s = scanned(plain, in.position - placement.origin, in.scan, select(wear, 1., frame.is_future != 0), varies);
   if (frame.is_future != 0) {

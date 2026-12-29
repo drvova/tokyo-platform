@@ -2,6 +2,7 @@ package sim
 
 import "core:math"
 
+import "../benches"
 import "../vending"
 
 // How far one reaches for a button, and into the tray.
@@ -67,6 +68,8 @@ Purchase :: struct {
 		Drawn, // From the bag.
 		Held,
 		Opened, // Until it is closed again, or empty and thrown away.
+		Left, // At `spot`.
+		Taken, // From there.
 	},
 	age:        f64, // Of the stage, in seconds.
 	using held: Stock,
@@ -75,7 +78,8 @@ Purchase :: struct {
 	drop:       Drop,
 	is_dropped: bool, // Until it is taken and the flap has come to rest.
 	fetch:      Fetch,
-	puts_away:  bool, // The last one in the bag was in hand when this one was paid for.
+	spot:       Kept,
+	puts_away:  bool, // The last one in the bag was in hand when this one was paid for or taken up.
 	bag:        [4]Stock,
 	bagged:     int,
 	touch:      Maybe(Touch),
@@ -87,7 +91,7 @@ Stock :: struct {
 	left:  int, // Servings.
 }
 
-// How the player gets to the tray, unless they walk away.
+// How the player gets to the tray or to a drink that is left, unless they walk away.
 @(private)
 Fetch :: struct {
 	is_on:    bool,
@@ -95,6 +99,7 @@ Fetch :: struct {
 	is_quiet: bool, // As for `Sitting`.
 	age:      f64, // In seconds.
 	tilt:     f64, // How they looked before.
+	out:      [2]f64, // From a drink that is left towards the player, along X and Z.
 }
 
 @(private)
@@ -146,6 +151,7 @@ Hands :: struct {
 	// The right one, from beside the body to before it, from there to the mouth, and to `tray`.
 	raised, sipping, reaching: f64,
 	tray:                      [3]f64,
+	stands:                    bool, // What is at `tray`, rather than that it lies.
 	// The left one, to `button` and to the top of the drink.
 	touching, opening:         f64,
 	button:                    [3]f64,
@@ -229,7 +235,7 @@ is_at_tray :: proc "contextless" (w: ^World) -> bool {
 	return p.stage == .Paid && is_near(w.player, vending.place_of(vending.machines[p.machine], vending.TRAY), TRAY_REACH)
 }
 
-// Take up what the machine or the bench offers, if it does. A machine also takes notice of what it
+// Take up what the machine, the bench or the fixture of a toilet offers, if it does. A machine also takes notice of what it
 // refuses.
 world_use :: proc "contextless" (w: ^World) {
 	p := &w.purchase
@@ -238,6 +244,7 @@ world_use :: proc "contextless" (w: ^World) {
 		seat, offer := seat_aim(w)
 		switch offer {
 		case .None:
+			fixture_use(w)
 		case .Sit:
 			w.sitting = {seat = seat}
 			sit_stage(&w.sitting, .Coming)
@@ -274,8 +281,8 @@ world_drink :: proc "contextless" (w: ^World) {
 	}
 }
 
-// Step up to the tray and bend down to it. Takes the place of `walk` while `Fetch.is_on`, and
-// returns the same.
+// Step up to the tray, or to a drink that is left, and bend down to it. Takes the place of `walk`
+// while `Fetch.is_on`, and returns the same.
 @(private, require_results)
 fetch :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotation, traveled: f64) {
 	// From the middle of the machine, and how far the right hand is beside the player's middle.
@@ -284,22 +291,47 @@ fetch :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotation,
 	DOWN :: -.95
 	p, player := &w.purchase, &w.player
 	f := &p.fetch
-	m := vending.machines[p.machine]
 	f.age += dt
-	facing := m.side * math.PI / 2
-	place := vending.place_of(m, {p.drop.at.x - ASIDE, 0, AWAY})
+	facing: f64
+	place: [2]f64
+	reaches, taken, down := REACHES_FROM, TAKEN_AT, DOWN
+	if is_keeping(p^) {
+		reaches, taken = KEEP_REACHES, KEPT_AT
+		// As close as a bench allows, or to where the hand gets to the ground.
+		away := .46
+		if p.spot.seat != nil {
+			away = benches.FEET - benches.CUSHION_OUT
+		}
+		facing = math.atan2(f.out.x, f.out.y)
+		place = p.spot.at.xz + away * f.out - ASIDE * [2]f64{f.out.y, -f.out.x}
+		down = -math.atan2(w.chase.height - p.spot.at.y - vending.DRINK_GRIP, away)
+		f.tilt = -math.atan2(EYE_HEIGHT - p.spot.at.y - vending.DRINK_GRIP, away)
+	} else {
+		m := vending.machines[p.machine]
+		facing = m.side * math.PI / 2
+		place = vending.place_of(m, {p.drop.at.x - ASIDE, 0, AWAY}).xz
+	}
 	distance: f64
-	distance, traveled = walk_to(w, place.xz, dt)
+	distance, traveled = walk_to(w, place, dt)
 	turn := wrap_angle(facing - player.facing)
 	rotation = steps_steer(&w.steps, dt, turn)
 	player.facing += rotation
+	aim, haste := facing, 4.
+	if is_keeping(p^) {
+		// They look at it, also from beside it.
+		from := player.position - p.spot.at.xz
+		aim, haste = math.atan2(from.x, from.y), 9
+	}
 	f.is_there ||= distance < .04 && abs(turn) < .1 || f.age > LONGEST_WAY
 	if w.chase.mode == .First_Person {
-		player.aim += wrap_angle(facing - player.aim) * (1 - math.exp(-4 * dt))
-		player.tilt = damp(player.tilt, DOWN if p.age < TAKEN_AT else f.tilt, 5, dt)
+		player.aim += wrap_angle(aim - player.aim) * (1 - math.exp(-haste * dt))
+		player.tilt = damp(player.tilt, down if p.age < taken else f.tilt, 5, dt)
 	}
-	is_reaching := p.age > REACHES_FROM && p.age < TAKEN_AT
-	if p.stage != .Paid || wants_away && !is_reaching {
+	// They may still be walking when they decide to take it up.
+	leaves := wants_away && f.is_quiet
+	f.is_quiet ||= !wants_away
+	is_reaching := p.age > reaches && p.age < taken
+	if p.stage != .Paid && !is_keeping(p^) || leaves && !is_reaching {
 		f.is_on, f.is_quiet = false, false
 	}
 	return
@@ -310,6 +342,9 @@ fetch :: proc "contextless" (w: ^World, dt: f64, wants_away: bool) -> (rotation,
 fetch_begin :: proc "contextless" (w: ^World, wants_away: bool) {
 	p := &w.purchase
 	f := &p.fetch
+	if is_keeping(p^) {
+		return // Already.
+	}
 	f.is_quiet ||= !wants_away
 	if f.is_on || !f.is_quiet || wants_away || p.age < FETCHED_FROM || w.sitting.stage != .None || w.chase.mode == .Stream || !is_at_tray(w) {
 		return
@@ -319,7 +354,7 @@ fetch_begin :: proc "contextless" (w: ^World, wants_away: bool) {
 
 @(private, require_results)
 bends_down :: proc "contextless" (p: Purchase) -> bool {
-	return p.fetch.is_on && p.age < TAKEN_AT
+	return p.fetch.is_on && p.age < (KEPT_AT if is_keeping(p) else TAKEN_AT)
 }
 
 // The hand is free for the next one from the bag.
@@ -398,6 +433,10 @@ purchase_update :: proc "contextless" (w: ^World, dt: f64) {
 	out.flap = nil
 	out.knocks = {}
 	hands: Hands
+	out.kept = {}
+	for k in w.kept {
+		append(&out.kept, kept_drink(k))
+	}
 	if touch, ok := &p.touch.?; ok {
 		before := touch.age
 		touch.age += dt
@@ -499,6 +538,8 @@ purchase_update :: proc "contextless" (w: ^World, dt: f64) {
 			unscrew(&hands, &carried, p.age, !is_last)
 		}
 		out.carried = carried
+	case .Left, .Taken:
+		keep_update(w, before, &hands)
 	}
 	if w.timeline.age > 0 {
 		p.is_dropped = false
@@ -519,6 +560,10 @@ purchase_update :: proc "contextless" (w: ^World, dt: f64) {
 	if ok && out.button == nil {
 		AIMED :: .38
 		out.button = Button{place = aim.button, lit = AIMED}
+	}
+	out.keep, _, _ = keep_aim(w)
+	if ok {
+		out.keep = {}
 	}
 	out.can_drink = p.stage == .Held && p.touch == nil
 }

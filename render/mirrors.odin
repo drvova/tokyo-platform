@@ -8,10 +8,13 @@ import "vendor:wgpu"
 // The scene of 2126 as the water sees it from below, for water.wgsl to reflect.
 @(private)
 Mirrors :: struct {
-	image:         wgpu.Texture, // The tracks, then the paving.
+	// The tracks or, from below the platform, the concourse. Then the paving or, from there, what a
+	// mirror on the wall shows.
+	image:         wgpu.Texture,
 	all:           wgpu.TextureView,
 	levels:        [2]wgpu.TextureView,
 	depth:         Image,
+	glass:         wgpu.BindGroup, // For the mirror on the wall to show it.
 	size, puddles: [2]f32, // Of the image, and of what the paving takes up of it.
 }
 
@@ -49,6 +52,7 @@ mirrors_create :: proc(width, height: u32) -> (m: Mirrors) {
 		level = face_view(m.image, u32(i), 0)
 	}
 	m.depth = create_image(DEPTH_FORMAT, columns, rows)
+	m.glass = glass_bind(r.glass, m.levels[1])
 	return
 }
 
@@ -57,6 +61,7 @@ mirrors_destroy :: proc(m: Mirrors) {
 	if m.image == nil {
 		return
 	}
+	wgpu.BindGroupRelease(m.glass)
 	for level in m.levels {
 		wgpu.TextureViewRelease(level)
 	}
@@ -73,17 +78,25 @@ mirrors_draw :: proc(m: Mirrors, scene: Scene, needs_cast: ^bool) {
 	sizes := [?][2]f32{m.size, m.puddles}
 	steepest := [?]f32{cull.STEEPEST_FLOOD, cull.STEEPEST_PUDDLE}
 	w := &r.water
+	pools := w.pools
+	is_down := scene.eye.y < 0 // Nobody sees the tracks from there. Matches water.wgsl.
+	if is_down {
+		levels[0], steepest[0], pools[0] = HALL_LEVEL, cull.STEEPEST_PUDDLE, w.hall[:]
+	}
 	for level, i in levels {
+		if is_down && i > 0 {
+			break
+		}
 		below := scene
 		below.size = sizes[i]
 		below.eye.y = 2 * level - scene.eye.y
 		// Upside down twice, so that front faces stay in front.
 		below.view = FLIP * scene.view * linalg.matrix4_translate_f32({0, 2 * level, 0}) * FLIP
-		below.mirror_level = level
+		below.cut = [4]f32{0, 1, 0, level}
 		below.area = cull.footprint(
-			w.pools[i],
+			pools[i],
 			level, steepest[i],
-			w.steps[:] if level == PUDDLE_LEVEL else nil,
+			w.steps[:] if level != TRACK_LEVEL else nil,
 			scene.time,
 			below.projection * below.view, below.projection,
 			below.eye,

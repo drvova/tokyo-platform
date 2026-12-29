@@ -1,9 +1,12 @@
 package model
 
+import "../stairs"
 import "../vending"
 
 // The height of the water that floods the tracks in 2126.
 TRACK_WATER :: -.5
+// And of what has seeped into the concourse, which people still wade through.
+HALL_WATER :: stairs.FLOOR + .16
 
 // How long the train is. Matches station.wgsl.
 TRAIN_LENGTH :: 240
@@ -110,6 +113,7 @@ forget :: proc() {
 	shapes = {}
 	obstacles = nil
 	lamps = nil
+	looking_glasses = nil
 	goods = {}
 	forget_carvings()
 	forget_letters()

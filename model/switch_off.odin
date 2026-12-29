@@ -6,6 +6,10 @@ package model
 switch_off :: proc(node: ^Node) {
 	switch &finish in node.finish {
 	case Paint:
+		if finish == DAYLIGHT {
+			finish.color = 0xc9e6cf // Of a green summer.
+			break
+		}
 		if finish.glow > 1 {
 			finish.color = 0x8e8b79
 		}

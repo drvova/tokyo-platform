@@ -316,11 +316,8 @@ derelict_bin :: proc(bin: ^Node, rand: ^Random) {
 			add(lip, child)
 		} else if y == .909 && x > 0 {
 			child.hidden = true
-		} else if y == .552 {
+		} else if y == .552 || y == .368 {
 			child.hidden = true
-		} else if y == .58 {
-			child.scale.y = .43
-			child.position.y = .852
 		}
 		if y == .651 {
 			child.angles.z = .098

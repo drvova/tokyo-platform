@@ -3,6 +3,7 @@ package model
 
 import "base:runtime"
 import "core:fmt"
+import "core:math"
 import "core:math/linalg"
 import "core:reflect"
 import "core:slice"
@@ -10,6 +11,7 @@ import "core:strings"
 import "core:testing"
 
 import "../benches"
+import "../restroom"
 import "../sim"
 import "../stairs"
 
@@ -84,7 +86,7 @@ expect_sound :: proc(t: ^testing.T, root: ^Node, most_batches: int, loc := #call
 expect_concourse_is_lit :: proc(t: ^testing.T) {
 	for lamp in lamps {
 		for end in ([?][3]f64{lamp.from, lamp.to}) {
-			testing.expect(t, abs(end.x) < CONCOURSE_HALF_WIDTH && end.z < stairs.TOP && end.z > -38)
+			testing.expect(t, end.x < CONCOURSE_HALF_WIDTH && end.x > -CONCOURSE_HALF_WIDTH - SHOP_DEPTH && end.z < stairs.TOP && end.z > -38)
 			testing.expect(t, end.y > stairs.FLOOR && end.y < 0)
 		}
 		testing.expect(t, lamp.from != lamp.to, "A lamp without a length has no direction")
@@ -125,9 +127,9 @@ expect_stairs_lead_somewhere :: proc(t: ^testing.T) {
 			testing.expect(t, lens.y > .1 || is_under_slab || lens.z > stairs.OPENING_END - .1, "The camera is in the platform")
 		}
 	}
-	for mode in ([?]sim.Mode{.First_Person, .Third_Person}) {
+	for mode, i in ([?]sim.Mode{.First_Person, .Third_Person, .First_Person, .Third_Person}) {
 		world.chase.mode = mode
-		world.timeline.future = false
+		world.timeline.future = i > 1
 		p.position = {0, -10.5}
 		p.height = 0
 		walk(t, world, 0, 24)
@@ -141,20 +143,89 @@ expect_stairs_lead_somewhere :: proc(t: ^testing.T) {
 		p.position = {0, -21}
 		walk(t, world, 3.14159265, 3)
 		testing.expect_value(t, out.y, 0)
-
-		// The flood stops them on the stairs, or sends them up from below.
-		world.timeline.future = true
-		p.position = {0, -10.5}
-		walk(t, world, 0, 12)
-		testing.expect(t, out.y < TRACK_WATER && out.y > -1.1)
-		p.position = {0, -26}
-		p.height = stairs.FLOOR
-		sim.world_update(world, FRAME, 0)
-		testing.expect(t, out.surfaced)
-		testing.expect_value(t, out.y, 0)
-		sim.world_update(world, FRAME, 0)
-		testing.expect(t, !out.surfaced)
 	}
+}
+
+// Walk from the concourse around the wall behind each doorway, along the room, and out again.
+@(private = "file")
+expect_toilets_to_be_open :: proc(t: ^testing.T) {
+	FRAME :: 1. / 60
+	world := new(sim.World)
+	sim.world_init(world)
+	for o in obstacles {
+		append(&world.obstacles, sim.Obstacle{o.x, o.z, o.half_width, o.half_depth, o.height, o.base})
+	}
+	p, out := &world.player, &world.output
+	// Meters across, and behind the front of the room.
+	WAY :: [?][2]f64{{1.8, -1}, {1.8, .6}, {2.95, .7}, {2.95, 1.6}, {2.85, 4.4}, {2.95, 1.6}, {2.95, .7}, {1.8, .6}, {1.8, -1}}
+	INTO_A_STALL :: [?][2]f64{{1.8, .6}, {2.95, .7}, {2.9, 1.6}, {2.85, 4.43}, {2.1, 4.43}}
+	walk :: proc(t: ^testing.T, world: ^sim.World, side: f64, way: [][2]f64) {
+		p, out := &world.player, &world.output
+		for to in way {
+			at := [2]f64{side * to.x, stairs.BOTTOM + to.y}
+			arrived := false
+			for frame in 0 ..< 8 * 60 {
+				away := at - p.position
+				if linalg.length(away) < .12 {
+					arrived = true
+					break
+				}
+				p.aim = math.atan2(-away.x, -away.y)
+				p.yaw = p.aim
+				world.input = {forward = .6, fov = 61}
+				sim.world_update(world, FRAME, f64(frame) * FRAME)
+				testing.expect_value(t, out.y, stairs.FLOOR)
+				is_under_platform := out.camera_y > stairs.FLOOR + .1 && out.camera_y < stairs.CEILING
+				testing.expectf(t, is_under_platform, "The camera is at %v", out.camera_y)
+			}
+			testing.expectf(t, arrived, "Nobody gets to %v from %v", at, p.position)
+		}
+	}
+	for mode in ([?]sim.Mode{.First_Person, .Third_Person}) {
+		for side in ([?]f64{-1, 1}) {
+			world.chase.mode = mode
+			p.position = {side * 1.8, stairs.BOTTOM - 2}
+			p.height = stairs.FLOOR
+			way, stall := WAY, INTO_A_STALL
+			walk(t, world, side, way[:])
+			walk(t, world, side, stall[:])
+		}
+	}
+	// Whatever works there is within reach, wherever they look from.
+	for mode in ([?]sim.Mode{.First_Person, .Third_Person}) {
+		for f, i in restroom.fixtures {
+			AWAY := [restroom.Kind]f64{.Tap = .78, .Toilet = 1.02, .Urinal = .85}
+			sim.world_restart(world)
+			world.chase.mode = mode
+			world.input = {fov = 61}
+			p.position = restroom.place(f, {.05, 0, AWAY[f.kind]}).xz
+			p.height = stairs.FLOOR
+			low, high := restroom.room_of(f)
+			for _ in 0 ..< 90 {
+				sim.world_update(world, FRAME, 0)
+				to := (low + high) / 2 - {out.camera_x, out.camera_y, out.camera_z}
+				p.aim, p.tilt = math.atan2(-to.x, -to.z), math.atan2(to.y, math.hypot(to.x, to.z))
+			}
+			offer: restroom.Offer
+			switch f.kind {
+			case .Tap:    offer = .Open_Tap
+			case .Toilet: offer = .Flush
+			case .Urinal: offer = .Go
+			}
+			testing.expectf(t, out.fixture_offer == offer, "%v offers %v in %v", f, out.fixture_offer, mode)
+			sim.world_use(world)
+			flushed: int
+			for _ in 0 ..< 60 * 13 {
+				sim.world_update(world, FRAME, 0)
+				flushed += int(out.flows[i] > .9)
+			}
+			testing.expectf(t, flushed > 60 * 2, "%v stays dry in %v", f, mode)
+		}
+	}
+	// The platform over them is as solid as ever.
+	p.position, p.height = {2.6, -18}, 0
+	sim.world_update(world, FRAME, 0)
+	testing.expect_value(t, out.y, 0)
 }
 
 // One test, because `painter` and what is gathered from it are shared.
@@ -191,6 +262,7 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 	expect_every_scan(t, scene.root)
 	testing.expect(t, len(obstacles) > 0)
 	expect_stairs_lead_somewhere(t)
+	expect_toilets_to_be_open(t)
 	expect_concourse_is_lit(t)
 	for step in ruins {
 		step(&scene)

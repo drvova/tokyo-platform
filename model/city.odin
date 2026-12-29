@@ -34,6 +34,11 @@ City :: struct {
 	next_board:                                        int,
 }
 
+// Of a part that is modeled one meter wide.
+strip :: proc(g: ^Node, part: Carving, paint: Paint, y, z, w: f64) {
+	put(g, carving(part), paint, {0, y, z}).scale.x = w
+}
+
 billboard :: proc(city: ^City, g: ^Node, w: f64, h: f64, index: int) {
 	width := min(9, w * .92)
 	height := width * .25
@@ -42,7 +47,7 @@ billboard :: proc(city: ^City, g: ^Node, w: f64, h: f64, index: int) {
 		box(g, METAL, x, h + height * .5 + .42, -.6, .095, height + .92, .11)
 		rod(g, METAL, x, h + height + .68, -.6, x, h, -2.4, .048, 4)
 		rod(g, RAILING, x, h + height + .79, -.56, x, h + height + 1.14, .12, .032, 5)
-		box(g, SHADE, x, h + height + 1.07, .16, .44, .1, .18, -.35)
+		put(g, carving(.Board_Lamp), SHADE, {x, h + height + 1.07, .16}, {-.35, 0, 0})
 	}
 	box(g, METAL, 0, h + height * .5 + .78, -.46, width + .09, height + .09, .2)
 	raise(panel(g, city.boards, index, 0, h + height * .5 + .78, -.349, width, height))
@@ -54,45 +59,30 @@ equipment :: proc(rand: ^Random, g: ^Node, w: f64, d: f64, h: f64, style: int) {
 		top := range(rand, 1.85, 2.65)
 		box(g, walls[style], x, h + top / 2, -.62 * d, w * .32, top, 3.25)
 		box(g, ROOF, x, h + top, -.62 * d, w * .32 + .22, .12, 3.46)
-		box(g, METAL, x, h + .93, -.62 * d + 1.67, .88, 1.86, .09)
+		put(g, carving(.Roof_Door), METAL, {x, h + .93, -.62 * d + 1.67})
 		if random(rand) < .44 {
-			// Stack the water tank and its steel bands without intersecting shells.
 			base := h + top
 			z := -.62 * d
-			bottom := .2
-			for t in ([?]f64{.25, 1.05, 1.85}) {
-				rod(g, BUFF, x, base + bottom, z, x, base + t, z, .93, 12)
-				bottom = t + .08
-				rod(g, SILVER, x, base + t, z, x, base + bottom, z, .97, 12)
-			}
-			rod(g, BUFF, x, base + bottom, z, x, base + 2, z, .93, 12)
+			put(g, carving(.Water_Tank), BUFF, {x, base, z})
 		}
 	}
 	if random(rand) < .65 {
-		rod(g, METAL, -x, h, -d * .53, -x, h + 2.8, -d * .53, .04)
-		for y in ([?]f64{h + 1.9, h + 2.5}) {
-			z := -.53 * d
-			rod(g, METAL, -x - .81, y, z, -x + .59, y, z, .026, 4)
-			for i in 0 ..< 6 {
-				rod(g, METAL, -x - .75 + f64(i) * .24, y, z - .43, -x - .75 + f64(i) * .24, y, z + .43, .014, 4)
-			}
-		}
+		put(g, carving(.Antenna), METAL, {-x, h, -d * .53})
 	}
 	for i in 0 ..< 3 {
-		box(g, ROOF, -x, h + .44, -1.6 - 1.15 * f64(i), 1.5, .9, .88)
-		box(g, SHADE, -x, h + .9, -1.6 - 1.15 * f64(i), 1.32, .06, .71)
+		put(g, carving(.Roof_Unit), ROOF, {-x, h + .47, -1.6 - 1.15 * f64(i)})
 	}
 }
 
 balcony :: proc(rand: ^Random, g: ^Node, w: f64, bays: int, y: f64, story: f64, style: int) {
 	// End the slab at the facade plane so its ends never cover the side walls.
 	DEPTH :: 1.155
-	box(g, walls[style], 0, y + .05, DEPTH / 2, w, .21, DEPTH)
-	box(g, GLASS if style == 0 || style == 2 else walls[style], 0, y + .68, 1.105, w, .84, .115)
-	box(g, SILVER, 0, y + 1.24, 1.1, w + .06, .06, .07)
+	strip(g, .Balcony_Slab, walls[style], y + .05, DEPTH / 2, w)
+	strip(g, .Balcony_Wall, GLASS if style == 0 || style == 2 else walls[style], y + .68, 1.105, w)
+	strip(g, .Balcony_Rail, SILVER, y + 1.24, 1.1, w + .06)
 	for k in 0 ..= bays {
 		x := (f64(k) / f64(bays) - .5) * w
-		box(g, RAILING, x, y + .72, 1.165, .06, 1.09, .059)
+		put(g, carving(.Balcony_Post), RAILING, {x, y + .72, 1.165})
 		if k == 0 || k == bays {
 			box(g, walls[style], x, y + story / 2, .54, .15, story, 1.14)
 		} else {
@@ -128,8 +118,8 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 	panel(g, city.facades, style * 8 + 7, 0, h / 2, -d, w, h, math.PI)
 	box(g, ROOF, 0, h + .045, -.5 * d, w + .45, .21, d + .38)
 	if detailed {
-		box(g, walls[style], 0, h + .33, .02, w + .1, .54, .17)
-		box(g, METAL, 0, h + .59, .02, w + .17, .079, .22)
+		strip(g, .Parapet, walls[style], h + .33, .02, w + .1)
+		strip(g, .Roof_Trim, METAL, h + .59, .02, w + .17)
 		if random(rand) < .91 {
 			equipment(rand, g, w, d, h, style)
 		}
@@ -138,7 +128,7 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 		if office {
 			for col in 0 ..= bays {
 				cx := w * (f64(col) / f64(bays) - .5)
-				box(g, SILVER if style == 6 else walls[style], cx, h / 2, .094, .153, h + .12, .32)
+				put(g, carving(.Office_Rib), SILVER if style == 6 else walls[style], {cx, h / 2, .094}).scale.y = h + .12
 			}
 		}
 	} else {
@@ -154,7 +144,7 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 			panel(g, fronts, style * 8 + variant, cx, cy, 0, w / f64(bays), story)
 			if detailed && !terrace && floor > 0 && !office && random(rand) < .27 {
 				ax := cx + w / f64(bays) * .2
-				box(g, BUFF, ax, y + .39, .21, .83, .58, .41)
+				put(g, carving(.Wall_Unit), BUFF, {ax, y + .39, .21})
 				box(g, city.fan, ax, y + .39, .421, .78, .54, .02)
 				rod(g, BUFF, ax + .4, y + .36, .22, ax + .62, y + 1.55, .08, .047)
 			}
@@ -169,8 +159,8 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 			if terrace && floor > 0 {
 				balcony(rand, g, w, bays, y, story, style)
 			} else {
-				box(g, walls[4] if style == 4 else ROOF, 0, y + .17, .12, w + .2, .25, .31)
-				box(g, SILVER, 0, y + story - .38, .11, w + .12, .08, .28)
+				strip(g, .Story_Band, walls[4] if style == 4 else ROOF, y + .17, .12, w + .2)
+				strip(g, .Window_Trim, SILVER, y + story - .38, .11, w + .12)
 			}
 		}
 	}
@@ -192,7 +182,7 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 		for delta in ([?]f64{-1.7, 1.7}) {
 			box(g, METAL, tip, anchor + delta, .23, .11, .1, .56)
 		}
-		box(g, METAL, tip, anchor, .82, .28, 4.67, 1.14)
+		put(g, carving(.Sign_Case), METAL, {tip, anchor, .82}).scale.y = 4.67
 		for face in ([?]f64{1, -1}) {
 			raise(panel(g, city.projecting_signs, index, tip + face * .149, anchor, .82, 1.08, 4.52, face * HALF_TURN))
 		}

@@ -8,14 +8,15 @@ package sim
 import "core:math"
 
 import "../benches"
+import "../restroom"
 import "../stairs"
 import "../vending"
 
 SENSITIVITY :: 0.00192
 
-// In 2126 the concourse is under water, and nobody wades in deeper than this.
+// Nobody sees the sky from farther down the stairs than this.
 @(private)
-WADING_DEPTH :: -1.05
+OUT_OF_SIGHT :: -1.05
 
 // What the controls ask for in an update.
 Input :: struct {
@@ -56,8 +57,6 @@ Output :: struct {
 	// Added to the camera after the avatar has turned towards it.
 	shake_pitch, shake_yaw, shake_roll, shake_y:  f64,
 	stream, first_person:                         bool,
-	// The player did not walk here since the last update.
-	surfaced:                                     bool,
 	// A foot landed at `foot_x, foot_z`, on `foot_side` of the body.
 	footfall:                                     bool,
 	foot_x, foot_z, foot_side, foot_speed:        f64,
@@ -71,9 +70,18 @@ Output :: struct {
 	button:                                       Maybe(Button),
 	flap:                                         Maybe(Flap),
 	knocks:                                       Knocks,
+	// Left on the platform, and what can be done about that.
+	kept:                                         [dynamic; vending.MOST_KEPT]Kept_Drink,
+	keep:                                         vending.Keep,
 	// Of the benches, and how far down on one the player is, from 0 to 1.
 	seat_offer:                                   benches.Offer,
 	seated:                                       f64,
+	// Of the toilets, and how far both hands are in front of the player at a urinal, from 0 to 1.
+	fixture_offer:                                restroom.Offer,
+	relieved:                                     f64,
+	flows:                                        restroom.Flows,
+	water:                                        Water_Noise,
+	zipped:                                       bool, // Up or down, in this update.
 }
 
 World :: struct {
@@ -85,6 +93,8 @@ World :: struct {
 	controls:  Controls,
 	purchase:  Purchase,
 	sitting:   Sitting,
+	restroom:  Restroom,
+	kept:      [dynamic; vending.MOST_KEPT]Kept,
 	input:     Input,
 	output:    Output,
 }
@@ -117,6 +127,8 @@ world_restart :: proc "contextless" (w: ^World) {
 	w.controls.crouch_toggle = false
 	purchase_init(&w.purchase)
 	w.sitting = {}
+	w.restroom = {}
+	w.kept = {}
 	player_halt(w)
 }
 
@@ -125,7 +137,7 @@ world_restart :: proc "contextless" (w: ^World) {
 world_advance :: proc "contextless" (w: ^World, now: f64) -> (dt: f64) {
 	dt = timeline_tick(&w.timeline, now)
 	// Hold the crossing while leaving stream mode, too, and out of sight of the sky.
-	held := w.output.stream || w.output.blend > 0 || w.player.height < WADING_DEPTH
+	held := w.output.stream || w.output.blend > 0 || w.player.height < OUT_OF_SIGHT
 	timeline_advance(&w.timeline, dt, w.output.z, held)
 	return
 }
@@ -213,19 +225,6 @@ glance_at_eclipse :: proc "contextless" (p: ^Player, t: Timeline, moving: bool) 
 	p.tilt = math.lerp(from.y, 0.117, u)
 }
 
-// The water rises over whoever is still in the concourse when 2126 comes. Put them at the
-// head of the stairs, and tell whether that was necessary.
-@(private, require_results)
-surface :: proc "contextless" (p: ^Player) -> bool {
-	if p.height >= WADING_DEPTH - 1e-9 {
-		return false
-	}
-	p.position = {0, stairs.TOP + 0.7}
-	p.velocity = 0
-	p.height = 0
-	return true
-}
-
 // How much of their usual stride and pace somebody keeps at `z` on the stairs.
 @(private, require_results)
 stair_pace :: proc "contextless" (p: Player) -> f64 {
@@ -280,9 +279,6 @@ walk :: proc "contextless" (w: ^World, dt, strafe, forward: f64) -> (rotation, t
 	p.position += p.velocity * dt
 	if p.velocity != 0 {
 		p.position = constrain(w.obstacles[:], p.position, p.height)
-		if w.timeline.future && stairs.is_below(p.position, p.height) {
-			p.position.y = max(p.position.y, stairs.place_of(WADING_DEPTH))
-		}
 		p.height = ground(p.position, p.height)
 	}
 	step := p.position - last
@@ -314,12 +310,13 @@ world_update :: proc "contextless" (w: ^World, dt, time: f64) {
 	p.pitch = damp(p.pitch, p.tilt, 25, dt)
 	wants_away := strafe != 0 || forward != 0
 	fetch_begin(w, wants_away)
-	p.crouch = damp(p.crouch, 1 if (input.crouch || bends_down(w.purchase)) && !streaming && w.sitting.stage == .None else 0, 4.5 if w.purchase.fetch.is_on else 10, dt)
+	p.crouch = damp(p.crouch, 1 if (input.crouch || bends_down(w.purchase)) && !streaming && w.sitting.stage == .None && w.restroom.visit.stage == .None else 0, 4.5 if w.purchase.fetch.is_on else 10, dt)
 
-	out.surfaced = w.timeline.future && surface(p)
+	visited := w.restroom.visit.stage
 	rotation, traveled: f64
 	switch {
 	case w.sitting.stage != .None: rotation, traveled = sit(w, dt, wants_away)
+	case visited != .None:         rotation, traveled = relieve(w, dt, wants_away)
 	case w.purchase.fetch.is_on:   rotation, traveled = fetch(w, dt, wants_away)
 	case:                          rotation, traveled = walk(w, dt, strafe, forward)
 	}
@@ -376,4 +373,5 @@ world_update :: proc "contextless" (w: ^World, dt, time: f64) {
 	if out.offer != nil {
 		out.seat_offer = .None
 	}
+	restroom_update(w, dt, visited)
 }

@@ -32,7 +32,7 @@ Lying :: struct {
 @(private, require_results)
 drop_from :: proc "contextless" (slot: vending.Slot, drink: vending.Drink) -> (d: Drop) {
 	SLACK :: .01
-	d.half = (vending.CAN_HEIGHT if drink in vending.CANS else vending.BOTTLE_HEIGHT) / 2
+	d.half = half_length(drink)
 	shaft := (vending.tray[0].x + vending.tray[len(vending.tray) - 1].x) / 2
 	ends := vending.TRAY_ENDS
 	// The racks lead down to the tray from the columns beside it as well.

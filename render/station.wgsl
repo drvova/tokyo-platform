@@ -28,7 +28,6 @@ struct Frame {
   neck: vec3f,
   avatar_key: vec3f, // The sun's light on the avatar.
   mirror_share: vec2f, // Of the mirror's image, taken up by the paving's reflections.
-  mirror_level: f32, // The water that this scene is reflected in, or far below without.
   uses_mirrors: u32, // Whether the water reflects those instead of what is on the screen.
   // Around the splats of the exhibit. Both are the same without any.
   splats_low: vec3f,
@@ -47,6 +46,9 @@ struct Frame {
   // What plants make way for: where the player stands, and a point that comes after.
   feet: vec3f,
   wake: vec3f,
+  // The plane of the water or the mirror that this scene is reflected in: only what is at least `w`
+  // along `xyz` shows. Zero without one.
+  cut: vec4f,
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<uniform> sun_projection: mat4x4f;
@@ -58,6 +60,7 @@ struct Lamp {
   start: vec3f,
   reach: f32,
   end: vec3f,
+  is_day: u32, // Daylight, which still shines in 2126.
   color: vec3f,
 }
 const MOST_LAMPS = 24;
@@ -113,9 +116,14 @@ fn project(position: vec3f) -> vec4f {
   return frame.projection * (frame.view * vec4f(position, 1));
 }
 
-// Whether this scene is drawn for the water to reflect, which spares some detail.
+// Whether this scene is drawn for the water or a mirror to reflect, which spares some detail.
 fn is_reflection() -> bool {
-  return frame.mirror_level > -500;
+  return any(frame.cut.xyz != vec3f());
+}
+
+// Whether `position` is behind what reflects this scene.
+fn is_cut(position: vec3f) -> bool {
+  return dot(frame.cut.xyz, position) < frame.cut.w;
 }
 
 const PI = 3.141592653589793;
@@ -147,13 +155,22 @@ fn perturb_normal(normal: vec3f, position: vec3f, uv: vec2f, sampled: vec2f, str
 }
 
 // How far a point is into the concourse and the foot of its stairs, out of the daylight.
-// Matches stairs/ and model/concourse.odin. In 2126 it is under water, without lamps.
+// Matches stairs/ and model/concourse.odin.
 fn concourse(position: vec3f) -> f32 {
-  let is_there = frame.is_future == 0 && abs(position.x) < 3.8 && position.z < -12 && position.z > -38.5
+  const BEHIND_SHOP = 5.7; // The kiosk is cut into the left wall.
+  let is_there = position.x < 3.8 && position.x > -BEHIND_SHOP && position.z < -12 && position.z > -38.5
     && position.y < -.7;
   let on_stairs = smoothstep(1.2, 3., -position.y);
-  let roofed = (1 - smoothstep(-21., -19.4, position.z)) * step(position.y, -1.7);
+  let roofed = max(1 - smoothstep(-21., -19.4, position.z), step(1.1, abs(position.x))) * step(position.y, -1.7);
   return select(0., max(on_stairs, roofed), is_there);
+}
+
+// What it gives off. In 2126 only the daylight of a green summer is left.
+fn lamp_color(lamp: Lamp) -> vec3f {
+  if (frame.is_future == 0) {
+    return lamp.color;
+  }
+  return lamp.color * vec3f(.75, 1.25, 1.55) * f32(lamp.is_day);
 }
 
 // Light left at `offset` from a lamp. It falls with the square of the distance, and the
@@ -171,6 +188,23 @@ fn reach_lamp(lamp: Lamp, position: vec3f) -> vec3f {
   return lamp.start + along * saturate(dot(position - lamp.start, along) / dot(along, along)) - position;
 }
 
+const FOOT = -21.12; // Of the stairs, along Z, as in stairs/stairs.odin.
+
+// The toilets are on either side of the stairs, at -1 and 1. All else is 0.
+fn room_of(position: vec3f) -> f32 {
+  return select(0., sign(position.x), abs(position.x) > 1.1 && position.z > FOOT);
+}
+
+// How much of a lamp's light gets to `position`. Between a toilet and the concourse, only what falls
+// in at the doorway does.
+fn passage(lamp: Lamp, position: vec3f) -> f32 {
+  let start = room_of(lamp.start);
+  let end = room_of(position);
+  let is_next_door = start * end == 0 && abs(position.x) > 1.1 && (end != 0 || start * position.x > 0);
+  let spill = select(0., .7 * (1 - smoothstep(0., 1.6, abs(position.z - FOOT))), is_next_door);
+  return select(spill, 1., start == end);
+}
+
 // What the lamps of the concourse give a white surface. `wrap` is how far their light
 // reaches around it, from zero for hard edges to one for something hanging in the air.
 fn lamplight(position: vec3f, normal: vec3f, wrap: f32) -> vec3f {
@@ -182,7 +216,7 @@ fn lamplight(position: vec3f, normal: vec3f, wrap: f32) -> vec3f {
   for (var i = 0; i < MOST_LAMPS && lamps[i].color.g > 0; i++) {
     let offset = reach_lamp(lamps[i], position);
     let facing = saturate(mix(dot(normalize(offset), normal), 1, wrap));
-    sum += lamps[i].color * facing * falloff(lamps[i], offset);
+    sum += lamp_color(lamps[i]) * facing * falloff(lamps[i], offset) * passage(lamps[i], position);
   }
   return sum * inside;
 }
@@ -213,7 +247,7 @@ fn lampshine(s: Surface, to_eye: vec3f, f0: vec3f, roughness: f32) -> vec3f {
     let half_way = normalize(toward + to_eye);
     let fresnel = f0 + (1 - f0) * pow(1 - saturate(dot(to_eye, half_way)), 5.);
     let lobe = specular_lobe(roughness, nl, nv, saturate(dot(s.normal, half_way)));
-    sum += lamps[i].color * fresnel * (PI * nl * lobe * spread * falloff(lamps[i], offset));
+    sum += lamp_color(lamps[i]) * fresnel * (PI * nl * lobe * spread * falloff(lamps[i], offset) * passage(lamps[i], s.position));
   }
   return sum * inside;
 }
@@ -225,7 +259,13 @@ fn probe_light(position: vec3f, normal: vec3f) -> vec3f {
     + smoothstep(3.9, 5., position.y) + smoothstep(.3, 1.8, -position.y);
   var sky = mix(vec3f(.125, .098, .082), vec3f(.48, .57, .73), normal.y * .5 + .5);
   // What the lamps of the concourse light in turn lights the rest of it.
-  let bounced = mix(vec3f(.2, .19, .17), vec3f(.17, .17, .16), normal.y * .5 + .5);
+  var bounced = mix(vec3f(.2, .19, .17), vec3f(.17, .17, .16), normal.y * .5 + .5);
+  if (frame.is_future != 0) {
+    // Without lamps, only what falls down the stairs and in at the exits.
+    let from_foot = select(max(-19.5 - position.z, 0.), 3 + position.z - FOOT, room_of(position) != 0);
+    let from_day = min(from_foot, abs(position.z + 35.8));
+    bounced = vec3f(.05, .068, .066) + vec3f(.11, .15, .14) * exp(-from_day * .3);
+  }
   sky = mix(sky, bounced, concourse(position));
   if (outdoors >= 1) {
     return sky;
@@ -486,7 +526,7 @@ fn button_light(position: vec3f) -> vec3f {
 
 // The same for a surface whose reflected light is known.
 fn leaving(s: Surface, light: Lit) -> vec3f {
-  if (s.position.y < frame.mirror_level) {
+  if (is_cut(s.position)) {
     discard;
   }
   return add_fog(eclipsed(s, light) + (s.emission + button_light(s.position)) * electricity(s.position), s.position);

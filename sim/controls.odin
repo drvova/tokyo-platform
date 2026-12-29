@@ -6,7 +6,7 @@ import "core:math"
 Key :: enum {
 	W, A, S, D,
 	Shift_Left, Shift_Right,
-	C, E, Q,
+	C, E, G, Q,
 	Up, Down, Left, Right,
 	F, H, M, N, P, R, T, V,
 	Escape,
@@ -34,6 +34,7 @@ Action :: enum {
 	Center_Face,
 	Use, // What a machine offers.
 	Drink,
+	Keep, // Leave it, or take it up again.
 	Restart,
 }
 
@@ -96,6 +97,7 @@ key_press :: proc "contextless" (w: ^World, key: Key) -> Action {
 	case .V:      return .Next_Mode
 	case .N:      return .Center_Face if streaming else .Ignore
 	case .E:      return .Use
+	case .G:      return .Keep
 	case .Q:      return .Drink
 	case .R:      return .Restart if !streaming else .Ignore
 	}

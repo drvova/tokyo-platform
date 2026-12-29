@@ -24,15 +24,12 @@ station_post :: proc(root: ^Node, z: f64, band: ^Material, number: ^Material) {
 	slab(root, CREAM, 0, 1.92, z, .38, 3.61, .38, .017)
 	box(root, TEAL, 0, 1.679, z, .383, 1.54, .383)
 	box(root, Paint{0xb3cac5, .65, .1, 0}, 0, 1.684, z, .386, 1.346, .386)
-	box(root, IRON, 0, .29, z, .399, .27, .397)
+	put(root, carving(.Post_Shoe), IRON, {0, .29, z})
 	for s in ([?]f64{-1, 1}) {
-		box(root, IRON, s * .208, .27, z, .026, .234, .384)
-		box(root, IRON, s * .222, .187, z, .074, .058, .29)
 		for t in ([?]f64{-1, 1}) {
 			x := .226 * s
 			dz := .227 * t
-			rod(root, IRON, x, .149, z + dz, x, .197, z + dz, .026, 6)
-			rod(root, GALVANIZED, x, .188, z + dz, x, .209, z + dz, .014, 8)
+			put(root, carving(.Anchor), GALVANIZED, {x, .159, z + dz}).scale = 1.8
 		}
 	}
 	box(root, band, 0, 2.565, z, .389, .177, .39)
@@ -44,14 +41,13 @@ station_post :: proc(root: ^Node, z: f64, band: ^Material, number: ^Material) {
 		x := PIPE_X + .06 * f64(i)
 		rod(root, IRON if i != 0 else CREAM, x, .05, z - .222, x, 3.37, z - .222, .017 if i != 0 else .024, 10)
 		for y in ([?]f64{.46, 1.32, 2.78}) {
-			box(root, GALVANIZED, x, y, z - .219, .066, .025, .07)
-			rod(root, IRON, x, y, z - .254, x, y, z - .263, .009, 6)
+			put(root, carving(.Pipe_Clip), GALVANIZED, {x, y, z - .222})
 		}
 	}
 	if math.mod(z, 16) == 0 {
 		slab(root, WEB, 0, .83, z - .274, .309, .422, .148, .021)
 		box(root, RUBBER, 0, .83, z - .349, .298, .411, .006)
-		slab(root, CREAM, 0, .83, z - .359, .297, .408, .022, .01)
+		put(root, carving(.Cabinet_Door), CREAM, {0, .83, z - .359}, {0, math.PI, 0})
 		box(root, IRON, -.111, .82, z - .383, .023, .125, .026)
 		box(root, GALVANIZED, 0, .926, z - .373, .075, .029, .007)
 	}
@@ -62,10 +58,8 @@ lighting :: proc(root: ^Node, x: f64, z: f64, dim: bool) {
 		rod(root, IRON, x, 3.325, z + s * 1.045, x, 4.04, z + s * 1.045, .013)
 		box(root, WEB, x, 3.292, z + s * 1.045, .19, .1, .033)
 	}
-	box(root, IRON, x, 3.291, z, .131, .098, 2.717)
-	box(root, MILK, x, 3.237, z, .206, .032, 2.73)
+	put(root, carving(.Lamp_Housing), MILK, {x, 3.18, z})
 	for s in ([?]f64{-1, 1}) {
-		box(root, CREAM, x + s * .102, 3.213, z, .014, .064, 2.734, 0, 0, .32 * s)
 		for t in ([?]f64{-1, 1}) {
 			a := x + t * .045
 			rod(root, MILK if dim && t < 0 else LIGHT, a, 3.198, z + s * .043, a, 3.198, z + s * 1.313, .021, 10)
@@ -80,36 +74,20 @@ frame :: proc(root: ^Node, z: f64, detail: bool) {
 	for s in ([?]f64{-1, 1}) {
 		tilt := .051 * s
 		x := s * 2.064
-		box(root, WEB, x, 3.735, z, 4.15, .38, .039, 0, 0, tilt)
-		for h in ([?]f64{3.56, 3.91}) {
-			box(root, CREAM, x, h, z, 4.162, .037, .177, 0, 0, tilt)
-		}
-		for k in 0 ..< 6 {
-			w := .25 + .668 * f64(k)
-			box(root, WEB, w * s, 3.632 + w * .051, z, .027, .328, .158, 0, 0, tilt)
-		}
+		put(root, carving(.Rafter), WEB, {x, 3.735, z}, {0, 0, tilt})
 		if !detail {
 			continue
 		}
 		for t in ([?]f64{-1, 1}) {
 			side := z + t * .112
-			box(root, IRON, s * .248, 3.633, z + .044 * t, .438, .298, .021)
-			for i in 0 ..< 3 {
-				for y in ([?]f64{3.533, 3.722}) {
-					rod(root, GALVANIZED, s * (.109 + f64(i) * .124), y, z + .05 * t, s * (.109 + f64(i) * .124), y, z + .083 * t, .021, 6)
-				}
-			}
+			put(root, carving(.Splice), IRON, {s * .248, 3.633, z + .044 * t})
 			// Knee brace, paired angle irons along the column web.
 			if z != -16 {
-				box(root, WEB, s * .689, 3.23, side, 1.35, .084, .027, 0, 0, s * .44)
-				box(root, CREAM, s * .697, 3.206, side, 1.36, .016, .084, 0, 0, s * .44)
+				put(root, carving(.Brace), WEB, {s * .689, 3.23, side}, {0, 0, s * .44})
 			}
 		}
 		box(root, TEAL, 4.058 * s, 3.842, z, .18, .275, .2)
-		box(root, IRON, 4.148 * s, 3.844, z, .035, .319, .27)
-		for y in ([?]f64{3.768, 3.887}) {
-			rod(root, OXIDE, 4.149 * s, y, z, 4.189 * s, y, z, .023, 6)
-		}
+		put(root, carving(.Beam_End), IRON, {4.148 * s, 3.844, z}, {0, 0 if s > 0 else math.PI, 0})
 	}
 }
 
@@ -119,7 +97,7 @@ cables :: proc(root: ^Node) {
 		// Paired cable trays, cross straps, insulated feeder bundles.
 		x := side * 1.307
 		for t in ([?]f64{-1, 1}) {
-			box(root, IRON, x + .181 * t, 3.321, 0, .022, .112, 99.98)
+			put(root, carving(.Tray_Side), IRON, {x + .181 * t, 3.321, 0}, {0, 0 if t < 0 else math.PI, 0})
 		}
 		for i in 0 ..< 5 {
 			rod(root, OXIDE if i == 3 else RUBBER, x + .064 * (f64(i) - 2), 3.315, -50, x + .064 * (f64(i) - 2), 3.315, 50, .029)
@@ -210,7 +188,9 @@ build_canopy :: proc(root: ^Node) {
 			}
 			box(root, OXIDE, s * 4.124, 4.087, z, .156, .055, .054)
 		}
-		box(root, TEAL, s * 4.153, 4.061, 0, .096, .39, 100)
+		for z: f64 = -49; z < 50; z += 2 {
+			put(root, carving(.Gutter), TEAL, {s * 4.153, 4.061, z}, {0, 0 if s > 0 else math.PI, 0})
+		}
 		box(root, CREAM, s * 4.163, 3.878, 0, .14, .05, 100)
 		box(root, RUST, s * 4.111, 3.906, 0, .018, .012, 100)
 		for z: f64 = -48; z < 48; z += 8 {

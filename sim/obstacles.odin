@@ -18,13 +18,21 @@ Obstacles :: [dynamic; MAX_OBSTACLES]Obstacle
 // Where the player's feet are. `height` is where they were before.
 @(require_results)
 ground :: proc "contextless" (at: [2]f64, height: f64) -> f64 {
-	return stairs.slope(at.y) if stairs.is_below(at, height) else 0
+	switch {
+	case !stairs.is_below(at, height): return 0
+	case stairs.is_beside(at):         return stairs.FLOOR
+	}
+	return stairs.slope(at.y)
 }
 
 // The same for a single foot, which stands on a step.
 @(require_results)
 foothold :: proc "contextless" (at: [2]f64, height: f64) -> f64 {
-	return stairs.tread(at.y) if stairs.is_below(at, height) else 0
+	switch {
+	case !stairs.is_below(at, height): return 0
+	case stairs.is_beside(at):         return stairs.FLOOR
+	}
+	return stairs.tread(at.y)
 }
 
 // Push a disc of PLAYER_RADIUS out of the walls and of every obstacle in turn that is not
