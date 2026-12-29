@@ -71,11 +71,10 @@ distribution :: proc(scene: ^Node, x: f64, rand: ^Random) {
 				continue
 			}
 			tx := x + s * .63
-			rod(scene, TRANSFORMER, tx, h - 2.61, z, tx, h - 1.54, z, .36, 10)
-			rod(scene, ARM, tx, h - 1.55, z, tx, h - 1.45, z, .39, 10)
+			put(scene, carving(.Transformer), TRANSFORMER, {tx, h - 2.61, z})
 			for a in ([?]f64{-1, 1}) {
 				dx := a * .16
-				rod(scene, INSULATOR, tx + dx, h - 1.5, z, tx + dx, h - 1.27, z, .061, 6)
+				put(scene, carving(.Line_Post), INSULATOR, {tx + dx, h - 1.5, z}).scale = {.7, .95, .7}
 				rod(scene, LINE, tx + dx, h - 1.27, z, tx + dx * 2, h, z + .16, .017, 5)
 			}
 		}
@@ -92,7 +91,7 @@ distribution :: proc(scene: ^Node, x: f64, rand: ^Random) {
 			offset, dy, radius := expand_values(entry)
 			cx := x + offset
 			if dy > -3 {
-				rod(scene, INSULATOR, cx, h + dy - .23, z + .16, cx, h + dy, z + .16, .062)
+				put(scene, carving(.Line_Post), INSULATOR, {cx, h + dy - .23, z + .16}).scale = {.72, .95, .72}
 			}
 			last := previous.? or_continue
 			sag := .28 + radius * 11 + random(rand) * .18
@@ -218,7 +217,7 @@ build_streets :: proc(scene: ^Node) {
 			px := center + side * 3.76
 			rod(scene, CHROME, px, -7.5, z, px, -.41, z, .081)
 			rod(scene, CHROME, px, -.53, z, px - side * 1.46, -.04, z, .055)
-			box(scene, CHROME, px - side * 1.49, -.08, z, .74, .16, .37)
+			put(scene, carving(.Street_Lamp), CHROME, {px - side * 1.49, -.08, z}, {0, 0 if side > 0 else math.PI, 0})
 			box(scene, LAMP, px - side * 1.49, -.17, z, .625, .068, .33)
 			tree(scene, rand, crown, px, -7.36, z + 5.4, 6.61 + random(rand) * 3.14)
 		}

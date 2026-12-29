@@ -56,16 +56,9 @@ equipment :: proc(rand: ^Random, g: ^Node, w: f64, d: f64, h: f64, style: int) {
 		box(g, ROOF, x, h + top, -.62 * d, w * .32 + .22, .12, 3.46)
 		box(g, METAL, x, h + .93, -.62 * d + 1.67, .88, 1.86, .09)
 		if random(rand) < .44 {
-			// Stack the water tank and its steel bands without intersecting shells.
 			base := h + top
 			z := -.62 * d
-			bottom := .2
-			for t in ([?]f64{.25, 1.05, 1.85}) {
-				rod(g, BUFF, x, base + bottom, z, x, base + t, z, .93, 12)
-				bottom = t + .08
-				rod(g, SILVER, x, base + t, z, x, base + bottom, z, .97, 12)
-			}
-			rod(g, BUFF, x, base + bottom, z, x, base + 2, z, .93, 12)
+			put(g, carving(.Water_Tank), BUFF, {x, base, z})
 		}
 	}
 	if random(rand) < .65 {
@@ -79,8 +72,7 @@ equipment :: proc(rand: ^Random, g: ^Node, w: f64, d: f64, h: f64, style: int) {
 		}
 	}
 	for i in 0 ..< 3 {
-		box(g, ROOF, -x, h + .44, -1.6 - 1.15 * f64(i), 1.5, .9, .88)
-		box(g, SHADE, -x, h + .9, -1.6 - 1.15 * f64(i), 1.32, .06, .71)
+		put(g, carving(.Roof_Unit), ROOF, {-x, h + .47, -1.6 - 1.15 * f64(i)})
 	}
 }
 

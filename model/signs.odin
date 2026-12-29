@@ -37,7 +37,7 @@ suspend :: proc(parent: ^Node, x: f64, z: f64, w: f64, h: f64, front, back: ^Mat
 		offset := dir * w * .35
 		ceiling := roof_height(roof, x, yaw, g, offset)
 		rod(g, SILVER, offset, h / 2, 0, offset, ceiling, 0, .017)
-		rod(g, TRIM, offset, h / 2, 0, offset, h / 2 + .074, 0, .03)
+		put(g, carving(.Collar), TRIM, {offset, h / 2 + .037, 0})
 		box(g, casing, offset, ceiling - .046, 0, .17, .096, .21)
 		box(g, SEAL, 0, 0, dir * .087, w - .043, h - .044, .008)
 		face := front if dir == 1 else back

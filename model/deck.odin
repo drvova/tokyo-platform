@@ -109,7 +109,7 @@ stairwell :: proc(root: ^Node) {
 		box(root, LEDGE, s * 1, -3.335, -20.4, .1, 3.13, 1.44)
 		for i in 0 ..< 13 {
 			z := -12.25 - .596 * f64(i)
-			box(root, OFFWHITE, s * 1.052, .501, z, .026, .815, .586)
+			put(root, carving(.Parapet_Panel), OFFWHITE, {s * 1.052, .501, z}, {0, s * math.PI / 2, 0})
 			box(root, STEEL, s * 1.05, .075, z, .05, .15, .596)
 		}
 		for y in ([?]f64{.87, 1.04}) {
@@ -119,7 +119,7 @@ stairwell :: proc(root: ^Node) {
 		rod(root, STEEL, s * .852, .91, -11.8, s * 1.022, .91, -11.996, .035, 14)
 		for i in 0 ..< 6 {
 			z := -12.03 - f64(i) * 1.52
-			rod(root, STEEL, s * 1.02, .04, z, s * 1.02, 1.04, z, .031)
+			put(root, carving(.Stair_Post), STEEL, {s * 1.02, .04, z})
 		}
 		for i in 0 ..< 7 {
 			z := -12.03 - f64(i) * 1.48

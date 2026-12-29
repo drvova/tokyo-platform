@@ -118,6 +118,21 @@ Carving :: enum {
 	Panel_Cap,
 	Cabinet_Cap,
 	Poster_Frame, // Its back is at the origin.
+	// Of the stands with posters, the stairs, signs and the concourse.
+	Display_Post,
+	Display_Foot,
+	Display_Frame,
+	Display_Crown,
+	Stair_Post, // It stands on the origin.
+	Parapet_Panel,
+	Collar,
+	Batten, // Hangs from the origin.
+	Exit_Frame,
+	// Of the city.
+	Water_Tank, // It stands on the origin.
+	Roof_Unit,
+	Transformer, // It stands on the origin.
+	Street_Lamp, // It reaches out along -x.
 }
 
 STONES :: 8

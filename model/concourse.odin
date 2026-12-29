@@ -73,7 +73,7 @@ shell :: proc(g: ^Node) {
 		width: f64 = CONCOURSE_HALF_WIDTH - 1.05
 		wall(g, tiles, s * (1.05 + width / 2), stairs.BOTTOM, width, math.PI)
 		for z := stairs.BOTTOM - 1.4; z > BACK + 1; z -= 2.6 {
-			box(g, PANEL, s * 1.85, HEIGHT - .03, z, .2, .06, 1.5)
+			put(g, carving(.Batten), PANEL, {s * 1.85, HEIGHT, z})
 			rod(g, TUBE, s * 1.85, HEIGHT - .075, z - .69, s * 1.85, HEIGHT - .075, z + .69, .02, 10)
 			for end in ([?]f64{-1, 1}) {
 				box(g, DARK, s * 1.85, HEIGHT - .07, z + end * .71, .06, .06, .04)
@@ -201,10 +201,7 @@ exits :: proc(g: ^Node) {
 		x := s * (CONCOURSE_HALF_WIDTH - .02)
 		box(g, DAYLIGHT, x, 1.1, -35.8, .02, 2.2, 2.4)
 		shine(g, {x, 1.1, -36.6}, {x, 1.1, -35}, {2, 1.6, 1.05}, 6)
-		for z in ([?]f64{-34.55, -37.05}) {
-			box(g, STEEL, x, 1.12, z, .08, 2.24, .1)
-		}
-		box(g, STEEL, x, 2.27, -35.8, .08, .1, 2.6)
+		put(g, carving(.Exit_Frame), STEEL, {x, 1.17, -35.8}, {0, -s * math.PI / 2, 0})
 	}
 }
 

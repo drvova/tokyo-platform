@@ -20,22 +20,19 @@ display :: proc(parent: ^Node, z: f64, papers: [4]^Material, index: int) {
 	}
 	g := group(parent, 0, 0, z, math.PI / 2)
 	box(g, STEEL, 0, 1.434, 0, 1.978, 1.462, .125)
-	slab(g, METAL, 0, 2.167, 0, 2.023, .063, .192, .011)
+	put(g, carving(.Display_Crown), METAL, {0, 2.167, 0})
 	box(g, STEEL, 0, .688, 0, 1.976, .039, .156)
 	for side in ([?]f64{-1, 1}) {
 		x := .941 * side
-		box(g, METAL, x, 1.076, 0, .069, 2.152, .16)
-		box(g, STEEL, x, .023, 0, .139, .045, .505)
-		box(g, METAL, x, .108, 0, .084, .143, .197)
+		put(g, carving(.Display_Post), METAL, {x, 1.076, 0})
+		put(g, carving(.Display_Foot), STEEL, {x, 0, 0})
 		for dir in ([?]f64{-1, 1}) {
 			put(g, carving(.Anchor), METAL, {x, .0455, .19 * dir})
 		}
 		face := group(g, 0, 1.436, .067 * side, 0 if side == 1 else math.PI)
 		box(face, RUBBER, 0, 0, 0, 1.814, 1.395, .024)
 		box(face, ENAMEL, 0, 0, .012, 1.793, 1.366, .018)
-		box(face, METAL, 0, 0, .032, .024, 1.371, .023)
-		box(face, METAL, 0, -.661, .027, 1.82, .033, .031)
-		box(face, METAL, 0, .661, .027, 1.82, .033, .031)
+		put(face, carving(.Display_Frame), METAL, {0, 0, .029})
 		for dir in ([?]f64{-1, 1}) {
 			paper := (index + (0 if side > 0 else 2) + (0 if dir < 0 else 1)) % len(papers)
 			cx := dir * .449
