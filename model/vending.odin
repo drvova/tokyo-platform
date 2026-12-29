@@ -285,7 +285,7 @@ recycle :: proc(g: ^Node, kinds, mark, dust: ^Material, z, sign: f64) {
 	}
 	for dir in ([?]f64{-1, 1}) {
 		put(body, carving(.Bin_Rim), SILVER, {.141 * dir, .909, .286})
-		rod(body, Paint{0x07090a, .65, .1, 0}, .141 * dir, .909, .285, .141 * dir, .909, .289, .09, 24)
+		rod(body, Paint{0x020303, 1, 0, 0}, .141 * dir, .909, .285, .141 * dir, .909, .289, .09, 24)
 		rod(body, SILVER, .256 * dir, .598, .307, .256 * dir, .598, .316, .011)
 	}
 }

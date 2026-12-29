@@ -77,6 +77,22 @@ Carving :: enum {
 	// Of the concourse's ceiling.
 	Speaker,
 	Dome_Base,
+	// Of the train. Those of a whole car, up to `Aircon`, are at its middle and as high as they are there.
+	Wheelset, // Around its axle.
+	Bogie_Side,
+	Air_Spring,
+	Under_Case, // Around its own middle.
+	Roof_Shell,
+	Aircon,
+	Pan_Head,
+	Gangway,
+	Long_Seat,
+	Strap, // Hangs from above, with the top of its ring at the origin.
+	Door_Lamp,
+	Skirt,
+	Coupler,
+	Headlight,
+	Wiper, // The one at +x, turning around the origin.
 }
 
 STONES :: 8

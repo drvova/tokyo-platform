@@ -16,7 +16,9 @@ const OUTPUT = 'model/fittings.bin';
 // +z in the model or hangs from a ceiling. The others are around the middle of the armrest's own parts, where 2126 looks for them.
 const PARTS = ['Leg', 'Foot', 'Anchor', 'Bracket', 'Rear_Arm', 'Front_Arm', 'Pad', 'Bolt', 'Seat',
   'Gate_Body', 'Gate_Plinth', 'Gate_Top', 'Flap', 'Rail_Bracket', 'Button',
-  'Button_Ring', 'Handle', 'Clock_Case', 'Clock_Rim', 'Dial', 'Lever', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Speaker', 'Dome_Base'];
+  'Button_Ring', 'Handle', 'Clock_Case', 'Clock_Rim', 'Dial', 'Lever', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Speaker', 'Dome_Base',
+  'Wheelset', 'Bogie_Side', 'Air_Spring', 'Under_Case', 'Roof_Shell', 'Aircon', 'Pan_Head', 'Gangway', 'Long_Seat', 'Strap',
+  'Door_Lamp', 'Skirt', 'Coupler', 'Headlight', 'Wiper'];
 const CODE = `
 _rim = [(-0.478,0.028), (0.478,0.028), (0.478,0.056,0.008), (0.385,0.056,0.02), (0.33,0.085,0.03), (0.285,0.155,0.06), (0.325,0.235,0.05), (0.45,0.277,0.012), (0.45,0.301), (-0.45,0.301), (-0.45,0.277,0.012), (-0.325,0.235,0.05), (-0.285,0.155,0.06), (-0.33,0.085,0.03), (-0.385,0.056,0.02), (-0.478,0.056,0.008)]
 _opening = [(-0.232,0.088,0.025), (0.232,0.088,0.025), (0.212,0.155,0.05), (0.245,0.238,0.02), (-0.245,0.238,0.02), (-0.212,0.155,0.05)]
@@ -47,6 +49,23 @@ Screen = extrude2d(rect2d(0.6, 0.47, r=0.026, segs=5) | cut2d(rect2d(0.53, 0.395
 Bin_Rim = revolve([(0.081,0), (0.106,0), (0.113,0.005), (0.112,0.013), (0.103,0.022), (0.091,0.022), (0.082,0.013)], segs=32) | cut(cyl(0.082, 0.1)) | rot(90,0,0) | smooth(angle=50)
 Speaker = revolve([(0,-0.012), (0.02,-0.012), (0.022,-0.008), (0.036,-0.008), (0.038,-0.012), (0.052,-0.012), (0.054,-0.008), (0.068,-0.008), (0.07,-0.012), (0.084,-0.012), (0.086,-0.008), (0.098,-0.008), (0.1,-0.016), (0.112,-0.016), (0.12,-0.008), (0.12,0), (0,0)], segs=32) | smooth(angle=30)
 Dome_Base = revolve([(0,-0.035), (0.064,-0.035), (0.078,-0.03), (0.085,-0.018), (0.085,0), (0,0)], segs=28) | smooth(angle=50)
+_wheel = [(0,-0.93), (0.07,-0.93), (0.07,-0.66), (0.12,-0.65), (0.13,-0.585), (0.34,-0.565), (0.36,-0.625), (0.41,-0.625), (0.416,-0.51), (0.442,-0.5), (0.442,-0.472), (0.36,-0.48), (0.34,-0.535), (0.13,-0.52), (0.11,-0.46), (0.08,-0.45)]
+Wheelset = revolve(_wheel + [(_wheel[15-i][0], -_wheel[15-i][1]) for i in range(16)], segs=20) | rot(0,90,0) | smooth(angle=35)
+Bogie_Side = extrude2d(fillet2d([(-1.45,-0.7,0.05), (-0.8,-0.7,0.08), (-0.5,-0.84,0.1), (0.5,-0.84,0.1), (0.8,-0.7,0.08), (1.45,-0.7,0.05), (1.45,-0.46,0.06), (0.72,-0.46,0.1), (0.42,-0.6,0.1), (-0.42,-0.6,0.1), (-0.72,-0.46,0.1), (-1.45,-0.46,0.06)], segs=4), -0.065, 0.065, plane="yz") | add(cyl(0.17, 0.2, segs=20, axis=x), at=[(0.01,-0.99,-0.68), (0.01,0.99,-0.68)]) | smooth(angle=40)
+Air_Spring = revolve([(0,-0.6), (0.2,-0.6), (0.2,-0.54), (0.25,-0.5), (0.26,-0.46), (0.24,-0.42), (0.21,-0.405), (0.24,-0.39), (0.26,-0.35), (0.25,-0.31), (0.2,-0.28), (0,-0.28)], segs=20) | smooth(angle=50)
+Under_Case = box(2.3, 2.2, 0.44) | bevel(vertical, 0.05, segs=2) | bevel(bottom_rim, 0.03) | cut(box(0.05, 1.7, 0.022), at=[(s*1.15, 0, -0.12+0.05*i) for s in [-1,1] for i in range(6)]) | smooth(angle=35)
+Roof_Shell = extrude2d([(1.4245,2.266), (1.4245,2.37), (1.4,2.47), (1.34,2.55), (1.22,2.615), (1,2.66), (0.6,2.7), (0.2,2.722), (-0.2,2.722), (-0.6,2.7), (-1,2.66), (-1.22,2.615), (-1.34,2.55), (-1.4,2.47), (-1.4245,2.37), (-1.4245,2.266)], -9.775, 9.775, plane="xz") | smooth(angle=40)
+Aircon = box(1.84, 4.9, 0.24, z0=2.68) | bevel(vertical, 0.12, segs=3) | bevel(top_rim, 0.05, segs=2) | cut(cyl(0.4, 0.12, segs=28), at=[(0,-1.65,2.92), (0,-0.55,2.92), (0,0.55,2.92), (0,1.65,2.92)]) | cut(box(0.05, 0.1, 0.11), at=[(s*0.92, -2+0.2*i, 2.79) for s in [-1,1] for i in range(21)]) | smooth(angle=35)
+Pan_Head = tube([(-0.96,0,-0.16), (-0.9,0,-0.07), (-0.8,0,-0.012), (-0.68,0,0), (0.68,0,0), (0.8,0,-0.012), (0.9,0,-0.07), (0.96,0,-0.16)], r=0.024) | smooth(angle=50)
+Gangway = loft([(-0.14+0.028*i, rect2d(1.97-0.09*(i%2), 2.36-0.09*(i%2), r=0.14, segs=3)) for i in range(11)]) | rot(90,0,0) | flat()
+Long_Seat = union([extrude2d(fillet2d([(-0.25,-0.08,0.03), (0.25,-0.08), (0.25,0.545,0.03), (0.14,0.545,0.05), (0.1,0.13,0.06), (-0.235,0.09,0.05)], segs=3), -0.226, 0.226, plane="yz") | move(0.47*i,0,0) for i in range(-3,4)]) | smooth(angle=40)
+_ring = fillet2d([(-0.07,-0.107,0.018), (0.07,-0.107,0.018), (0,0.016,0.014)], segs=2)
+Strap = extrude2d(_ring | cut2d(offset2d(_ring, -0.013)), -0.008, 0.008, plane="xz") | add(box(0.028, 0.02, 0.28, z0=-0.002)) | smooth(angle=40)
+Door_Lamp = extrude2d(rect2d(0.056, 0.122, r=0.02, segs=3), 0, 0.042) | bevel(top_rim, 0.005) | rot(90,0,0) | smooth(angle=40)
+Skirt = extrude2d([(-1.28,0.126), (-1.28,-0.02), (-1.2,-0.07), (-1,-0.105), (-0.6,-0.135), (0,-0.146), (0.6,-0.135), (1,-0.105), (1.2,-0.07), (1.28,-0.02), (1.28,0.126)], -0.194, 0.194) | bevel(bottom_rim, 0.02) | cut(box(0.66, 0.5, 0.34), at=(0,0,-0.07)) | smooth(angle=30)
+Coupler = box(0.36, 0.2, 0.32) | bevel(vertical, 0.03, segs=2) | add(box(0.18, 0.4, 0.18), at=(0,0.25,0)) | add(cone(0.085, 0.045, 0.12, segs=20) | rot(90,0,0), at=(-0.085,-0.15,0)) | cut(cyl(0.078, 0.24, segs=20, axis=y), at=(0.085,-0.1,0)) | smooth(angle=35)
+Headlight = extrude2d(rect2d(0.33, 0.18, r=0.045, segs=4) | cut2d(rect2d(0.276, 0.128, r=0.03, segs=4)), 0, 0.034) | bevel(between(top, sides), 0.005) | rot(90,0,0) | smooth(angle=40)
+Wiper = cyl(0.03, 0.05, segs=16, axis=y) | add(tube([(0,-0.012,0), (-0.17,-0.03,0.175), (-0.235,-0.024,0.24)], r=0.013)) | add(box(0.734, 0.018, 0.026) | rot(0,-12,0), at=(-0.225,-0.02,0.232)) | smooth(angle=40)
 `;
 
 // The moulded seat as a cage that Sculta rounds: a closed side profile swept across a shallow bowl, with
@@ -107,7 +126,7 @@ if (!ok) {
   throw new Error(text);
 }
 // A profile that ends before the axis is filled up to it, so that a ring needs its opening cut.
-for (const ring of ['Button_Ring', 'Clock_Rim', 'Cup', 'Tray', 'Screen', 'Bin_Rim']) {
+for (const ring of ['Button_Ring', 'Clock_Rim', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Strap', 'Headlight']) {
   if (session.invariants(ring).genus !== 1) {
     throw new Error(`${ring} is closed`);
   }

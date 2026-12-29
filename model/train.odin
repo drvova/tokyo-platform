@@ -22,20 +22,21 @@ Art :: struct {
 
 chassis :: proc(g: ^Node, power: bool) {
 	box(g, DARK, 0, -.126, 0, 2.69, .284, 19.57)
-	box(g, SHADE, 0, -.352, .42, 2.34, .448, 7.13)
+	for i in -1 ..= 1 {
+		put(g, carving(.Under_Case), SHADE, {0, -.352, .42 + f64(i) * 2.36})
+	}
 	for z in ([?]f64{-6.67, 6.67}) {
-		box(g, DARK, 0, -.559, z, 1.76, .489, 3.24)
+		box(g, DARK, 0, -.62, z, 1.6, .16, .5)
 		for k in ([?]f64{-1, 1}) {
-			dz := z + k * .99
-			rod(g, DARK, -.689, -.68, dz, .689, -.68, dz, .416, 16)
-			rod(g, SHADE, -.821, -.68, dz, .821, -.68, dz, .18, 12)
+			put(g, carving(.Wheelset), SHADE, {0, -.68, z + k * .99})
+			put(g, carving(.Bogie_Side), DARK, {k * .82, 0, z}, {0, 0 if k > 0 else math.PI, 0})
+			put(g, carving(.Air_Spring), RUBBER, {k * .78, 0, z})
 		}
 	}
-	slab(g, SILVER, 0, 2.496, 0, 2.849, .46, 19.55, .213)
-	box(g, SHADE, 0, 2.785, 0, 1.84, .204, 4.9)
-	box(g, SILVER, 0, 2.897, 0, 1.789, .042, 4.64)
-	for i in -12 ..= 12 {
-		box(g, DARK, 0, 2.801, f64(i) * .176, 1.848, .107, .081)
+	put(g, carving(.Roof_Shell), SILVER, 0)
+	put(g, carving(.Aircon), SILVER, 0)
+	for z in ([?]f64{-1.65, -.55, .55, 1.65}) {
+		rod(g, DARK, 0, 2.858, z, 0, 2.864, z, .4, 28)
 	}
 	if power {
 		box(g, DARK, 0, 2.744, 5.72, 1.629, .144, 1.994)
@@ -46,7 +47,7 @@ chassis :: proc(g: ^Node, power: bool) {
 			rod(g, SHADE, x, 3.43, 6.71, x, 3.924, 5.71, .021)
 		}
 		for k in ([?]f64{-1, 1}) {
-			rod(g, DARK, -.786, 3.97, 5.6 + k * .129, .786, 3.97, 5.6 + k * .129, .025)
+			put(g, carving(.Pan_Head), DARK, {0, 3.97, 5.6 + k * .129})
 		}
 	}
 }
@@ -80,12 +81,11 @@ carriage :: proc(g: ^Node, i: int, art: Art) {
 				box(side, ORANGE, px, 1.257, -.016, .381, .026, .003)
 				box(side, RUBBER, x + d * .74, .89, .033, .026, .26, .012)
 			}
-			box(side, DARK, x, 2.18, .035, .056, .122, .042)
+			put(side, carving(.Door_Lamp), DARK, {x, 2.18, .014})
 			box(side, Paint{0xd47345, .26, .32, 0}, x, 2.188, .06, .04, .064, .021)
 		}
 		for x in ([?]f64{-5, 0, 5}) {
-			box(side, SEATS, x, .445, -2.383, 3.289, .173, .516)
-			box(side, SEATS, x, .729, -2.574, 3.292, .526, .126)
+			put(side, carving(.Long_Seat), SEATS, {x, .445, -2.383})
 			put(side, carving(.Window_Gasket), RUBBER, {x, 1.315, .024})
 			for d in ([?]f64{-1, 1}) {
 				box(side, art.glass, x + d * .741, 1.315, -.006, 1.47, 1.06, .012)
@@ -95,11 +95,7 @@ carriage :: proc(g: ^Node, i: int, art: Art) {
 			box(side, EDGE, x + .004, 1.315, .022, .023, 1.02, .012)
 			box(side, SHADE, x, 1.004, .008, 2.88, .024, .016)
 			for j in -3 ..= 3 {
-				dx := x + .386 * f64(j)
-				box(side, ENAMEL, dx, 2.033, -.726, .028, .297, .025)
-				rod(side, ENAMEL, dx, 1.909, -.726, dx - .062, 1.808, -.726, .014, 5)
-				rod(side, ENAMEL, dx, 1.909, -.726, dx + .062, 1.808, -.726, .014, 5)
-				box(side, ENAMEL, dx, 1.808, -.726, .125, .022, .023)
+				put(side, carving(.Strap), ENAMEL, {x + .386 * f64(j), 1.909, -.726})
 			}
 		}
 		sheet(side, art.destination, 4.383, 2.122, .034, 1.39, .244)
@@ -116,10 +112,7 @@ carriage :: proc(g: ^Node, i: int, art: Art) {
 		if (i == 0 && d == 1) || (i == CARS - 1 && d == -1) {
 			continue
 		}
-		box(g, RUBBER, 0, 1.028, d * 9.862, 1.876, 2.269, .274)
-		for j in 0 ..< 3 {
-			box(g, DARK, 0, 1.056, d * (9.775 + f64(j) * .092), 1.972, 2.367, .045)
-		}
+		put(g, carving(.Gangway), RUBBER, {0, 1.056, d * 9.86})
 	}
 	if cab {
 		nose_end(g, i == 0, art)
@@ -133,14 +126,14 @@ nose_end :: proc(g: ^Node, lead: bool, art: Art) {
 	slab(n, WINDSCREEN, 0, 1.532, .25, 2.543, 1.325, .085, .038)
 	box(n, SHADE, 0, 1.532, .302, .042, 1.336, .025)
 	box(n, ORANGE, 0, .37, .299, 2.72, .27, .03)
-	box(n, SHADE, 0, -.187, .01, 2.564, .388, .272)
-	box(n, DARK, 0, -.184, .198, .698, .457, .262)
+	put(n, carving(.Skirt), SHADE, {0, -.187, .01})
+	put(n, carving(.Coupler), DARK, {0, -.26, .2})
 	sheet(n, art.destination, .089, 2.371, .287, 1.428, .246)
 	sheet(n, art.number, -.898, .739, .289, .571, .173)
 	for s in ([?]f64{-1, 1}) {
-		box(n, Paint{0xffefc5, .2, .2, 6.3} if lead else Paint{0xcb2208, .2, .2, 3}, s * 1.012, 2.363, .279, .29, .142, .021)
-		rod(n, RUBBER, s * .713, .939, .316, s * .366, 1.296, .316, .019)
-		box(n, DARK, s * .488, 1.171, .339, .734, .032, .026, 0, 0, s * .211)
+		box(n, Paint{0xffefc5, .2, .2, 6.3} if lead else Paint{0xcb2208, .2, .2, 3}, s * 1.012, 2.363, .279, .29, .142, .012)
+		put(n, carving(.Headlight), RUBBER, {s * 1.012, 2.363, .272})
+		put(n, carving(.Wiper), RUBBER, {s * .713, .939, .305}).scale.x = s
 		box(n, EDGE, s * .835, -.485, .026, .689, .352, .257, .34)
 	}
 }
