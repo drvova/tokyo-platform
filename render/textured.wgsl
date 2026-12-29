@@ -210,7 +210,8 @@ fn glass(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f
   // A clear pane mirrors as much as any other. Only what is in it fades with its opacity.
   let to_eye = normalize(frame.eye - s.position);
   let polish = 1 - smoothstep(.2, .32, s.roughness);
-  let fresnel = polish * (DIELECTRIC + (1 - DIELECTRIC) * pow(1 - saturate(dot(s.normal, to_eye)), 5.));
+  let face = DIELECTRIC + (1 - DIELECTRIC) * pow(1 - saturate(dot(s.normal, to_eye)), 5.);
+  let fresnel = polish * 2 * face / (1 + face); // Off its front and its back, and all that goes between them.
   let mirrored = reflected_light(to_eye, s.normal, s.roughness) * (1 - .8 * concourse(s.position));
   let covered = opacity + fresnel * (1 - opacity);
   return vec4f((lit * opacity + mirrored * fresnel * (1 - opacity)) / max(covered, 1e-4), covered);
