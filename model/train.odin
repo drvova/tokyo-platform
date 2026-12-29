@@ -128,13 +128,13 @@ nose_end :: proc(g: ^Node, lead: bool, art: Art) {
 	box(n, ORANGE, 0, .37, .299, 2.72, .27, .03)
 	put(n, carving(.Skirt), SHADE, {0, -.187, .01})
 	put(n, carving(.Coupler), DARK, {0, -.26, .2})
+	put(n, carving(.Guard), SHADE, {0, 0, .026})
 	sheet(n, art.destination, .089, 2.371, .287, 1.428, .246)
 	sheet(n, art.number, -.898, .739, .289, .571, .173)
 	for s in ([?]f64{-1, 1}) {
 		box(n, Paint{0xffefc5, .2, .2, 6.3} if lead else Paint{0xcb2208, .2, .2, 3}, s * 1.012, 2.363, .279, .29, .142, .012)
 		put(n, carving(.Headlight), RUBBER, {s * 1.012, 2.363, .272})
 		put(n, carving(.Wiper), RUBBER, {s * .713, .939, .305}).scale.x = s
-		box(n, EDGE, s * .835, -.485, .026, .689, .352, .257, .34)
 	}
 }
 

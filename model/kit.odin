@@ -95,6 +95,7 @@ Carving :: enum {
 	Wiper, // The one at +x, turning around the origin.
 	// Of the track and what stands beside it, in meters.
 	Rail, // All of it, standing on the origin.
+	Rail_Head, // What the wheels keep bright, on top of it.
 	Fishplate, // Both of a joint, with the web of the rail between them.
 	Rail_Seat,
 	Rail_Clips, // Both of a seat, and around the same origin.
@@ -109,6 +110,14 @@ Carving :: enum {
 	Lamp_Housing, // The origin is at the rim of the reflector.
 	Post_Shoe,
 	Cabinet_Door,
+	Guard, // Of the train, that keeps things from under its wheels.
+	// Of the doors along the platform, and a poster on the wall.
+	Leaf_Frame,
+	Leaf_Gasket,
+	Hatch,
+	Panel_Cap,
+	Cabinet_Cap,
+	Poster_Frame, // Its back is at the origin.
 }
 
 STONES :: 8

@@ -227,7 +227,8 @@ build_concourse :: proc(scene: ^Node, posters: [4]^Material) -> ^Node {
 	for poster, i in posters {
 		z := -24.2 - f64(i) * 1.35
 		x := CONCOURSE_HALF_WIDTH - .03
-		box(g, STEEL, x, 1.5, z, .04, 1.38, 1.02)
+		box(g, STEEL, x, 1.5, z, .04, 1.34, .98)
+		put(g, carving(.Poster_Frame), STEEL, {CONCOURSE_HALF_WIDTH, 1.5, z}, {0, -math.PI / 2, 0})
 		relief(g, Carving(int(Carving.Journey) + i), poster, x - .022, 1.5, z, .93, 1.28, -math.PI / 2)
 	}
 	// Only the half that tells the way to either exit.

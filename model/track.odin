@@ -33,8 +33,8 @@ rails :: proc(group: ^Node, x: f64) {
 	GAUGE :: 1.067
 	for direction in ([?]f64{-1, 1}) {
 		center := x + direction * (GAUGE / 2 + .034)
-		put(group, carving(.Rail), RUST, {center, -1.266, 0})
-		box(group, HEAD, center, -1.099, 0, .056, .004, 360)
+		put(group, carving(.Rail), Paint{0x553d30, .83, .31, 0}, {center, -1.266, 0})
+		put(group, carving(.Rail_Head), HEAD, {center, -1.266, 0})
 		for i in -5 ..= 5 {
 			z := 12.5 * f64(i) + 4.5
 			put(group, carving(.Fishplate), STEEL, {center, -1.189, z})

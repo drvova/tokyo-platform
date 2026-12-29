@@ -19,8 +19,9 @@ const PARTS = ['Leg', 'Foot', 'Anchor', 'Bracket', 'Rear_Arm', 'Front_Arm', 'Pad
   'Button_Ring', 'Handle', 'Clock_Case', 'Clock_Rim', 'Dial', 'Lever', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Speaker', 'Dome_Base',
   'Wheelset', 'Bogie_Side', 'Air_Spring', 'Under_Case', 'Roof_Shell', 'Aircon', 'Pan_Head', 'Gangway', 'Long_Seat', 'Strap',
   'Door_Lamp', 'Skirt', 'Coupler', 'Headlight', 'Wiper',
-  'Rail', 'Fishplate', 'Rail_Seat', 'Rail_Clips', 'Beacon', 'Track_Box', 'Insulator', 'Line_Post', 'Pole_Band', 'Pole_Cabinet', 'Signal_Head',
-  'Lamp_Housing', 'Post_Shoe', 'Cabinet_Door'];
+  'Rail', 'Rail_Head', 'Fishplate', 'Rail_Seat', 'Rail_Clips', 'Beacon', 'Track_Box', 'Insulator', 'Line_Post', 'Pole_Band', 'Pole_Cabinet', 'Signal_Head',
+  'Lamp_Housing', 'Post_Shoe', 'Cabinet_Door',
+  'Guard', 'Leaf_Frame', 'Leaf_Gasket', 'Hatch', 'Panel_Cap', 'Cabinet_Cap', 'Poster_Frame'];
 const CODE = `
 _rim = [(-0.478,0.028), (0.478,0.028), (0.478,0.056,0.008), (0.385,0.056,0.02), (0.33,0.085,0.03), (0.285,0.155,0.06), (0.325,0.235,0.05), (0.45,0.277,0.012), (0.45,0.301), (-0.45,0.301), (-0.45,0.277,0.012), (-0.325,0.235,0.05), (-0.285,0.155,0.06), (-0.33,0.085,0.03), (-0.385,0.056,0.02), (-0.478,0.056,0.008)]
 _opening = [(-0.232,0.088,0.025), (0.232,0.088,0.025), (0.212,0.155,0.05), (0.245,0.238,0.02), (-0.245,0.238,0.02), (-0.212,0.155,0.05)]
@@ -68,8 +69,9 @@ Skirt = extrude2d([(-1.28,0.126), (-1.28,-0.02), (-1.2,-0.07), (-1,-0.105), (-0.
 Coupler = box(0.36, 0.2, 0.32) | bevel(vertical, 0.03, segs=2) | add(box(0.18, 0.4, 0.18), at=(0,0.25,0)) | add(cone(0.085, 0.045, 0.12, segs=20) | rot(90,0,0), at=(-0.085,-0.15,0)) | cut(cyl(0.078, 0.24, segs=20, axis=y), at=(0.085,-0.1,0)) | smooth(angle=35)
 Headlight = extrude2d(rect2d(0.33, 0.18, r=0.045, segs=4) | cut2d(rect2d(0.276, 0.128, r=0.03, segs=4)), 0, 0.034) | bevel(between(top, sides), 0.005) | rot(90,0,0) | smooth(angle=40)
 Wiper = cyl(0.03, 0.05, segs=16, axis=y) | add(tube([(0,-0.012,0), (-0.17,-0.03,0.175), (-0.235,-0.024,0.24)], r=0.013)) | add(box(0.734, 0.018, 0.026) | rot(0,-12,0), at=(-0.225,-0.02,0.232)) | smooth(angle=40)
-_rail = [(0.072,0), (0.072,0.011), (0.03,0.021), (0.012,0.034), (0.0085,0.06), (0.0085,0.1), (0.014,0.122), (0.032,0.13), (0.0335,0.155), (0.028,0.164), (0.016,0.167)]
-Rail = extrude2d(_rail + [(-_rail[10-i][0], _rail[10-i][1]) for i in range(11)], -180, 180, plane="xz") | smooth(angle=35)
+_rail = [(0.072,0), (0.072,0.011), (0.03,0.021), (0.012,0.034), (0.0085,0.06), (0.0085,0.1), (0.014,0.122), (0.03,0.13), (0.03,0.151)]
+Rail = extrude2d(_rail + [(-_rail[8-i][0], _rail[8-i][1]) for i in range(9)], -180, 180, plane="xz") | smooth(angle=35)
+Rail_Head = extrude2d([(0.0345,0.143), (0.0345,0.157), (0.031,0.165), (0.016,0.169), (-0.016,0.169), (-0.031,0.165), (-0.0345,0.157), (-0.0345,0.143)], -180, 180, plane="xz") | smooth(angle=50)
 Fishplate = box(0.052, 0.67, 0.078) | bevel(vertical, 0.01) | bevel(top_rim, 0.006) | add(cyl(0.017, 0.084, segs=6, axis=x), at=[(0,-0.24,0), (0,-0.08,0), (0,0.08,0), (0,0.24,0)]) | smooth(angle=35)
 Rail_Seat = box(0.325, 0.187, 0.024) | bevel(vertical, 0.02, segs=2) | bevel(top_rim, 0.004) | add(box(0.018, 0.14, 0.016, z0=0.008), at=[(-0.083,0,0), (0.083,0,0)]) | smooth(angle=35)
 _leaf = [(0.053,0.024), (0.066,0.028), (0.088,0.045), (0.112,0.045), (0.131,0.029), (0.145,0.01), (0.153,0.012), (0.139,0.035), (0.117,0.053), (0.084,0.053), (0.062,0.036), (0.052,0.032)]
@@ -88,6 +90,13 @@ Lamp_Housing = extrude2d([(-0.125,0), (-0.118,0), (-0.098,0.056), (0.098,0.056),
 _rib = extrude2d([(0.2,-0.135), (0.262,-0.135), (0.262,-0.12), (0.2,0.09)], -0.008, 0.008, plane="xz")
 Post_Shoe = extrude2d(rect2d(0.42, 0.42, r=0.015, segs=2), -0.135, 0.135) | bevel(top_rim, 0.008) | add(union([_rib | move(0,o,0) | rot(0,0,90*i) for i in range(4) for o in (-0.09, 0.09)])) | smooth(angle=30)
 Cabinet_Door = extrude2d(rect2d(0.297, 0.408, r=0.012, segs=2), -0.011, 0.011) | bevel(top_rim, 0.004) | cut(extrude2d(rect2d(0.24, 0.35, r=0.01, segs=2), 0.007, 0.03)) | cut(box(0.13, 0.008, 0.02), at=[(0,-0.09-0.02*i,0.008) for i in range(4)]) | add(cyl(0.007, 0.07, segs=8, axis=y), at=[(-0.15,-0.13,0.006), (-0.15,0.13,0.006)]) | rot(90,0,0) | smooth(angle=35)
+Guard = extrude2d([(-1.2,0.16), (-1.12,-0.02), (-0.7,-0.13), (-0.25,-0.17), (0.25,-0.17), (0.7,-0.13), (1.12,-0.02), (1.2,0.16), (1.16,0.17), (1.09,0.01), (0.69,-0.095), (0.25,-0.135), (-0.25,-0.135), (-0.69,-0.095), (-1.09,0.01), (-1.16,0.17)], -0.67, -0.43) | cut(box(0.62, 0.5, 0.1), at=(0,-0.1,-0.42)) | add(box(0.09, 0.1, 0.44), at=[(-0.82,-0.03,-0.43), (0.82,-0.03,-0.43)]) | smooth(angle=30)
+Leaf_Frame = extrude2d(rect2d(1.089, 0.994, r=0.012, segs=2) | cut2d(rect2d(0.989, 0.764, r=0.035, segs=4)), -0.0345, 0.0345) | bevel(between(top, sides), 0.005) | rot(90,0,0) | smooth(angle=35)
+Leaf_Gasket = extrude2d(rect2d(1.02, 0.8, r=0.04, segs=4) | cut2d(rect2d(0.965, 0.74, r=0.026, segs=4)), -0.02, 0.02) | rot(90,0,0) | smooth(angle=35)
+Hatch = extrude2d(rect2d(0.808, 0.667, r=0.02, segs=3), -0.0465, 0.0465) | bevel(top_rim, 0.006) | cut(extrude2d(rect2d(0.7, 0.56, r=0.03, segs=3), 0.0405, 0.06)) | cut(box(0.24, 0.01, 0.03), at=[(0,-0.19-0.022*i,0.035) for i in range(4)]) | rot(90,0,0) | smooth(angle=35)
+Panel_Cap = extrude2d([(-0.129,-0.025), (0.129,-0.025), (0.132,-0.018), (0.132,0.006), (0.122,0.018), (0.07,0.0245), (-0.07,0.0245), (-0.122,0.018), (-0.132,0.006), (-0.132,-0.018)], -0.818, 0.818, plane="yz") | smooth(angle=40)
+Cabinet_Cap = extrude2d(rect2d(0.584, 0.317, r=0.022, segs=3), -0.018, 0.017) | bevel(top_rim, 0.009, segs=2) | add(extrude2d(rect2d(0.55, 0.283, r=0.012, segs=2), -0.04, 0)) | smooth(angle=35)
+Poster_Frame = extrude2d(rect2d(1.02, 1.38, r=0.012, segs=2) | cut2d(rect2d(0.94, 1.29, r=0.008, segs=2)), 0, 0.05) | bevel(between(top, sides), 0.007) | rot(90,0,0) | smooth(angle=35)
 `;
 
 // The moulded seat as a cage that Sculta rounds: a closed side profile swept across a shallow bowl, with
@@ -148,7 +157,7 @@ if (!ok) {
   throw new Error(text);
 }
 // A profile that ends before the axis is filled up to it, so that a ring needs its opening cut.
-for (const ring of ['Button_Ring', 'Clock_Rim', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Strap', 'Headlight', 'Pole_Band']) {
+for (const ring of ['Button_Ring', 'Clock_Rim', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Strap', 'Headlight', 'Pole_Band', 'Leaf_Frame', 'Leaf_Gasket', 'Poster_Frame']) {
   if (session.invariants(ring).genus !== 1) {
     throw new Error(`${ring} is closed`);
   }
