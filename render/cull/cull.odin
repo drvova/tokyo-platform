@@ -36,7 +36,7 @@ View :: struct {
 // Where a visitor's head can be, down to the concourse, and its reflections below the
 // platform.
 @(rodata)
-EYES := Bounds{{-4, -6, -54}, {4, 2, 54}}
+EYES := Bounds{{-4, -7.25, -54}, {4, 2, 54}}
 
 // Triangles from which a mesh is worth chopping, first along the platform and then
 // across it as well.

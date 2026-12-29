@@ -71,15 +71,17 @@ fn trace(origin: vec3f, direction: vec3f) -> vec3f {
   return vec3f();
 }
 
-// The scene on the screen where the ray meets it, or else the station's reflections.
-fn mirrored(origin: vec3f, direction: vec3f) -> vec3f {
+// The scene on the screen where the ray meets it, or else the station's reflections. In the
+// concourse that is its dim ceiling, as the sky is out of sight.
+fn mirrored(origin: vec3f, direction: vec3f, is_hall: bool) -> vec3f {
+  const CEILING = vec3f(.03, .046, .044);
   var hit = vec3f();
   if (direction.y > 0) {
     hit = trace(origin, (vec4f(direction, 0) * post.camera).xyz);
   }
   let seen_there = textureSampleLevel(dry, clamped, flip(hit.xy), 0).rgb;
   let around = textureSampleLevel(reflections, clamped, vec3f(-direction.x, direction.yz), .95).rgb;
-  return mix(around, seen_there, hit.z);
+  return mix(select(around, CEILING, is_hall), seen_there, hit.z);
 }
 
 // The scene in the mirror of that level where the camera would see `direction`, turned
@@ -156,7 +158,7 @@ fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
   if (frame.uses_mirrors != 0 && (!is_hall || frame.eye.y < 0)) {
     reflection = mirrored_flat(reflected_ray, is_deep);
   } else {
-    reflection = mirrored(p * share, reflected_ray);
+    reflection = mirrored(p * share, reflected_ray, is_hall);
   }
   let fresnel = .024 + pow(1 - saturate(dot(normal, -ray)), 4.7) * .957;
   let sun = is_lit(hit + vec3f(0, .019, 0));
