@@ -204,6 +204,29 @@ Carving :: enum {
 	// Of the kiosk and the lockers.
 	Doughnut,
 	Locker_Door,
+	Shop_Shelf, // The backs of what lies along a wall are at the origin.
+	Cooler_Body,
+	Cooler_Grille,
+	Cooler_Shelf,
+	Pastry_Case, // It stands on the origin.
+	Snack_Tray,
+	Till_Base,
+	Till_Stand,
+	Till_Screen,
+	Counter_Top,
+	Counter_Slat,
+	Magazine_Rack,
+	Noodle_Cup,
+	Lunch_Box,
+	Snack_Box, // Its front is at the origin.
+	Shutter_Rail,
+	Fascia,
+	Toilet_Door,
+	Kick_Plate,
+	Locker_Case,
+	Locker_Crown,
+	Key_Tag,
+	Screen_Case,
 }
 
 STONES :: 8

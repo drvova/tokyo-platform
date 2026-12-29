@@ -137,7 +137,8 @@ toilets :: proc(g: ^Node) {
 		box(t, PANEL, s * (TOILETS_WIDTH / 2 + .02), TOILETS_HEIGHT / 2, -DEPTH / 2, .04, TOILETS_HEIGHT, DEPTH)
 		door := Paint{0x35648f, .42, .06, 0} if i == 0 else Paint{0xa8463c, .42, .06, 0}
 		x := s * .25
-		slab(back, door, x, 1, .02, .4, 2, .05, .006)
+		put(back, carving(.Toilet_Door), door, {x, 1, 0})
+		put(back, carving(.Kick_Plate), STEEL, {x, .13, .045})
 		put(back, carving(.Handle), STEEL, {x + s * .14, 1, .06})
 		box(back, DARK, x, 2.03, .015, .46, .05, .05)
 		face(back, signs, s * .69, 1.12, .006, .44, 1.056, i, 2, 1)
@@ -159,10 +160,9 @@ lockers :: proc(g: ^Node) {
 	MIDDLE :: stairs.BOTTOM - .1 - WIDTH * LOCKER_COLUMNS / 2
 	l := group(g, CONCOURSE_HALF_WIDTH, 0, MIDDLE, -math.PI / 2)
 	numbers := label(.Locker_Numbers)
-	box(l, DARK, 0, .05, DEPTH / 2 - .02, WIDTH * LOCKER_COLUMNS, .1, DEPTH - .04)
-	box(l, PANEL, 0, .1 + HEIGHT * ROWS / 2, DEPTH / 2, WIDTH * LOCKER_COLUMNS, HEIGHT * ROWS, DEPTH)
-	slab(l, DARK, 0, .1 + HEIGHT * ROWS + .115, DEPTH / 2, WIDTH * LOCKER_COLUMNS, .23, DEPTH + .02, .008)
-	raise(sheet(l, label(.Locker_Sign, .6), 0, .1 + HEIGHT * ROWS + .115, DEPTH + .012, 1.9, .2))
+	put(l, carving(.Locker_Case), PANEL, 0)
+	put(l, carving(.Locker_Crown), DARK, {0, .1 + HEIGHT * ROWS + .115, 0})
+	raise(sheet(l, label(.Locker_Sign, .6), 0, .1 + HEIGHT * ROWS + .115, DEPTH + .016, 1.9, .2))
 	for i in 0 ..< LOCKERS {
 		x := (f64(i % LOCKER_COLUMNS) - (LOCKER_COLUMNS - 1) / 2.) * WIDTH
 		y := .1 + (f64(ROWS - 1 - i / LOCKER_COLUMNS) + .5) * HEIGHT
@@ -174,7 +174,7 @@ lockers :: proc(g: ^Node) {
 		if !is_taken {
 			// Its key, with the number on a tag.
 			box(l, STEEL, x + .15, y - .02, DEPTH + .032, .004, .016, .03)
-			box(l, ORANGE, x + .15, y - .045, DEPTH + .044, .022, .036, .005)
+			put(l, carving(.Key_Tag), ORANGE, {x + .15, y - .045, DEPTH + .044})
 		}
 	}
 	block(CONCOURSE_HALF_WIDTH - DEPTH / 2, MIDDLE, DEPTH, WIDTH * LOCKER_COLUMNS, 2.2, stairs.FLOOR)
@@ -191,8 +191,8 @@ screens :: proc(g: ^Node) {
 	}
 	for at, i in ([?]Place{{-2.4, BACK, 0}, {2.4, BACK, 0}, {1.85, stairs.BOTTOM, math.PI}, {2.9, stairs.BOTTOM, math.PI}}) {
 		s := group(g, at.x, 1.52, at.z, at.yaw)
-		slab(s, DARK, 0, 0, .05, WIDTH + .07, HEIGHT + .07, .1, .012)
-		front := sheet(s, picture, 0, 0, .102, WIDTH, HEIGHT)
+		put(s, carving(.Screen_Case), DARK, 0)
+		front := sheet(s, picture, 0, 0, .092, WIDTH, HEIGHT)
 		// Those next to each other do not show the same.
 		for &uv in front.geometry.uvs {
 			uv.x += f32(i)

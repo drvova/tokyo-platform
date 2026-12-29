@@ -32,7 +32,10 @@ const PARTS = ['Leg', 'Foot', 'Anchor', 'Bracket', 'Rear_Arm', 'Front_Arm', 'Pad
   'Ticket_Body', 'Ticket_Shelf', 'Fence_Bar', 'Lens_Hood', 'Ladder', 'Relay_Case', 'Cable_Box', 'Pipe_Hanger', 'Corner_Guard', 'Curb',
   'Balcony_Slab', 'Balcony_Wall', 'Balcony_Rail', 'Balcony_Post', 'Parapet', 'Roof_Trim', 'Story_Band', 'Window_Trim', 'Sign_Case', 'Office_Rib',
   'Bottle', 'Bottle_Cap', 'Can', 'Pay_Panel', 'Bill_Slot', 'Lock', 'Bin_Front', 'Bin_Well', 'Clock_Glass',
-  'Doughnut', 'Locker_Door'];
+  'Doughnut', 'Locker_Door',
+  'Shop_Shelf', 'Cooler_Body', 'Cooler_Grille', 'Cooler_Shelf', 'Pastry_Case', 'Snack_Tray', 'Till_Base', 'Till_Stand',
+  'Till_Screen', 'Counter_Top', 'Counter_Slat', 'Magazine_Rack', 'Noodle_Cup', 'Lunch_Box', 'Snack_Box', 'Shutter_Rail',
+  'Fascia', 'Toilet_Door', 'Kick_Plate', 'Locker_Case', 'Locker_Crown', 'Key_Tag', 'Screen_Case'];
 // A drink from its outline in vending/vending.odin, where the renderer has it from too.
 const vending = await readFile(new URL('../vending/vending.odin', import.meta.url), 'utf8');
 const lid = vending.match(/^CAN_LID +:: ([\d.]+)$/m)[1];
@@ -196,6 +199,29 @@ Bin_Well = cyl(0.0895, 0.21, segs=24, z0=-0.21) | cut(cyl(0.085, 0.21, segs=24, 
 Clock_Glass = revolve([(0,0), (0.262,0), (0.215,0.007), (0.15,0.012), (0.08,0.015), (0,0.016)], segs=32) | rot(90,0,0) | smooth(angle=50)
 Doughnut = revolve([(0,-0.017), (0.024,-0.018), (0.034,-0.015), (0.043,-0.008), (0.047,0), (0.043,0.01), (0.034,0.017), (0.024,0.018), (0.016,0.013), (0,0.013)], segs=20) | cut(cyl(0.012, 0.1, segs=20)) | smooth(angle=60)
 Locker_Door = extrude2d(rect2d(0.406, 0.441, r=0.008, segs=2), -0.009, 0.009) | bevel(top_rim, 0.003) | cut(box(0.09, 0.1, 0.012), at=(0.15,-0.0,0.009)) | rot(90,0,0) | smooth(angle=35)
+Shop_Shelf = extrude2d([(0,-0.024), (0.294,-0.024), (0.294,-0.032), (0.304,-0.032), (0.306,0.014), (0.299,0.018), (0.294,0), (0,0)], -1.1, 1.1, plane="yz") | rot(0,0,180) | smooth(angle=30)
+Cooler_Body = extrude2d(rect2d(1.46, 2.14, r=0.035, segs=4), 0, 0.42) | bevel(top_rim, 0.012) | cut(extrude2d(rect2d(1.38, 1.6, r=0.02, segs=2), 0.04, 0.5), at=(0,0.16,0)) | rot(90,0,0) | smooth(angle=35)
+Cooler_Grille = extrude2d(rect2d(1.36, 0.27, r=0.015, segs=2), 0, 0.014) | bevel(top_rim, 0.004) | cut(box(1.26, 0.014, 0.02), at=[(0,-0.09,0.014), (0,-0.054,0.014), (0,-0.018,0.014), (0,0.018,0.014), (0,0.054,0.014), (0,0.09,0.014)]) | rot(90,0,0) | smooth(angle=35)
+Cooler_Shelf = extrude2d([(0,-0.014), (0.35,-0.014), (0.35,-0.03), (0.366,-0.03), (0.368,0.018), (0.361,0.018), (0.356,0), (0,0)], -0.688, 0.688, plane="yz") | rot(0,0,180) | smooth(angle=30)
+Pastry_Case = extrude2d(rect2d(1.176, 0.414, r=0.014, segs=2), 0, 0.42) | bevel(top_rim, 0.005) | cut(box(1.144, 0.6, 0.376), at=(0,0,0.211)) | cut(box(2, 0.386, 0.376), at=(0,0,0.211)) | smooth(angle=35)
+Snack_Tray = extrude2d(rect2d(0.474, 0.414, r=0.022, segs=3), 0, 0.07) | bevel(top_rim, 0.004) | cut(extrude2d(rect2d(0.446, 0.386, r=0.012, segs=3), 0.022, 0.1)) | cut(box(0.6, 0.11, 0.018), at=(0,0,0.05)) | smooth(angle=35)
+Till_Base = extrude2d(rect2d(0.36, 0.36, r=0.02, segs=3), 0, 0.09) | bevel(top_rim, 0.008) | cut(box(0.34, 0.01, 0.004), at=[(0,-0.18,0.072), (0,-0.18,0.014)]) | cut(cyl(0.007, 0.01, segs=10, axis=y), at=(0.12,-0.18,0.045)) | smooth(angle=35)
+Till_Stand = revolve([(0,0), (0.075,0), (0.075,0.006), (0.03,0.014), (0.018,0.03), (0.016,0.12), (0,0.12)], segs=16) | smooth(angle=40)
+Till_Screen = extrude2d(rect2d(0.34, 0.23, r=0.014, segs=3), -0.0125, 0.0125) | bevel(top_rim, 0.004) | cut(extrude2d(rect2d(0.304, 0.194), 0.0075, 0.03)) | rot(90,0,0) | smooth(angle=35)
+Counter_Top = extrude2d([(-0.29,-0.018), (0.285,-0.018), (0.297,-0.014), (0.302,-0.004), (0.302,0.004), (0.297,0.014), (0.285,0.018), (-0.29,0.018)], -1.95, 1.95, plane="yz") | rot(0,0,180) | smooth(angle=50)
+Counter_Slat = extrude2d([(-0.026,0), (0.026,0), (0.026,-0.022), (0.02,-0.028), (-0.02,-0.028), (-0.026,-0.022)], -0.42, 0.42) | smooth(angle=30)
+Magazine_Rack = extrude2d([(0,0.09), (0,-0.006), (0.078,-0.006), (0.078,0.05), (0.07,0.05), (0.07,0.002), (0.008,0.002), (0.008,0.09)], -0.81, 0.81, plane="yz") | rot(0,0,180) | smooth(angle=30)
+Noodle_Cup = revolve([(0,0), (0.043,0), (0.045,0.004), (0.055,0.118), (0.058,0.119), (0.058,0.125), (0.054,0.127), (0,0.127)], segs=18) | smooth(angle=40)
+Lunch_Box = extrude2d(rect2d(0.2, 0.16, r=0.022, segs=3), 0, 0.054) | bevel(top_rim, 0.008) | smooth(angle=50)
+Snack_Box = extrude2d(rect2d(0.088, 0.056), -0.16, 0) | bevel(top_rim, 0.0025) | rot(90,0,0) | smooth(angle=30)
+Shutter_Rail = extrude2d([(-0.05,-0.035), (0.05,-0.035), (0.05,0.035), (0.036,0.035), (0.036,-0.012), (-0.036,-0.012), (-0.036,0.035), (-0.05,0.035)], -1.18, 1.18) | rot(0,0,90) | smooth(angle=30)
+Fascia = extrude2d(rect2d(3.84, 0.37, r=0.02, segs=3), 0, 0.112) | bevel(top_rim, 0.006) | cut(extrude2d(rect2d(3.79, 0.337, r=0.008, segs=2), 0.1, 0.2)) | rot(90,0,0) | smooth(angle=35)
+Toilet_Door = extrude2d(rect2d(0.4, 2, r=0.006, segs=2), 0, 0.045) | bevel(top_rim, 0.004) | cut(box(0.24, 0.011, 0.012), at=[(0,-0.62,0.045), (0,-0.592,0.045), (0,-0.564,0.045), (0,-0.536,0.045), (0,-0.508,0.045)]) | rot(90,0,0) | smooth(angle=35)
+Kick_Plate = extrude2d(rect2d(0.37, 0.2, r=0.01, segs=2), 0, 0.003) | add(cyl(0.005, 0.002, segs=6, z0=0.0025), at=[(-0.17,-0.085,0), (0.17,-0.085,0), (-0.17,0.085,0), (0.17,0.085,0)]) | rot(90,0,0) | smooth(angle=35)
+Locker_Case = extrude2d([(0,0), (0.45,0), (0.45,0.09), (0.5,0.1), (0.5,1.92), (0,1.92)], -1.05, 1.05, plane="yz") | rot(0,0,180) | smooth(angle=30)
+Locker_Crown = extrude2d(rect2d(2.1, 0.23, r=0.012, segs=2), 0, 0.522) | bevel(top_rim, 0.008) | cut(extrude2d(rect2d(1.92, 0.204, r=0.006, segs=2), 0.514, 0.6)) | rot(90,0,0) | smooth(angle=35)
+Key_Tag = extrude2d(rect2d(0.022, 0.036, r=0.006, segs=2), -0.0025, 0.0025) | rot(90,0,0) | smooth(angle=35)
+Screen_Case = extrude2d(rect2d(0.89, 1.528, r=0.02, segs=3), 0, 0.1) | bevel(top_rim, 0.01) | cut(extrude2d(rect2d(0.824, 1.462, r=0.004, segs=2), 0.09, 0.2)) | rot(90,0,0) | smooth(angle=35)
 `;
 
 // The moulded seat as a cage that Sculta rounds: a closed side profile swept across a shallow bowl, with
