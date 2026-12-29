@@ -50,6 +50,7 @@ build :: proc(train_nose: f32, obstacle: proc(model.Obstacle)) -> f32 {
 		steps = build_meshes(b, .Station)
 	case .Station_Light:
 		lamps_place(model.lamps[:])
+		glass_place(&r.glass, model.looking_glasses[:])
 		shadows_draw(&r.shadows, .Present)
 		bounces_fill(&r.bounces, .Present)
 		reflect_station(.Present, train_nose)

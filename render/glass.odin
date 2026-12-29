@@ -15,10 +15,17 @@ Glass :: struct {
 	layout:   wgpu.BindGroupLayout,
 	corners:  wgpu.Buffer, // `Pane` of the one that is shown.
 	image:    wgpu.BindGroup, // What it shows. Nil while none is in view.
+	placed:   [dynamic; 4]Placed_Glass, // Set by `glass_place`.
+}
+
+@(private)
+Placed_Glass :: struct {
+	pane: Pane,
+	side: f32, // Where along X its front is.
 }
 
 // Matches `Pane` in glass.wgsl. All of it lies across X.
-@(private="file")
+@(private)
 Pane :: struct {
 	low:  [3]f32,
 	_:    f32,
@@ -35,6 +42,17 @@ glass_init :: proc(g: ^Glass) {
 		{r.frame_layout, g.layout}, {}, SCENE_FORMAT, true,
 		cull = .None,
 	)
+}
+
+// The model is gone once the station is loaded.
+@(private)
+glass_place :: proc(g: ^Glass, glasses: []model.Looking_Glass) {
+	clear(&g.placed)
+	for glass in glasses {
+		half := [3]f64{0, glass.size.y, glass.size.x} / 2
+		pane := Pane{low = linalg.to_f32(glass.middle - half), high = linalg.to_f32(glass.middle + half)}
+		assert(append(&g.placed, Placed_Glass{pane, f32(glass.side)}) == 1, "Too many mirrors")
+	}
 }
 
 @(private, require_results)
@@ -74,10 +92,9 @@ glass_reflect :: proc(g: ^Glass, m: Mirrors, scene: Scene, projection: matrix[4,
 		0, 0, 0, 1,
 	}
 	g.image = nil
-	for glass in model.looking_glasses {
-		half := [3]f64{0, glass.size.y, glass.size.x} / 2
-		pane := Pane{low = linalg.to_f32(glass.middle - half), high = linalg.to_f32(glass.middle + half)}
-		side, x := f32(glass.side), pane.low.x
+	for glass in g.placed {
+		pane, side := glass.pane, glass.side
+		x := pane.low.x
 		if !is_open_to(pane, side, scene.eye) {
 			continue
 		}

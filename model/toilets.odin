@@ -9,13 +9,13 @@ import "core:math"
 CERAMIC :: Paint{0xf4f5f2, .12, 0, 0}
 PLASTIC :: Paint{0xe9eae5, .34, 0, 0}
 PAPER :: Paint{0xf6f5ef, .95, 0, 0}
-PANEL :: Paint{0xc7c7be, .46, .08, 0}
-STEEL :: Paint{0xa3a7a5, .3, .74, 0}
+PANEL :: Paint{0xe3e2da, .4, 0, 0}
+STEEL :: Paint{0xc4c9c8, .24, .3, 0} // Chromed, which mirrors a bright room.
 DARK :: Paint{0x2a2e2f, .5, .2, 0}
 POOL :: Paint{0x9fc4cc, .04, 0, 0}
 TUBE :: Paint{0xf4fbf4, .3, .05, 5}
 READY :: Paint{0x43d67a, .3, .05, 1.1}
-TUBE_LIGHT :: [3]f64{.62, .65, .62}
+TUBE_LIGHT :: [3]f64{1.12, 1.17, 1.12}
 
 // Across, both rooms run from the wall of the stairs to that of the concourse. Along the
 // platform, they run from the foot of the stairs back under them.
@@ -124,7 +124,8 @@ entrance :: proc(g: ^Node, side: Side) {
 	screen := group(g, side.at * (NEAR + LENGTH / 2), 0, behind(SCREEN), math.PI)
 	slab(screen, PANEL, 0, SCREEN_HEIGHT / 2, -.05, LENGTH, SCREEN_HEIGHT, .1, .01)
 	box(screen, side.trim, 0, .06, -.05, LENGTH + .004, .12, .106)
-	x := (NEAR + LENGTH / 2 - DOOR) * side.at
+	SEEN_AT :: 2.12 // From the foot of the stairs, in the middle of the doorway.
+	x := (NEAR + LENGTH / 2 - SEEN_AT) * side.at
 	face(screen, label(.Toilet_Doors, .3), x, 1.4, .003, .62, 1.488, cell, 2, 1)
 	solid(side, NEAR, SCREEN_END, SCREEN, SCREEN + .1, SCREEN_HEIGHT)
 }
