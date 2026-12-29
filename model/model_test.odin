@@ -3,6 +3,7 @@ package model
 
 import "base:runtime"
 import "core:fmt"
+import "core:math"
 import "core:math/linalg"
 import "core:reflect"
 import "core:slice"
@@ -144,6 +145,57 @@ expect_stairs_lead_somewhere :: proc(t: ^testing.T) {
 	}
 }
 
+// Walk from the concourse around the wall behind each doorway, along the room, and out again.
+@(private = "file")
+expect_toilets_to_be_open :: proc(t: ^testing.T) {
+	FRAME :: 1. / 60
+	world := new(sim.World)
+	sim.world_init(world)
+	for o in obstacles {
+		append(&world.obstacles, sim.Obstacle{o.x, o.z, o.half_width, o.half_depth, o.height, o.base})
+	}
+	p, out := &world.player, &world.output
+	// Meters across, and behind the front of the room.
+	WAY :: [?][2]f64{{1.8, -1}, {1.8, .6}, {2.95, .7}, {2.95, 1.6}, {2.85, 4.4}, {2.95, 1.6}, {2.95, .7}, {1.8, .6}, {1.8, -1}}
+	INTO_A_STALL :: [?][2]f64{{1.8, .6}, {2.95, .7}, {2.9, 1.6}, {2.85, 4.43}, {2.1, 4.43}}
+	walk :: proc(t: ^testing.T, world: ^sim.World, side: f64, way: [][2]f64) {
+		p, out := &world.player, &world.output
+		for to in way {
+			at := [2]f64{side * to.x, stairs.BOTTOM + to.y}
+			arrived := false
+			for frame in 0 ..< 8 * 60 {
+				away := at - p.position
+				if linalg.length(away) < .12 {
+					arrived = true
+					break
+				}
+				p.aim = math.atan2(-away.x, -away.y)
+				p.yaw = p.aim
+				world.input = {forward = .6, fov = 61}
+				sim.world_update(world, FRAME, f64(frame) * FRAME)
+				testing.expect_value(t, out.y, stairs.FLOOR)
+				is_under_platform := out.camera_y > stairs.FLOOR + .1 && out.camera_y < stairs.CEILING
+				testing.expectf(t, is_under_platform, "The camera is at %v", out.camera_y)
+			}
+			testing.expectf(t, arrived, "Nobody gets to %v from %v", at, p.position)
+		}
+	}
+	for mode in ([?]sim.Mode{.First_Person, .Third_Person}) {
+		for side in ([?]f64{-1, 1}) {
+			world.chase.mode = mode
+			p.position = {side * 1.8, stairs.BOTTOM - 2}
+			p.height = stairs.FLOOR
+			way, stall := WAY, INTO_A_STALL
+			walk(t, world, side, way[:])
+			walk(t, world, side, stall[:])
+		}
+	}
+	// The platform over them is as solid as ever.
+	p.position, p.height = {2.6, -18}, 0
+	sim.world_update(world, FRAME, 0)
+	testing.expect_value(t, out.y, 0)
+}
+
 // One test, because `painter` and what is gathered from it are shared.
 @(test)
 both_years_and_the_train_are_built :: proc(t: ^testing.T) {
@@ -178,6 +230,7 @@ both_years_and_the_train_are_built :: proc(t: ^testing.T) {
 	expect_every_scan(t, scene.root)
 	testing.expect(t, len(obstacles) > 0)
 	expect_stairs_lead_somewhere(t)
+	expect_toilets_to_be_open(t)
 	expect_concourse_is_lit(t)
 	for step in ruins {
 		step(&scene)

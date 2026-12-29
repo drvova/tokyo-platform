@@ -6,10 +6,10 @@ fn exhibit_view() -> View {
   return View(frame.view, frame.projection, frame.viewport, .1, 0, frame.sun, 0);
 }
 
-// The splat at `index`, which is out of sight if it is below the water that reflects the scene.
+// The splat at `index`, which is out of sight if it is behind what reflects the scene.
 fn place_splat(corner: u32, index: u32) -> Splat_Point {
   var point = splat_vertex(corner, exhibited[index], exhibit_view());
-  if (exhibited[index].center.y < frame.mirror_level) {
+  if (is_cut(exhibited[index].center)) {
     point.clip = vec4f(0, 0, 2, 1);
   }
   return point;

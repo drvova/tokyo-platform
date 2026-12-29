@@ -129,7 +129,7 @@ fn bottle(in: Varyings, @builtin(front_facing) is_front: bool) -> @location(0) v
   let nv = dot(normal, normalize(frame.eye - in.position));
   let s = Surface(in.position, normal, normal, drink.color * scattered, .07, 0, vec3f());
   let light = sheltered(s, in.clip);
-  if (in.position.y < frame.mirror_level) {
+  if (is_cut(in.position)) {
     discard;
   }
   var color = eclipsed(s, light) + s.color * tray_lamp(normal) + passed * (1 - fresnel(nv));

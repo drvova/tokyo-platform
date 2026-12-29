@@ -35,7 +35,10 @@ const PARTS = ['Leg', 'Foot', 'Anchor', 'Bracket', 'Rear_Arm', 'Front_Arm', 'Pad
   'Doughnut', 'Locker_Door',
   'Shop_Shelf', 'Cooler_Body', 'Cooler_Grille', 'Cooler_Shelf', 'Pastry_Case', 'Snack_Tray', 'Till_Base', 'Till_Stand',
   'Till_Screen', 'Counter_Top', 'Counter_Slat', 'Magazine_Rack', 'Noodle_Cup', 'Lunch_Box', 'Snack_Box', 'Shutter_Rail',
-  'Fascia', 'Toilet_Door', 'Kick_Plate', 'Locker_Case', 'Locker_Crown', 'Key_Tag', 'Screen_Case'];
+  'Fascia', 'Locker_Case', 'Locker_Crown', 'Key_Tag', 'Screen_Case',
+  'Stall_Wall', 'Stall_Post', 'Stall_Door', 'Stall_Foot', 'Toilet_Pan', 'Toilet_Seat', 'Toilet_Lid', 'Toilet_Tank', 'Tank_Spout',
+  'Washlet', 'Washlet_Panel', 'Paper_Holder', 'Paper_Roll', 'Urinal', 'Sensor_Plate', 'Urinal_Screen', 'Vanity',
+  'Tap', 'Soap', 'Hand_Dryer', 'Baby_Table', 'Waste_Bin', 'Mirror_Frame', 'Doorway', 'Toilet_Sign_Case'];
 // A drink from its outline in vending/vending.odin, where the renderer has it from too.
 const vending = await readFile(new URL('../vending/vending.odin', import.meta.url), 'utf8');
 const lid = vending.match(/^CAN_LID +:: ([\d.]+)$/m)[1];
@@ -43,6 +46,13 @@ const outline = name => {
   const [, rings] = vending.match(new RegExp(`^${name} := \\[\\?\\]\\[2\\]f64\\{(.*?)\\}\\n`, 'ms'));
   return [...rings.replace('CAN_LID', lid).matchAll(/\{([\d.]+), ([\d.]+)\}?/g)].map(([, y, radius]) => `(${radius},${y})`).join(', ');
 };
+
+// An ellipse as a section to loft through.
+const oval = (width, depth, y, x = 0) => `[${Array.from({length: 20}, (_, i) => {
+  const turn = i * Math.PI / 10;
+  return `(${(x + width * Math.cos(turn)).toFixed(5)},${(y + depth * Math.sin(turn)).toFixed(5)})`;
+}).join(', ')}]`;
+const basin = x => `loft([(0.735,${oval(.09, .055, -.21, x)}), (0.75,${oval(.16, .1, -.21, x)}), (0.8,${oval(.2, .13, -.21, x)}), (0.86,${oval(.215, .143, -.21, x)})])`;
 
 const CODE = `
 _rim = [(-0.478,0.028), (0.478,0.028), (0.478,0.056,0.008), (0.385,0.056,0.02), (0.33,0.085,0.03), (0.285,0.155,0.06), (0.325,0.235,0.05), (0.45,0.277,0.012), (0.45,0.301), (-0.45,0.301), (-0.45,0.277,0.012), (-0.325,0.235,0.05), (-0.285,0.155,0.06), (-0.33,0.085,0.03), (-0.385,0.056,0.02), (-0.478,0.056,0.008)]
@@ -216,12 +226,35 @@ Lunch_Box = extrude2d(rect2d(0.2, 0.16, r=0.022, segs=3), 0, 0.054) | bevel(top_
 Snack_Box = extrude2d(rect2d(0.088, 0.056), -0.16, 0) | bevel(top_rim, 0.0025) | rot(90,0,0) | smooth(angle=30)
 Shutter_Rail = extrude2d([(-0.05,-0.035), (0.05,-0.035), (0.05,0.035), (0.036,0.035), (0.036,-0.012), (-0.036,-0.012), (-0.036,0.035), (-0.05,0.035)], -1.18, 1.18) | rot(0,0,90) | smooth(angle=30)
 Fascia = extrude2d(rect2d(3.84, 0.37, r=0.02, segs=3), 0, 0.112) | bevel(top_rim, 0.006) | cut(extrude2d(rect2d(3.79, 0.337, r=0.008, segs=2), 0.1, 0.2)) | rot(90,0,0) | smooth(angle=35)
-Toilet_Door = extrude2d(rect2d(0.4, 2, r=0.006, segs=2), 0, 0.045) | bevel(top_rim, 0.004) | cut(box(0.24, 0.011, 0.012), at=[(0,-0.62,0.045), (0,-0.592,0.045), (0,-0.564,0.045), (0,-0.536,0.045), (0,-0.508,0.045)]) | rot(90,0,0) | smooth(angle=35)
-Kick_Plate = extrude2d(rect2d(0.37, 0.2, r=0.01, segs=2), 0, 0.003) | add(cyl(0.005, 0.002, segs=6, z0=0.0025), at=[(-0.17,-0.085,0), (0.17,-0.085,0), (-0.17,0.085,0), (0.17,0.085,0)]) | rot(90,0,0) | smooth(angle=35)
 Locker_Case = extrude2d([(0,0), (0.45,0), (0.45,0.09), (0.5,0.1), (0.5,1.92), (0,1.92)], -1.05, 1.05, plane="yz") | rot(0,0,180) | smooth(angle=30)
 Locker_Crown = extrude2d(rect2d(2.1, 0.23, r=0.012, segs=2), 0, 0.522) | bevel(top_rim, 0.008) | cut(extrude2d(rect2d(1.92, 0.204, r=0.006, segs=2), 0.514, 0.6)) | rot(90,0,0) | smooth(angle=35)
 Key_Tag = extrude2d(rect2d(0.022, 0.036, r=0.006, segs=2), -0.0025, 0.0025) | rot(90,0,0) | smooth(angle=35)
 Screen_Case = extrude2d(rect2d(0.89, 1.528, r=0.02, segs=3), 0, 0.1) | bevel(top_rim, 0.01) | cut(extrude2d(rect2d(0.824, 1.462, r=0.004, segs=2), 0.09, 0.2)) | rot(90,0,0) | smooth(angle=35)
+Stall_Wall = extrude2d(rect2d(1.3, 1.9, r=0.02, segs=3), -0.014, 0.014, plane="yz") | bevel(sharp, 0.003) | smooth(angle=35)
+Stall_Post = extrude2d(rect2d(0.19, 1.98, r=0.004, segs=2), -0.016, 0.016) | bevel(top_rim, 0.003) | rot(90,0,0) | smooth(angle=35)
+Stall_Door = extrude2d(rect2d(0.6, 1.84, r=0.006, segs=2, at=(0.3,0)), -0.014, 0.014) | bevel(top_rim, 0.003) | add(cyl(0.022, 0.014, segs=16, z0=0.013), at=(0.545,0,0)) | add(box(0.05, 0.012, 0.012), at=(0.545,0,0.032)) | rot(90,0,0) | smooth(angle=35)
+Stall_Foot = cyl(0.026, 0.008, segs=16, z0=0) | add(cyl(0.011, 0.1, segs=12, z0=0.007)) | smooth(angle=35)
+Toilet_Pan = loft([(0,${oval(.112, .2, -.36)}), (0.03,${oval(.106, .192, -.36)}), (0.2,${oval(.118, .2, -.38)}), (0.32,${oval(.172, .228, -.42)}), (0.385,${oval(.185, .236, -.43)})]) | add(extrude2d(rect2d(0.2, 0.3, r=0.03, segs=3, at=(0,-0.155)), 0, 0.375)) | cut(loft([(0.2,${oval(.05, .06, -.42)}), (0.27,${oval(.095, .13, -.43)}), (0.39,${oval(.142, .188, -.43)})])) | smooth(angle=50)
+Toilet_Seat = extrude2d(ellipse2d(0.19, 0.24, at=(0,-0.432), segs=32) | cut2d(ellipse2d(0.125, 0.17, at=(0,-0.435), segs=24)), 0.388, 0.41) | bevel(sharp, 0.006, segs=2) | smooth(angle=50)
+Toilet_Lid = extrude2d(ellipse2d(0.19, 0.235, at=(0,-0.2), segs=32) | intersect2d(rect2d(0.5, 0.435, at=(0,-0.2175))), 0, 0.018) | bevel(sharp, 0.005, segs=2) | smooth(angle=50)
+Toilet_Tank = extrude2d(rect2d(0.39, 0.165, r=0.035, segs=4, at=(0,-0.0855)), 0.375, 0.82) | bevel(top_rim, 0.012, segs=2) | cut(loft([(0.79,${oval(.09, .035, -.085)}), (0.83,${oval(.15, .056, -.085)})])) | smooth(angle=40)
+Tank_Spout = tube(bezier([(0,-0.03,0.8), (0,-0.03,0.94), (0,-0.09,0.94), (0,-0.095,0.87)], segs=8), r=0.008) | smooth(angle=60)
+Washlet = extrude2d(rect2d(0.385, 0.1, r=0.025, segs=4, at=(0,-0.215)), 0.386, 0.45) | bevel(top_rim, 0.012, segs=2) | smooth(angle=45)
+Washlet_Panel = extrude2d(rect2d(0.3, 0.11, r=0.014, segs=3), 0, 0.022) | bevel(top_rim, 0.005) | cut(box(0.05, 0.04, 0.006), at=[(-0.11,-0.012,0.022), (-0.045,-0.012,0.022), (0.02,-0.012,0.022)]) | rot(90,0,0) | smooth(angle=35)
+Paper_Holder = extrude2d([(0,-0.05), (0.004,-0.05), (0.004,0.05), (0.05,0.066), (0.11,0.06), (0.128,0.03), (0.132,0.031), (0.113,0.064), (0.05,0.07), (0,0.056)], -0.13, 0.13, plane="yz") | rot(0,0,180) | smooth(angle=40)
+Paper_Roll = extrude2d(circle2d(0.054, segs=20) | cut2d(circle2d(0.019, segs=12)), -0.052, 0.052, plane="yz") | smooth(angle=40)
+Urinal = extrude2d(rect2d(0.4, 0.33, r=0.07, segs=5, at=(0,-0.165)), 0.14, 1.14) | bevel(sharp, 0.012, segs=2) | add(box(0.26, 0.06, 0.4), at=(0,-0.031,0.34)) | cut(extrude2d(rect2d(0.3, 0.34, r=0.11, segs=6, at=(0,-0.235)), 0.44, 1.07)) | cut(extrude2d(rect2d(0.29, 0.21, r=0.09, segs=6, at=(0,-0.18)), 0.26, 0.6)) | smooth(angle=40)
+Sensor_Plate = extrude2d(rect2d(0.12, 0.12, r=0.01, segs=3), 0, 0.01) | bevel(top_rim, 0.003) | cut(cyl(0.016, 0.01, segs=14, z0=0.007), at=(0,0.02,0)) | rot(90,0,0) | smooth(angle=35)
+Urinal_Screen = extrude2d(fillet2d([(0,-0.45), (0.3,-0.45,0.12), (0.4,0.0,0.3), (0.4,0.45,0.08), (0,0.45)], segs=5), -0.0125, 0.0125, plane="yz") | bevel(sharp, 0.003) | rot(0,0,180) | smooth(angle=35)
+Vanity = extrude2d(rect2d(1.5, 0.42, r=0.012, segs=3, at=(0,-0.21)), 0.7, 0.84) | bevel(top_rim, 0.008, segs=2) | cut(${basin(-.37)}) | cut(${basin(.37)}) | add(box(1.5, 0.018, 0.09), at=(0,-0.009,0.88)) | smooth(angle=40)
+Tap = cyl(0.024, 0.01, segs=18, z0=0) | add(tube(bezier([(0,0,0.005), (0,0,0.2), (0,-0.1,0.21), (0,-0.115,0.12)], segs=10), r=0.012)) | smooth(angle=45)
+Soap = revolve([(0,0), (0.03,0), (0.032,0.004), (0.032,0.1), (0.024,0.115), (0.012,0.118), (0.012,0.135), (0,0.135)], segs=16) | add(box(0.018, 0.06, 0.01), at=(0,-0.018,0.138)) | smooth(angle=40)
+Hand_Dryer = extrude2d(fillet2d([(0,-0.33), (0.15,-0.33,0.02), (0.21,-0.22,0.05), (0.21,0.2,0.05), (0.16,0.29,0.012), (0.145,0.29,0.004), (0.13,0.02,0.02), (0.075,0.02,0.02), (0.07,0.33,0.01), (0,0.33)], segs=3), -0.15, 0.15, plane="yz") | bevel(sharp, 0.006) | rot(0,0,180) | smooth(angle=35)
+Baby_Table = extrude2d(rect2d(0.86, 0.5, r=0.05, segs=5), 0, 0.11) | bevel(top_rim, 0.02, segs=2) | cut(extrude2d(rect2d(0.3, 0.045, r=0.02, segs=4), 0.09, 0.2), at=(0,0.19,0)) | cut(box(0.7, 0.006, 0.01), at=(0,-0.18,0.11)) | rot(90,0,0) | smooth(angle=40)
+Waste_Bin = extrude2d(rect2d(0.3, 0.24, r=0.04, segs=4, at=(0,-0.12)), 0, 0.64) | bevel(top_rim, 0.014, segs=2) | cut(box(0.2, 0.1, 0.07), at=(0,-0.23,0.54)) | smooth(angle=40)
+Mirror_Frame = extrude2d(rect2d(1.5, 0.9, r=0.02, segs=3) | cut2d(rect2d(1.46, 0.86, r=0.004, segs=2)), 0, 0.024) | rot(90,0,0) | smooth(angle=35)
+Doorway = extrude2d([(-0.55,0), (-0.5,0), (-0.5,2.16), (0.5,2.16), (0.5,0), (0.55,0), (0.55,2.21), (-0.55,2.21)], -0.175, 0.014) | rot(90,0,0) | smooth(angle=30)
+Toilet_Sign_Case = extrude2d(rect2d(1.07, 0.45, r=0.014, segs=3), 0, 0.09) | bevel(top_rim, 0.006) | cut(extrude2d(rect2d(1.03, 0.41, r=0.006, segs=2), 0.082, 0.2)) | rot(90,0,0) | smooth(angle=35)
 `;
 
 // The moulded seat as a cage that Sculta rounds: a closed side profile swept across a shallow bowl, with
@@ -282,7 +315,7 @@ if (!ok) {
   throw new Error(text);
 }
 // A profile that ends before the axis is filled up to it, so that a ring needs its opening cut.
-for (const ring of ['Button_Ring', 'Clock_Rim', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Strap', 'Headlight', 'Pole_Band', 'Leaf_Frame', 'Leaf_Gasket', 'Poster_Frame', 'Flap_Frame', 'Lens_Hood', 'Doughnut']) {
+for (const ring of ['Button_Ring', 'Clock_Rim', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Strap', 'Headlight', 'Pole_Band', 'Leaf_Frame', 'Leaf_Gasket', 'Poster_Frame', 'Flap_Frame', 'Lens_Hood', 'Doughnut', 'Toilet_Seat', 'Paper_Roll', 'Mirror_Frame']) {
   if (session.invariants(ring).genus !== 1) {
     throw new Error(`${ring} is closed`);
   }

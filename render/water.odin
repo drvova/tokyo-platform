@@ -54,7 +54,7 @@ water_init :: proc(w: ^Water) {
 	}
 	w.footsteps = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform, .CopyDst}}, w.steps[:])
 	w.pools[0] = flooded_pools()
-	w.hall = {{{-5.7, -38.5}, {3.8, -20}}}
+	w.hall = {{{-5.7, -38.5}, {3.8, -16}}}
 }
 
 // Set a foot on the paving of 2126 at `time`, which ripples a puddle there from then on, or

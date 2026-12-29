@@ -43,6 +43,19 @@ Lamp :: struct {
 
 lamps: [dynamic]Lamp
 
+// A mirror that shows the room it is in, facing along X towards `side`.
+Looking_Glass :: struct {
+	middle: [3]f64,
+	size:   [2]f64, // Along the platform, and up.
+	side:   f64,
+}
+
+looking_glasses: [dynamic]Looking_Glass
+
+// How far to either side of the middle the doorways to the toilets start and end. Nobody sees into
+// those from the concourse but through these.
+TOILET_DOORWAY :: [2]f64{1.3, 2.3}
+
 // `from` and `to` are relative to `parent`, which stands in the scene itself.
 @(private)
 shine :: proc(parent: ^Node, from, to, color: [3]f64, reach: f64, is_day := false) {

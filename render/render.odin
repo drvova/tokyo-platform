@@ -87,8 +87,8 @@ Frame :: struct {
 	dust_time:        f32,
 	using avatar:     Avatar_Frame,
 	mirror_share:     [2]f32,
-	mirror_level:     f32,
 	uses_mirrors:     b32,
+	_:                f32,
 	splats_low:       [3]f32,
 	_:                f32,
 	splats_high:      [3]f32,
@@ -101,8 +101,9 @@ Frame :: struct {
 	_:                f32,
 	wake:             [3]f32,
 	_:                f32,
+	cut:              [4]f32,
 }
-#assert(size_of(Frame) == 512)
+#assert(size_of(Frame) == 528)
 
 // The flap of a machine that moves. Zero is one that hangs still.
 @(private)
@@ -196,6 +197,7 @@ Renderer :: struct {
 	shadows:        Shadows,
 	paving:         Pavings,
 	occluders:      Occluders,
+	glass:          Glass,
 	paint:          Paint,
 	textured:       Textured,
 	pictures:       [dynamic]Image, // From `create_picture`.
@@ -336,6 +338,7 @@ on_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Device, me
 	shadows_init(&r.shadows)
 	pavings_init(&r.paving)
 	occluders_init(&r.occluders)
+	glass_init(&r.glass)
 	paint_init(&r.paint)
 	textured_init(&r.textured)
 	sky_init(&r.sky)
@@ -539,6 +542,7 @@ draw_frame :: proc(x, y, z, yaw, pitch, roll, time, walking, train_nose, train_s
 			below.projection = shot.projection
 			mirrors_draw(t.mirrors, below, &needs_cast)
 		}
+		glass_reflect(&r.glass, t.mirrors, scene, shot.projection, &needs_cast)
 		if needs_cast {
 			avatar_cast(&r.avatar, encoder)
 		}
@@ -598,7 +602,7 @@ Scene :: struct {
 	avatar:           Presence,
 	age:              f32,
 	dust_time:        Maybe(f32), // Nil without dust.
-	mirror_level:     Maybe(f32), // The water that reflects it, if that is what it is for.
+	cut:              Maybe([4]f32), // The plane that reflects it, if that is what it is for. See station.wgsl.
 	area:             Maybe(cull.Area), // All that is drawn, unless nil.
 }
 
@@ -633,7 +637,6 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		dust_time    = drift,
 		avatar       = avatar_frame(r.avatar, scene.era, scene.age) if scene.avatar != .Absent else NO_AVATAR,
 		mirror_share = r.target.mirrors.puddles / r.target.mirrors.size,
-		mirror_level = scene.mirror_level.? or_else -1000,
 		uses_mirrors = b32(r.uses_mirrors),
 		splats_low   = r.exhibit.low,
 		splats_high  = r.exhibit.high,
@@ -643,6 +646,7 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		fog_fall     = 1 / daylight.fog_height,
 		feet         = r.feet,
 		wake         = r.wake,
+		cut          = scene.cut.? or_else 0,
 	}, size_of(Frame))
 	kept_write(&r.purchase, scene.era)
 	train := Placement{origin = {model.TRAIN_X, 0, scene.train_nose}, is_train = true}
@@ -656,10 +660,13 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		wgpu.RenderPassEncoderSetScissorRect(pass, low.x, low.y, extent.x, extent.y)
 		clip = cull.crop(area, scene.size) * clip
 	}
-	level, is_reflected := scene.mirror_level.?
+	cut, is_reflected := scene.cut.?
 	// A pixel, one meter ahead.
 	tolerance := 2 / (scene.projection[1, 1] * scene.size.y)
-	view := cull.view_of(clip, scene.eye, level if is_reflected else min(f32), tolerance)
+	view := cull.view_of(clip, scene.eye, cut.w if cut.y == 1 else min(f32), tolerance)
+	if is_reflected {
+		view.planes[len(view.planes) - 1] = {cut.x, cut.y, cut.z, -cut.w} // Instead of the near plane.
+	}
 	views: Views
 	for body in scene.bodies {
 		views[body] = cull.moved(view, train.origin) if body == .Train else view
@@ -667,7 +674,7 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 
 	wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
 	if !is_reflected {
-		// Would hide the scene from below the water, where only its fragments are cut off.
+		// Would hide the scene from behind the water or the mirror, where only its fragments are cut off.
 		occluders_draw(&r.occluders, pass, scene.era)
 		paint_hide(&r.paint, pass, views)
 	}
@@ -677,6 +684,9 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 		studs_draw(&r.paint, pass, views, scene)
 	}
 	textured_draw(&r.textured, r.textured.opaque[:], pass, views)
+	if !is_reflected {
+		glass_draw(&r.glass, pass)
+	}
 	// The meshes before may have been the train's.
 	wgpu.RenderPassEncoderSetBindGroup(pass, 0, frame_bindings(scene.era))
 	if scene.era == .Future {

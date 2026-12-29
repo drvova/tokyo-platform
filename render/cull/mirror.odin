@@ -99,6 +99,34 @@ footprint :: proc(
 			high = linalg.max(high, at.xy / at.w + margin)
 		}
 	}
+	return area_between(low, high, size)
+}
+
+// What a mirror image of `size` pixels needs for the flat mirror with these `corners`. Nil when it
+// is not in view. `clip` is the mirrored camera's.
+@(require_results)
+outline :: proc(corners: [][3]f32, clip: matrix[4, 4]f32, size: [2]f32) -> (area: Area, ok: bool) {
+	low, high: [2]f32 = max(f32), min(f32)
+	hidden := 0
+	for corner in corners {
+		at := clip * [4]f32{corner.x, corner.y, corner.z, 1}
+		if at.w <= 0 {
+			hidden += 1
+			continue
+		}
+		low = linalg.min(low, at.xy / at.w)
+		high = linalg.max(high, at.xy / at.w)
+	}
+	switch hidden {
+	case 0:            return area_between(low, high, size)
+	case len(corners): return
+	}
+	return {{}, size}, true
+}
+
+// The pixels between two points in clip space.
+@(private="file", require_results)
+area_between :: proc(low, high, size: [2]f32) -> (area: Area, ok: bool) {
 	if high.x <= low.x || high.y <= low.y {
 		return
 	}

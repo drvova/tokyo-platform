@@ -35,8 +35,14 @@ tread :: proc "contextless" (z: f64) -> f64 {
 	return -RISE * clamp(math.ceil((TOP - z) / RUN), 0, COUNT)
 }
 
-// Whether somebody at `height` walks on the stairs or in the concourse, rather than on the
-// platform, which is above some of it. `at` is along X and Z.
+// Whether `at`, along X and Z, is in a room next to the stairs, which is as low as the concourse.
+@(require_results)
+is_beside :: proc "contextless" (at: [2]f64) -> bool {
+	return abs(at.x) > 1 && at.y > BOTTOM
+}
+
+// Whether somebody at `height` walks on the stairs or below the platform, rather than on it.
+// `at` is along X and Z.
 @(require_results)
 is_below :: proc "contextless" (at: [2]f64, height: f64) -> bool {
 	if height < CEILING {

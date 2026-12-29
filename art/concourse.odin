@@ -169,19 +169,22 @@ locker_numbers :: proc(c: Canvas, _: ^Random) {
 	}
 }
 
+// One above the other for the two doorways.
 @(private)
 toilet_sign :: proc(c: Canvas, _: ^Random) {
-	rect(c, 0x20262cff, 0, 0, 1024, 192)
-	figure(c, 96, 164, 1.36, 0x4fa3e8ff)
-	rect(c, 0x8b9196ff, 158, 24, 5, 144)
-	figure(c, 226, 164, 1.36, 0xf06a62ff, true)
-	centered(c, "お手洗い", 500, 76, 88, WHITE)
-	centered(c, "Toilets", 500, 150, 46, 0xd5dadcff)
-	centered(c, "化粧室", 850, 76, 66, WHITE)
-	centered(c, "Restroom", 850, 150, 40, 0xd5dadcff)
+	HEIGHT :: 401
+	for i in 0 ..< 2 {
+		y := f64(i) * HEIGHT
+		rect(c, 0x20262cff, 0, y, 1024, HEIGHT)
+		rect(c, BLUE if i == 0 else RED, 0, y, 300, HEIGHT)
+		figure(c, 150, y + 358, 3.1, WHITE, i == 1)
+		centered(c, "お手洗い", 660, y + 128, 148, WHITE)
+		centered(c, "男性" if i == 0 else "女性", 470, y + 296, 116, WHITE)
+		centered(c, "Men" if i == 0 else "Women", 790, y + 296, 96, 0xd5dadcff)
+	}
 }
 
-// One panel next to each door.
+// One panel behind each doorway.
 @(private)
 toilet_doors :: proc(c: Canvas, _: ^Random) {
 	for i in 0 ..< 2 {

@@ -26,7 +26,14 @@ HEIGHT :: CONCOURSE_HEIGHT
 @(private="package")
 CONCOURSE_HEIGHT :: stairs.CEILING - .1 - stairs.FLOOR // Up to the panels under the platform.
 
+// What the concourse and the toilets are clad in.
+@(private="package")
+Linings :: struct {
+	floor, tiles, ceiling: ^Material,
+}
+
 // Tiled from `base` up to the ceiling. `x` and `z` are the middle of its face.
+@(private="package")
 wall :: proc(g: ^Node, tiles: ^Material, x, z, length, yaw: f64, base := 0.0) {
 	TILES_WIDTH :: 2.1 // Of the whole picture, as in scripts/relief.js.
 	face := group(g, x, 0, z, yaw)
@@ -94,18 +101,6 @@ shell :: proc(g: ^Node) {
 			}
 		}
 		block(s * (CONCOURSE_HALF_WIDTH + .5), MIDDLE, 1, LENGTH + 2, HEIGHT, stairs.FLOOR)
-		// Beside the stairs, looking away from them.
-		width: f64 = CONCOURSE_HALF_WIDTH - 1.05
-		if s > 0 {
-			wall(g, tiles, 1.05 + width / 2, stairs.BOTTOM, width, math.PI)
-		} else {
-			left, right := -CONCOURSE_HALF_WIDTH, -1.05
-			for ends in ([?][2]f64{{left, TOILETS - TOILETS_WIDTH / 2}, {TOILETS + TOILETS_WIDTH / 2, right}}) {
-				wall(g, tiles, (ends[0] + ends[1]) / 2, stairs.BOTTOM, ends[1] - ends[0], math.PI)
-			}
-			wall(g, tiles, TOILETS, stairs.BOTTOM, TOILETS_WIDTH, math.PI, TOILETS_HEIGHT)
-			toilets(g)
-		}
 		for z := stairs.BOTTOM - 1.4; z > BACK + 1; z -= 2.6 {
 			put(g, carving(.Batten), PANEL, {s * 1.85, HEIGHT, z})
 			rod(g, TUBE, s * 1.85, HEIGHT - .075, z - .69, s * 1.85, HEIGHT - .075, z + .69, .02, 10)
@@ -115,41 +110,9 @@ shell :: proc(g: ^Node) {
 			shine(g, {s * 1.85, HEIGHT - .08, z - .69}, {s * 1.85, HEIGHT - .08, z + .69}, TUBE_LIGHT, 7)
 		}
 	}
+	build_toilets(g, {floor, tiles, ceiling})
 	wall(g, tiles, 0, BACK, WIDTH, 0)
 	block(0, BACK - .5, WIDTH, 1, HEIGHT, stairs.FLOOR)
-}
-
-// Next to the foot of the stairs, along X.
-TOILETS :: -2.4
-TOILETS_WIDTH :: 1.9
-TOILETS_HEIGHT :: 2.16
-
-// A lit recess, with a door for men and one for women.
-toilets :: proc(g: ^Node) {
-	DEPTH :: .85
-	t := group(g, TOILETS, 0, stairs.BOTTOM, math.PI)
-	back := group(t, 0, 0, -DEPTH)
-	box(back, PANEL, 0, TOILETS_HEIGHT / 2, -.05, TOILETS_WIDTH, TOILETS_HEIGHT, .1)
-	box(t, PANEL, 0, TOILETS_HEIGHT + .03, -DEPTH / 2, TOILETS_WIDTH, .06, DEPTH)
-	box(t, DARK, 0, .004, -DEPTH / 2, TOILETS_WIDTH, .01, DEPTH)
-	signs := label(.Toilet_Doors, .3)
-	for s, i in ([?]f64{-1, 1}) {
-		// In front of the ends of the tiled walls.
-		box(t, PANEL, s * (TOILETS_WIDTH / 2 + .015), TOILETS_HEIGHT / 2, -DEPTH / 2, .04, TOILETS_HEIGHT, DEPTH)
-		door := Paint{0x35648f, .42, .06, 0} if i == 0 else Paint{0xa8463c, .42, .06, 0}
-		x := s * .25
-		put(back, carving(.Toilet_Door), door, {x, 1, 0})
-		put(back, carving(.Kick_Plate), STEEL, {x, .13, .045})
-		put(back, carving(.Handle), STEEL, {x + s * .14, 1, .06})
-		box(back, DARK, x, 2.03, .015, .46, .05, .05)
-		face(back, signs, s * .69, 1.12, .006, .44, 1.056, i, 2, 1)
-	}
-	box(back, PANEL, 0, TOILETS_HEIGHT / 2, .2, .07, TOILETS_HEIGHT, .4)
-	box(back, STEEL, 0, TOILETS_HEIGHT / 2, .402, .076, TOILETS_HEIGHT, .01)
-	rod(t, TUBE, -.7, TOILETS_HEIGHT - .04, -.3, .7, TOILETS_HEIGHT - .04, -.3, .016, 10)
-	shine(g, {TOILETS - .7, TOILETS_HEIGHT - .06, stairs.BOTTOM + .3}, {TOILETS + .7, TOILETS_HEIGHT - .06, stairs.BOTTOM + .3}, {.5, .52, .5}, 2)
-	slab(t, DARK, 0, TOILETS_HEIGHT + .22, .05, 1.76, .36, .09, .01)
-	raise(sheet(t, label(.Toilet_Sign, .6), 0, TOILETS_HEIGHT + .22, .097, 1.7, .319))
 }
 
 // Along the right wall, from the stairs on.
@@ -190,7 +153,7 @@ screens :: proc(g: ^Node) {
 	Place :: struct {
 		x, z, yaw: f64,
 	}
-	for at, i in ([?]Place{{-2.4, BACK, 0}, {2.4, BACK, 0}, {1.85, stairs.BOTTOM, math.PI}, {2.9, stairs.BOTTOM, math.PI}}) {
+	for at, i in ([?]Place{{-2.4, BACK, 0}, {2.4, BACK, 0}, {-2.88, stairs.BOTTOM, math.PI}, {2.88, stairs.BOTTOM, math.PI}}) {
 		s := group(g, at.x, 1.52, at.z, at.yaw)
 		put(s, carving(.Screen_Case), DARK, 0)
 		front := sheet(s, picture, 0, 0, .092, WIDTH, HEIGHT)

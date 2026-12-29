@@ -126,13 +126,13 @@ stairwell :: proc(root: ^Node) {
 			y := .91 + (z + 11.8) * .5147
 			put(root, carving(.Rail_Bracket), STEEL, {s * .852, y, z}, {0, 0 if s > 0 else math.PI, 0})
 		}
-		// The parapet and the handrail, then what is left and right of them below.
+		// The parapet and the handrail, then the wall between the stairs and the toilets.
 		block(s * .945, -15.85, .23, 7.95, 1.1 - stairs.FLOOR, stairs.FLOOR)
-		width := CONCOURSE_HALF_WIDTH - stairs.CLEAR_HALF_WIDTH
+		WALL_END :: 1.16
 		length: f64 = stairs.TOP - stairs.BOTTOM
 		block(
-			s * (stairs.CLEAR_HALF_WIDTH + width / 2), stairs.TOP - length / 2,
-			width, length, stairs.CEILING - stairs.FLOOR, stairs.FLOOR,
+			s * (stairs.CLEAR_HALF_WIDTH + WALL_END) / 2, stairs.TOP - length / 2,
+			WALL_END - stairs.CLEAR_HALF_WIDTH, length, stairs.CEILING - stairs.FLOOR, stairs.FLOOR,
 		)
 	}
 	box(root, LEDGE, 0, .49, -19.72, 2.12, 1, .12)

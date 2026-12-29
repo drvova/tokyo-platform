@@ -97,7 +97,7 @@ fn mirrored_flat(direction: vec3f, is_first: bool) -> vec3f {
 
 // Whether something is at the bottom of the concourse, which matches model/concourse.odin.
 fn in_hall(p: vec3f) -> bool {
-  return p.y < HALL_LEVEL && p.x > -5.7 && p.x < 3.8 && p.z > -38.5 && p.z < -20;
+  return p.y < HALL_LEVEL && p.x > -5.7 && p.x < 3.8 && p.z > -38.5 && p.z < -16;
 }
 
 // Share of the water at `at`, on the level of the tracks or of the paving.

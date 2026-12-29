@@ -125,6 +125,24 @@ camera_stays_above_the_stairs :: proc(t: ^testing.T) {
 	testing.expect(t, hits > 1000)
 }
 
+// The rooms next to the stairs are level, also for those who look in from the concourse.
+@(test)
+camera_looks_into_the_toilets :: proc(t: ^testing.T) {
+	CLEARANCE :: 0.18
+	EYES :: stairs.FLOOR + 1.2
+	level := [3]f64{0, 0, 1}
+	for origin in ([?][3]f64{{2.8, EYES, stairs.BOTTOM + 3}, {-2.8, EYES, stairs.BOTTOM + 3}, {1.8, EYES, stairs.BOTTOM - 1}}) {
+		testing.expect_value(t, ray_stairs({origin, level}, CLEARANCE), math.INF_F64)
+		sin, cos := math.sincos(0.5)
+		distance := ray_stairs({origin, {0, -sin, cos}}, CLEARANCE)
+		testing.expect(t, abs(origin.y - sin * distance - stairs.FLOOR - CLEARANCE) < 1e-9)
+	}
+	// Up the stairs, those rise into its way.
+	testing.expect(t, ray_stairs({{0, EYES, stairs.BOTTOM - 1}, level}, CLEARANCE) < 4)
+	testing.expect_value(t, ground({2.6, stairs.BOTTOM + 3}, stairs.FLOOR), stairs.FLOOR)
+	testing.expect_value(t, ground({2.6, stairs.BOTTOM + 3}, 0), 0)
+}
+
 @(test)
 half_turn_settles_without_overshoot :: proc(t: ^testing.T) {
 	steps: Step_Cycle
