@@ -88,12 +88,15 @@ fn fragment(in: Running) -> @location(0) vec4f {
   var normal = normalize(in.normal + tilt);
   normal = select(-normal, normal, dot(normal, to_eye) > 0);
   let fresnel = .02 + .98 * pow(1 - saturate(dot(normal, to_eye)), 5.);
-  let foam = smoothstep(.45, .8, streak * .6 + grain * .5) * flow;
+  // Air is whipped into it where it lands: around the foot of a jet, and all over a flush.
+  let landing = select(0., 1 - smoothstep(.1, .55, in.at.y), water.shape == POOL);
+  let churn = select(0., .3, water.shape == BOWL || water.shape == SHEET);
+  let foam = saturate(smoothstep(.3, .62, streak * .6 + grain * .4) * .8 + landing * (.35 + grain) + churn) * flow;
   let light = lamplight(in.position, normal, .6) + probe_light(in.position, normal);
   let shine = lampshine(Surface(in.position, in.normal, normal, vec3f(), .16, 0, vec3f()), to_eye, vec3f(.02), .16);
-  let color = light * mix(vec3f(.62, .74, .77), vec3f(.95), foam) + shine * 2;
+  let color = light * mix(vec3f(.42, .6, .66), vec3f(1.15), foam) + shine * 4;
 
-  var cover = saturate(.2 + .45 * foam + .6 * fresnel) * flow;
+  var cover = saturate(.34 + .6 * foam + .6 * fresnel) * flow;
   switch water.shape {
     case POOL: { cover *= 1 - smoothstep(.75, 1., in.at.y); }
     case SHEET: { cover *= smoothstep(0., .14, in.at.x) * smoothstep(1., .86, in.at.x) * smoothstep(0., .08, in.at.y) * (.35 + streak); }

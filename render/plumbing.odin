@@ -45,7 +45,7 @@ MOST_WATERS :: 4 * len(restroom.fixtures)
 @(private="file", rodata)
 waters := [restroom.Kind][4]Water{
 	.Tap = {
-		{.Jet, {0, .958, .17}, {.0075, .216, 0}},
+		{.Jet, {0, .958, .17}, {.0095, .216, 0}},
 		{.Pool, {0, .743, .19}, {.085, 0, .07}},
 		{}, {},
 	},
