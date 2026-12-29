@@ -23,7 +23,9 @@ const PARTS = ['Leg', 'Foot', 'Anchor', 'Bracket', 'Rear_Arm', 'Front_Arm', 'Pad
   'Lamp_Housing', 'Post_Shoe', 'Cabinet_Door',
   'Guard', 'Leaf_Frame', 'Leaf_Gasket', 'Hatch', 'Panel_Cap', 'Cabinet_Cap', 'Poster_Frame',
   'Display_Post', 'Display_Foot', 'Display_Frame', 'Display_Crown', 'Stair_Post', 'Parapet_Panel', 'Collar', 'Batten', 'Exit_Frame',
-  'Water_Tank', 'Roof_Unit', 'Transformer', 'Street_Lamp'];
+  'Water_Tank', 'Roof_Unit', 'Transformer', 'Street_Lamp',
+  'Rafter', 'Splice', 'Brace', 'Beam_End', 'Pipe_Clip', 'Drink_Button', 'Coping', 'Pipe_Post', 'Wall_Unit', 'Antenna', 'Roof_Door', 'Slot',
+  'Reader', 'Pan_Base'];
 const CODE = `
 _rim = [(-0.478,0.028), (0.478,0.028), (0.478,0.056,0.008), (0.385,0.056,0.02), (0.33,0.085,0.03), (0.285,0.155,0.06), (0.325,0.235,0.05), (0.45,0.277,0.012), (0.45,0.301), (-0.45,0.301), (-0.45,0.277,0.012), (-0.325,0.235,0.05), (-0.285,0.155,0.06), (-0.33,0.085,0.03), (-0.385,0.056,0.02), (-0.478,0.056,0.008)]
 _opening = [(-0.232,0.088,0.025), (0.232,0.088,0.025), (0.212,0.155,0.05), (0.245,0.238,0.02), (-0.245,0.238,0.02), (-0.212,0.155,0.05)]
@@ -112,6 +114,22 @@ Water_Tank = revolve([(0,0.1), (0.93,0.1), (0.93,0.25), (0.98,0.27), (0.98,0.31)
 Roof_Unit = extrude2d(rect2d(1.5, 0.88, r=0.05, segs=2), -0.36, 0.45) | bevel(top_rim, 0.03) | cut(cyl(0.3, 0.12, segs=18), at=[(-0.36,0,0.45), (0.36,0,0.45)]) | add(box(0.1, 0.9, 0.14), at=[(-0.55,0,-0.4), (0.55,0,-0.4)]) | cut(box(1.2, 0.05, 0.03), at=[(0,s*0.44,-0.2+0.1*i) for s in [-1,1] for i in range(5)]) | smooth(angle=35)
 Transformer = revolve([(0,0), (0.33,0), (0.36,0.03), (0.36,1.05), (0.39,1.06), (0.39,1.13), (0.3,1.19), (0,1.21)], segs=16) | add(union([box(0.07, 0.02, 0.7) | move(0.38,0,0.5) | rot(0,0,22.5*i) for i in range(16)])) | smooth(angle=35)
 Street_Lamp = extrude2d(fillet2d([(-0.4,-0.06,0.03), (0.4,-0.06,0.03), (0.4,0,0.03), (0.15,0.085,0.1), (-0.25,0.1,0.1), (-0.4,0.03,0.05)], segs=3), -0.185, 0.185, plane="xz") | smooth(angle=40)
+_beam = [(0.0885,-0.19), (0.0885,-0.172), (0.034,-0.166), (0.0195,-0.15), (0.0195,0.15), (0.034,0.166), (0.0885,0.172), (0.0885,0.19)]
+Rafter = extrude2d(_beam + [(-_beam[7-i][0], _beam[7-i][1]) for i in range(8)], -2.078, 2.078, plane="yz") | add(box(0.02, 0.158, 0.34), at=[(-1.814+0.668*i,0,0) for i in range(6)]) | smooth(angle=30)
+Splice = box(0.438, 0.021, 0.298) | bevel(vertical, 0.004) | add(cyl(0.02, 0.036, segs=6, axis=y), at=[(-0.139+0.124*i,s*0.0185,-0.1+0.19*j) for i in range(3) for j in range(2) for s in [-1,1]]) | smooth(angle=35)
+Brace = extrude2d([(-0.0135,-0.042), (0.055,-0.042), (0.055,-0.028), (0.008,-0.024), (0.001,-0.016), (0.001,0.042), (-0.0135,0.042)], -0.676, 0.676, plane="yz") | smooth(angle=35)
+Beam_End = box(0.035, 0.27, 0.32) | bevel(top_rim, 0.006) | add(cyl(0.022, 0.04, segs=6, axis=x), at=[(0.026,-0.09,-0.09), (0.026,0.09,-0.09), (0.026,-0.09,0.09), (0.026,0.09,0.09)]) | smooth(angle=35)
+Pipe_Clip = extrude2d(rect2d(0.078, 0.06, r=0.02, segs=3), -0.0125, 0.0125) | bevel(top_rim, 0.004) | add(cyl(0.009, 0.012, segs=6, axis=y), at=(0,0.034,0)) | smooth(angle=35)
+Drink_Button = extrude2d(rect2d(0.054, 0.023, r=0.0113, segs=4), -0.007, 0.007) | bevel(top_rim, 0.002) | cut(extrude2d(rect2d(0.042, 0.018, r=0.0088, segs=4), 0.004, 0.02)) | rot(90,0,0) | smooth(angle=40)
+Coping = extrude2d([(-0.173,-0.05), (-0.15,-0.05), (-0.145,-0.036), (0.145,-0.036), (0.15,-0.05), (0.173,-0.05), (0.173,0.022), (0.155,0.036), (0,0.05), (-0.155,0.036), (-0.173,0.022)], -1.488, 1.488, plane="xz") | smooth(angle=25)
+Pipe_Post = extrude2d(rect2d(0.09, 0.088, r=0.012, segs=2), -0.21, 0.21) | bevel(top_rim, 0.008) | add(box(0.12, 0.05, 0.11), at=[(0,0,0.08), (0,0,-0.1)]) | smooth(angle=35)
+Wall_Unit = extrude2d(rect2d(0.83, 0.58, r=0.04, segs=3), -0.205, 0.2) | bevel(top_rim, 0.012) | add(box(0.05, 0.05, 0.44), at=[(-0.3,-0.3,0), (0.3,-0.3,0)]) | rot(90,0,0) | smooth(angle=35)
+_boom = union([cyl(0.024, 1.4, segs=6, axis=x) | move(-0.11,0,0), union([cyl(0.013, 0.9-0.06*i, segs=4, axis=y) | move(-0.75+0.24*i,0,0) for i in range(6)])])
+Antenna = cyl(0.04, 2.8, segs=8, z0=0) | add(cyl(0.11, 0.05, segs=8, z0=0)) | add(_boom, at=[(0,0,1.9), (0,0,2.5)]) | smooth(angle=35)
+Roof_Door = extrude2d(rect2d(0.88, 1.86, r=0.01, segs=1), -0.045, 0.045) | bevel(top_rim, 0.008) | cut(extrude2d(rect2d(0.7, 0.75, r=0.02, segs=2), 0.03, 0.1), at=[(0,0.44,0), (0,-0.44,0)]) | add(box(0.03, 0.14, 0.05), at=(0.38,0,0.06)) | rot(90,0,0) | smooth(angle=35)
+Slot = extrude2d(rect2d(0.17, 0.1, r=0.018, segs=3), -0.0125, 0.0125) | bevel(top_rim, 0.004) | cut(extrude2d(rect2d(0.13, 0.026, r=0.008, segs=2), 0.004, 0.03), at=(0,-0.012,0)) | rot(90,0,0) | smooth(angle=35)
+Reader = extrude2d(rect2d(0.17, 0.24, r=0.035, segs=4), -0.0175, 0.0175) | bevel(top_rim, 0.006) | cut(extrude2d(rect2d(0.115, 0.115, r=0.015, segs=2), 0.014, 0.03)) | smooth(angle=35)
+Pan_Base = box(1.63, 0.1, 0.06, z0=0.02) | add(box(1.63, 0.1, 0.06, z0=0.02), at=[(0,-0.9,0), (0,0.9,0)]) | add(box(0.1, 1.9, 0.06, z0=0.02), at=[(-0.5,0,0), (0.5,0,0)]) | add(revolve([(0,-0.09), (0.05,-0.09), (0.05,-0.06), (0.085,-0.05), (0.05,-0.03), (0.085,-0.02), (0.05,0), (0.05,0.03), (0,0.03)], segs=12), at=[(-0.7,-0.9,0), (0.7,-0.9,0), (-0.7,0.9,0), (0.7,0.9,0)]) | smooth(angle=35)
 `;
 
 // The moulded seat as a cage that Sculta rounds: a closed side profile swept across a shallow bowl, with

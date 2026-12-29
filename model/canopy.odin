@@ -41,8 +41,7 @@ station_post :: proc(root: ^Node, z: f64, band: ^Material, number: ^Material) {
 		x := PIPE_X + .06 * f64(i)
 		rod(root, IRON if i != 0 else CREAM, x, .05, z - .222, x, 3.37, z - .222, .017 if i != 0 else .024, 10)
 		for y in ([?]f64{.46, 1.32, 2.78}) {
-			box(root, GALVANIZED, x, y, z - .219, .066, .025, .07)
-			rod(root, IRON, x, y, z - .254, x, y, z - .263, .009, 6)
+			put(root, carving(.Pipe_Clip), GALVANIZED, {x, y, z - .222})
 		}
 	}
 	if math.mod(z, 16) == 0 {
@@ -75,36 +74,20 @@ frame :: proc(root: ^Node, z: f64, detail: bool) {
 	for s in ([?]f64{-1, 1}) {
 		tilt := .051 * s
 		x := s * 2.064
-		box(root, WEB, x, 3.735, z, 4.15, .38, .039, 0, 0, tilt)
-		for h in ([?]f64{3.56, 3.91}) {
-			box(root, CREAM, x, h, z, 4.162, .037, .177, 0, 0, tilt)
-		}
-		for k in 0 ..< 6 {
-			w := .25 + .668 * f64(k)
-			box(root, WEB, w * s, 3.632 + w * .051, z, .027, .328, .158, 0, 0, tilt)
-		}
+		put(root, carving(.Rafter), WEB, {x, 3.735, z}, {0, 0, tilt})
 		if !detail {
 			continue
 		}
 		for t in ([?]f64{-1, 1}) {
 			side := z + t * .112
-			box(root, IRON, s * .248, 3.633, z + .044 * t, .438, .298, .021)
-			for i in 0 ..< 3 {
-				for y in ([?]f64{3.533, 3.722}) {
-					rod(root, GALVANIZED, s * (.109 + f64(i) * .124), y, z + .05 * t, s * (.109 + f64(i) * .124), y, z + .083 * t, .021, 6)
-				}
-			}
+			put(root, carving(.Splice), IRON, {s * .248, 3.633, z + .044 * t})
 			// Knee brace, paired angle irons along the column web.
 			if z != -16 {
-				box(root, WEB, s * .689, 3.23, side, 1.35, .084, .027, 0, 0, s * .44)
-				box(root, CREAM, s * .697, 3.206, side, 1.36, .016, .084, 0, 0, s * .44)
+				put(root, carving(.Brace), WEB, {s * .689, 3.23, side}, {0, 0, s * .44})
 			}
 		}
 		box(root, TEAL, 4.058 * s, 3.842, z, .18, .275, .2)
-		box(root, IRON, 4.148 * s, 3.844, z, .035, .319, .27)
-		for y in ([?]f64{3.768, 3.887}) {
-			rod(root, OXIDE, 4.149 * s, y, z, 4.189 * s, y, z, .023, 6)
-		}
+		put(root, carving(.Beam_End), IRON, {4.148 * s, 3.844, z}, {0, 0 if s > 0 else math.PI, 0})
 	}
 }
 

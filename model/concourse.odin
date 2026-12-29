@@ -115,7 +115,7 @@ gates :: proc(g: ^Node) {
 		put(g, carving(.Gate_Top), STEEL, {x, 0, GATES})
 		box(g, DARK, x, .3, GATES, .246, .02, 1.56)
 		for s in ([?]f64{-1, 1}) {
-			slab(g, DARK, x, 1.045, GATES + s * .6, .17, .035, .24, .01, .2 * s)
+			put(g, carving(.Reader), DARK, {x, 1.045, GATES + s * .6}, {.2 * s, 0, 0})
 			box(g, READER, x, 1.066, GATES + s * .6, .1, .006, .1, .2 * s)
 			box(g, CLOSED, x, .78, GATES + s * .853, .11, .025, .008)
 		}
@@ -184,7 +184,7 @@ ticket_machines :: proc(g: ^Node) {
 		// Notes, cards and coins, then the tray that tickets fall into.
 		for slot, j in ([?]Paint{CLOSED, READER, READER}) {
 			y := 1.52 - f64(j) * .14
-			slab(m, DARK, .33, y, .402, .17, .1, .025, .01)
+			put(m, carving(.Slot), DARK, {.33, y, .4025})
 			box(m, STEEL, .33, y - .012, .416, .12, .012, .008)
 			box(m, slot, .33, y + .028, .416, .1, .008, .006)
 		}

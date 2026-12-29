@@ -133,6 +133,21 @@ Carving :: enum {
 	Roof_Unit,
 	Transformer, // It stands on the origin.
 	Street_Lamp, // It reaches out along -x.
+	// More of the canopy, the machines, the walls and the city.
+	Rafter,
+	Splice,
+	Brace,
+	Beam_End,
+	Pipe_Clip,
+	Drink_Button,
+	Coping,
+	Pipe_Post,
+	Wall_Unit,
+	Antenna, // It stands on the origin.
+	Roof_Door,
+	Slot,
+	Reader,
+	Pan_Base,
 }
 
 STONES :: 8

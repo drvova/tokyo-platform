@@ -39,7 +39,7 @@ chassis :: proc(g: ^Node, power: bool) {
 		rod(g, DARK, 0, 2.858, z, 0, 2.864, z, .4, 28)
 	}
 	if power {
-		box(g, DARK, 0, 2.744, 5.72, 1.629, .144, 1.994)
+		put(g, carving(.Pan_Base), DARK, {0, 2.8, 5.72})
 		for s in ([?]f64{-1, 1}) {
 			x := s * .24
 			rod(g, DARK, x, 2.785, 5.34, x, 3.43, 6.71, .046)

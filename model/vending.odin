@@ -176,7 +176,7 @@ drinks :: proc(g: ^Node, art: Art, m: vending.Machine) {
 		for i in 0 ..< vending.COLUMNS {
 			x := (f64(i) - 5.5) * 1.1 / 12
 			pour(g, art, vending.stocked(m, {row, i}), {x, y, .367}, .085 * math.sin(31 * f64(i) + f64(row)))
-			rod(g, SILVER, x, y - .047, .449, x, y - .047, .463, .011, 10).scale.x *= 2.42
+			put(g, carving(.Drink_Button), SILVER, {x, y - .047, .4575})
 			rod(g, led, x, y - .047, .463, x, y - .047, .466, .008, 10).scale.x *= 2.41
 		}
 	}

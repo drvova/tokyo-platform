@@ -54,7 +54,7 @@ equipment :: proc(rand: ^Random, g: ^Node, w: f64, d: f64, h: f64, style: int) {
 		top := range(rand, 1.85, 2.65)
 		box(g, walls[style], x, h + top / 2, -.62 * d, w * .32, top, 3.25)
 		box(g, ROOF, x, h + top, -.62 * d, w * .32 + .22, .12, 3.46)
-		box(g, METAL, x, h + .93, -.62 * d + 1.67, .88, 1.86, .09)
+		put(g, carving(.Roof_Door), METAL, {x, h + .93, -.62 * d + 1.67})
 		if random(rand) < .44 {
 			base := h + top
 			z := -.62 * d
@@ -62,14 +62,7 @@ equipment :: proc(rand: ^Random, g: ^Node, w: f64, d: f64, h: f64, style: int) {
 		}
 	}
 	if random(rand) < .65 {
-		rod(g, METAL, -x, h, -d * .53, -x, h + 2.8, -d * .53, .04)
-		for y in ([?]f64{h + 1.9, h + 2.5}) {
-			z := -.53 * d
-			rod(g, METAL, -x - .81, y, z, -x + .59, y, z, .026, 4)
-			for i in 0 ..< 6 {
-				rod(g, METAL, -x - .75 + f64(i) * .24, y, z - .43, -x - .75 + f64(i) * .24, y, z + .43, .014, 4)
-			}
-		}
+		put(g, carving(.Antenna), METAL, {-x, h, -d * .53})
 	}
 	for i in 0 ..< 3 {
 		put(g, carving(.Roof_Unit), ROOF, {-x, h + .47, -1.6 - 1.15 * f64(i)})
@@ -146,7 +139,7 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 			panel(g, fronts, style * 8 + variant, cx, cy, 0, w / f64(bays), story)
 			if detailed && !terrace && floor > 0 && !office && random(rand) < .27 {
 				ax := cx + w / f64(bays) * .2
-				box(g, BUFF, ax, y + .39, .21, .83, .58, .41)
+				put(g, carving(.Wall_Unit), BUFF, {ax, y + .39, .21})
 				box(g, city.fan, ax, y + .39, .421, .78, .54, .02)
 				rod(g, BUFF, ax + .4, y + .36, .22, ax + .62, y + 1.55, .08, .047)
 			}

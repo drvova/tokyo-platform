@@ -121,14 +121,14 @@ viaduct :: proc(scene: ^Node, signal: ^Material, x: f64) {
 	box(scene, cast_, x - edge * .28, -1.965, 0, .39, .57, 360)
 	for z := -178.5; z < 180; z += 3 {
 		box(scene, cast_, x, -1.13, z, .3, 2.24, 2.983)
-		box(scene, CAP, x, 0, z, .346, .099, 2.985)
+		put(scene, carving(.Coping), CAP, {x, 0, z})
 		if abs(z) > 84 {
 			continue
 		}
 		for y in ([?]f64{-.8, -.98}) {
 			rod(scene, DARK, inner, y, z - 1.5, inner, y, z + 1.5, .04)
 		}
-		box(scene, IRON, x - edge * .22, -.88, z, .09, .42, .088)
+		put(scene, carving(.Pipe_Post), IRON, {x - edge * .22, -.88, z})
 		if math.mod((z - 1.5), 24) == 0 {
 			box(scene, IRON, x - edge * .2, -.49, z, .09, .38, .55)
 			box(scene, signal, x - edge * .252, -.49, z, .51, .31, .01, 0, -edge * math.PI / 2)
