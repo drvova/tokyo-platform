@@ -110,9 +110,10 @@ gates :: proc(g: ^Node) {
 	PITCH :: 1.12
 	for i in 0 ..< CABINETS {
 		x := (f64(i) - (CABINETS - 1) / 2.) * PITCH
-		slab(g, PANEL, x, .5, GATES, .24, 1, 1.7, .03)
-		slab(g, STEEL, x, 1.01, GATES, .25, .04, 1.72, .015)
-		box(g, DARK, x, .3, GATES, .246, .02, 1.6)
+		put(g, carving(.Gate_Plinth), DARK, {x, 0, GATES})
+		put(g, carving(.Gate_Body), PANEL, {x, 0, GATES})
+		put(g, carving(.Gate_Top), STEEL, {x, 0, GATES})
+		box(g, DARK, x, .3, GATES, .246, .02, 1.56)
 		for s in ([?]f64{-1, 1}) {
 			slab(g, DARK, x, 1.045, GATES + s * .6, .17, .035, .24, .01, .2 * s)
 			box(g, READER, x, 1.066, GATES + s * .6, .1, .006, .1, .2 * s)
@@ -122,7 +123,7 @@ gates :: proc(g: ^Node) {
 			break
 		}
 		for s in ([?]f64{-1, 1}) {
-			slab(g, ORANGE, x + PITCH / 2 + s * .22, .74, GATES + s * .02, .43, .42, .03, .012)
+			put(g, carving(.Flap), ORANGE, {x + PITCH / 2 + s * .435, .74, GATES + s * .02}, {0, 0 if s < 0 else math.PI, 0})
 		}
 	}
 	for s in ([?]f64{-1, 1}) {

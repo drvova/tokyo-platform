@@ -31,8 +31,7 @@ station_post :: proc(root: ^Node, z: f64, band: ^Material, number: ^Material) {
 		for t in ([?]f64{-1, 1}) {
 			x := .226 * s
 			dz := .227 * t
-			rod(root, IRON, x, .149, z + dz, x, .197, z + dz, .026, 6)
-			rod(root, GALVANIZED, x, .188, z + dz, x, .209, z + dz, .014, 8)
+			put(root, carving(.Anchor), GALVANIZED, {x, .159, z + dz}).scale = 1.8
 		}
 	}
 	box(root, band, 0, 2.565, z, .389, .177, .39)

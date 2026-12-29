@@ -28,7 +28,7 @@ display :: proc(parent: ^Node, z: f64, papers: [4]^Material, index: int) {
 		box(g, STEEL, x, .023, 0, .139, .045, .505)
 		box(g, METAL, x, .108, 0, .084, .143, .197)
 		for dir in ([?]f64{-1, 1}) {
-			rod(g, METAL, x, .045, .19 * dir, x, .063, .19 * dir, .019, 6)
+			put(g, carving(.Anchor), METAL, {x, .0455, .19 * dir})
 		}
 		face := group(g, 0, 1.436, .067 * side, 0 if side == 1 else math.PI)
 		box(face, RUBBER, 0, 0, 0, 1.814, 1.395, .024)
@@ -48,57 +48,7 @@ display :: proc(parent: ^Node, z: f64, papers: [4]^Material, index: int) {
 	}
 }
 
-// Sweep a closed side profile across a shallow bowl, turning the edges of
-// the moulded seat forward along the backrest and up along the cushion.
-shell :: proc() -> ^Geometry {
-	path := [?][2]f64{{.337, .537}, {.37, .552}, {.427, .547}, {.447, .514}, {.451, .447}, {.422, .244}, {.43, .171}, {.469, .13}, {.525, .128}, {.613, .105}, {.729, .068}, {.783, .052}, {.799, .031}, {.793, .008}, {.77, .002}, {.686, .024}, {.568, .065}, {.46, .082}, {.411, .106}, {.384, .179}, {.39, .373}, {.407, .478}, {.387, .504}, {.328, .508}}
-	columns := [?]f64{-1, -.962, -.82, -.5, 0, .5, .82, .962, 1}
-	m := new_mold()
-	for point, i in path {
-		y, z := expand_values(point)
-		back := clamp((y - .43) / .13, 0, 1)
-		for p, j in columns {
-			edge := p * p
-			wobble := (back * .057 + (1 - back) * .029) * edge
-			lip := -.012 if abs(p) == 1 else 0
-			w := .239 - .022 * back - .015 * (max(.75, y) - .75) / .05
-			vertex(&m, {
-				w * p,
-				y + (wobble + lip) * (1 - back) - .028 * math.pow(edge, 4) * back,
-				z + (wobble + lip) * back - .019 * math.pow(edge, 3) * (1 - back),
-			})
-			if j == 0 {
-				continue
-			}
-			a := i * len(columns) + j - 1
-			b := ((i + 1) % len(path)) * len(columns) + j - 1
-			triangle(&m, a, a + 1, b)
-			triangle(&m, b, a + 1, b + 1)
-		}
-	}
-	// Duplicate the perimeter for a sharp edge and triangulate the curved end caps.
-	for side in ([?]int{0, len(columns) - 1}) {
-		base := len(m.positions)
-		outline: [len(path)][2]f64
-		for &point, i in outline {
-			corner := m.positions[i * len(columns) + side]
-			append(&m.positions, corner)
-			point = {f64(corner.y), f64(corner.z)}
-		}
-		corners := triangulate(outline[:])
-		for i := 0; i < len(corners); i += 3 {
-			a, b, c := base + corners[i], base + corners[i + 1], base + corners[i + 2]
-			if side == 0 {
-				triangle(&m, a, c, b)
-			} else {
-				triangle(&m, a, b, c)
-			}
-		}
-	}
-	return cast_mold(m)
-}
-
-seating :: proc(parent: ^Node, z: f64, count: int, seat: ^Geometry, tint: Paint) {
+seating :: proc(parent: ^Node, z: f64, count: int, tint: Paint) {
 	length := f64(count) * benches.PITCH
 	if parent.position.x == 0 {
 		block(0, z, 2 * benches.HALF_DEPTH, length + .11, benches.HEIGHT)
@@ -118,11 +68,11 @@ seating :: proc(parent: ^Node, z: f64, count: int, seat: ^Geometry, tint: Paint)
 		for i in 0 ..< count {
 			x := (f64(i) - (f64(count) - 1) * .5) * benches.PITCH
 			middle := AMBER if i % 2 == 1 else OCHRE
-			put(row, seat, tint if i == 0 || i == count - 1 else middle, {x, 0, 0})
+			put(row, carving(.Seat), tint if i == 0 || i == count - 1 else middle, {x, 0, 0})
 			box(row, STEEL, x, .386, .245, .285, .044, .199)
 			for sx in ([?]f64{-1, 1}) {
 				// Flush with the back, which leans and curves there.
-				put(row, carving(.Bolt), METAL, {x + .135 * sx, .68, .102}).aim = upright_to(linalg.normalize([3]f64{-.34 * sx, .32, 1}))
+				put(row, carving(.Bolt), METAL, {x + .135 * sx, .68, .104}).aim = upright_to(linalg.normalize([3]f64{-.34 * sx, .32, 1}))
 			}
 		}
 		for i in 0 ..= count {
@@ -170,15 +120,14 @@ build_station :: proc(scene, local: ^Node) -> (equipment: ^Node) {
 	g := group(scene, 0, 0, 0)
 	install_signs(g)
 	install_vending(g, build_concourse(scene, prints))
-	seat := shell()
 	for z in ([?]f64{-44, -20, -4, 28, 44}) {
-		seating(local, z, 6, seat, STRAW)
+		seating(local, z, 6, STRAW)
 	}
 	for z, i in ([?]f64{-35, -28, -11, 5, 12, 20, 35}) {
 		display(local, z, prints, i % 4)
 	}
 	for z in benches.places {
-		seating(g, z, benches.SEATS, seat, STRAW if z < 0 else AMBER)
+		seating(g, z, benches.SEATS, STRAW if z < 0 else AMBER)
 	}
 	newspaper(g)
 	umbrella(g, .394, 7.917, -.3)

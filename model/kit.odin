@@ -45,7 +45,7 @@ Carving :: enum {
 	Door_Gasket,
 	Window_Gasket,
 	Nose,
-	// From here on by scripts/fittings.mjs. Of the benches, in meters.
+	// From here on by scripts/fittings.mjs, in meters. Of the benches.
 	Leg,
 	Foot,
 	Anchor,
@@ -54,6 +54,15 @@ Carving :: enum {
 	Front_Arm,
 	Pad,
 	Bolt,
+	Seat,
+	// Of the ticket gates.
+	Gate_Body,
+	Gate_Plinth,
+	Gate_Top,
+	Flap, // Goes along +x.
+	// Holds a rail in front of a wall at +x.
+	Rail_Bracket,
+	Button,
 }
 
 STONES :: 8

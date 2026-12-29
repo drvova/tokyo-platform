@@ -92,11 +92,10 @@ cabinet :: proc(g: ^Node, dir: f64, n: int, art: Art) {
 	box(g, BLACK, dir * 1.112, 1.061, .073, .034, .244, .085)
 	box(g, YELLOW, dir * 1.12, .615, .146, .012, 1.013, .016)
 	for s in ([?]f64{-1, 1}) {
-		// Captive bolt heads, escutcheons and fasteners
+		// Captive bolts and fasteners
 		for y in ([?]f64{.166, 1.142}) {
 			bx := x + .229 * s
-			rod(g, SATIN, bx, y, .159, bx, y, .164, .009, 6)
-			box(g, BLACK, bx, y, .1645, .009, .0026, .001, 0, 0, s * .69)
+			put(g, carving(.Bolt), SATIN, {bx, y, .159}).aim = upright_to({0, 0, 1})
 		}
 		rod(g, INOX, x + s * .172, .046, .156, x + s * .172, .062, .156, .018, 6)
 	}
@@ -109,7 +108,7 @@ cabinet :: proc(g: ^Node, dir: f64, n: int, art: Art) {
 		if n % 4 == 0 {
 			sheet(g, art.stop, x, .656, .162, .192, .184)
 			rod(g, BLACK, x, .656, .163, x, .656, .187, .054, 12)
-			rod(g, RED, x, .656, .187, x, .656, .219, .042, 12)
+			put(g, carving(.Button), RED, {x, .656, .187}).aim = upright_to({0, 0, 1})
 			box(g, INOX, x, .745, .213, .206, .008, .104)
 		} else {
 			sheet(g, art.notice, x, .693, .161, .359, .094)

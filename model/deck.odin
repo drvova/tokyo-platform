@@ -124,8 +124,7 @@ stairwell :: proc(root: ^Node) {
 		for i in 0 ..< 7 {
 			z := -12.03 - f64(i) * 1.48
 			y := .91 + (z + 11.8) * .5147
-			rod(root, STEEL, s * .852, y, z, s * .852, y - .104, z, .018)
-			rod(root, STEEL, s * .852, y - .104, z, s * .977, y - .104, z, .018)
+			put(root, carving(.Rail_Bracket), STEEL, {s * .852, y, z}, {0, 0 if s > 0 else math.PI, 0})
 		}
 		// The parapet and the handrail, then what is left and right of them below.
 		block(s * .945, -15.85, .23, 7.95, 1.1 - stairs.FLOOR, stairs.FLOOR)
