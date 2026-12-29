@@ -188,6 +188,9 @@ Carving :: enum {
 	Roof_Trim,
 	Story_Band,
 	Window_Trim,
+	// One meter high, to be stretched upward alone. That is also how decay shortens them.
+	Sign_Case,
+	Office_Rib,
 }
 
 STONES :: 8

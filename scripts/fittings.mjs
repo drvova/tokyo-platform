@@ -30,7 +30,7 @@ const PARTS = ['Leg', 'Foot', 'Anchor', 'Bracket', 'Rear_Arm', 'Front_Arm', 'Pad
   'Board_Lamp', 'Cross_Arm', 'Pole_Box', 'Lantern_Cap', 'Lantern_Glass', 'Arch_Pier', 'Stop_Housing', 'Nosing', 'Parapet_Cap',
   'Exit_Case', 'End_Post',
   'Ticket_Body', 'Ticket_Shelf', 'Fence_Bar', 'Lens_Hood', 'Ladder', 'Relay_Case', 'Cable_Box', 'Pipe_Hanger', 'Corner_Guard', 'Curb',
-  'Balcony_Slab', 'Balcony_Wall', 'Balcony_Rail', 'Balcony_Post', 'Parapet', 'Roof_Trim', 'Story_Band', 'Window_Trim'];
+  'Balcony_Slab', 'Balcony_Wall', 'Balcony_Rail', 'Balcony_Post', 'Parapet', 'Roof_Trim', 'Story_Band', 'Window_Trim', 'Sign_Case', 'Office_Rib'];
 const CODE = `
 _rim = [(-0.478,0.028), (0.478,0.028), (0.478,0.056,0.008), (0.385,0.056,0.02), (0.33,0.085,0.03), (0.285,0.155,0.06), (0.325,0.235,0.05), (0.45,0.277,0.012), (0.45,0.301), (-0.45,0.301), (-0.45,0.277,0.012), (-0.325,0.235,0.05), (-0.285,0.155,0.06), (-0.33,0.085,0.03), (-0.385,0.056,0.02), (-0.478,0.056,0.008)]
 _opening = [(-0.232,0.088,0.025), (0.232,0.088,0.025), (0.212,0.155,0.05), (0.245,0.238,0.02), (-0.245,0.238,0.02), (-0.212,0.155,0.05)]
@@ -173,6 +173,8 @@ Parapet = extrude2d([(-0.085,-0.27), (0.085,-0.27), (0.085,0.15), (0.11,0.165), 
 Roof_Trim = extrude2d([(-0.11,-0.0395), (0.11,-0.0395), (0.125,-0.03), (0.125,0.02), (0.1,0.0395), (-0.11,0.0395)], -0.5, 0.5, plane="yz") | rot(0,0,180) | smooth(angle=30)
 Story_Band = extrude2d([(-0.155,-0.125), (0.1,-0.125), (0.115,-0.05), (0.155,-0.035), (0.155,0.08), (0.14,0.095), (-0.155,0.125)], -0.5, 0.5, plane="yz") | rot(0,0,180) | smooth(angle=30)
 Window_Trim = extrude2d([(-0.14,-0.04), (0.12,-0.04), (0.14,-0.025), (0.14,0.02), (0.12,0.035), (-0.14,0.04)], -0.5, 0.5, plane="yz") | rot(0,0,180) | smooth(angle=30)
+Sign_Case = extrude2d(rect2d(0.32, 1.17, r=0.03, segs=3), -0.5, 0.5) | cut(box(0.04, 1.1, 2), at=[(-0.16,0,0), (0.16,0,0)]) | smooth(angle=35)
+Office_Rib = extrude2d([(-0.0765,0.16), (-0.0765,-0.09), (-0.05,-0.12), (-0.05,-0.16), (0.05,-0.16), (0.05,-0.12), (0.0765,-0.09), (0.0765,0.16)], -0.5, 0.5) | smooth(angle=30)
 `;
 
 // The moulded seat as a cage that Sculta rounds: a closed side profile swept across a shallow bowl, with

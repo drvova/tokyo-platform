@@ -128,7 +128,7 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 		if office {
 			for col in 0 ..= bays {
 				cx := w * (f64(col) / f64(bays) - .5)
-				box(g, SILVER if style == 6 else walls[style], cx, h / 2, .094, .153, h + .12, .32)
+				put(g, carving(.Office_Rib), SILVER if style == 6 else walls[style], {cx, h / 2, .094}).scale.y = h + .12
 			}
 		}
 	} else {
@@ -182,7 +182,7 @@ building :: proc(city: ^City, scene: ^Node, side: f64, x: f64, z: f64, w: f64, f
 		for delta in ([?]f64{-1.7, 1.7}) {
 			box(g, METAL, tip, anchor + delta, .23, .11, .1, .56)
 		}
-		box(g, METAL, tip, anchor, .82, .28, 4.67, 1.14)
+		put(g, carving(.Sign_Case), METAL, {tip, anchor, .82}).scale.y = 4.67
 		for face in ([?]f64{1, -1}) {
 			raise(panel(g, city.projecting_signs, index, tip + face * .149, anchor, .82, 1.08, 4.52, face * HALF_TURN))
 		}
