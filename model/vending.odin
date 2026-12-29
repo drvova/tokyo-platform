@@ -221,15 +221,14 @@ machine :: proc(parent: ^Node, art: Art, m: vending.Machine) {
 	slab(g, SILVER, .352, .68, .455, .415, .356, .031, .013)
 	slab(g, DARK, .266, .69, .495, .182, .261, .076, .019)
 	sheet(g, art.ic, .266, .692, .534, .155, .211)
-	rod(g, SILVER, .464, .762, .461, .464, .762, .502, .06, 16)
-	box(g, DARK, .464, .761, .505, .009, .067, .007)
-	rod(g, ACCENT, .465, .619, .479, .465, .619, .509, .029, 12)
-	slab(g, ACCENT, .487, .617, .516, .084, .021, .025, .007, 0, 0, -.34)
+	put(g, carving(.Dial), SILVER, {.464, .762, .465})
+	box(g, DARK, .464, .762, .5, .009, .067, .003)
+	put(g, carving(.Lever), ACCENT, {.465, .619, .47})
 	box(g, DARK, .339, .45, .459, .222, .061, .039)
 	box(g, ACCENT, .339, .451, .482, .175, .006, .008)
-	slab(g, SILVER, .353, .303, .455, .197, .129, .028, .009)
-	box(g, DARK, .353, .302, .474, .175, .106, .009)
-	box(g, SILVER, .353, .325, .481, .163, .052, .009, -.18)
+	put(g, carving(.Cup), SILVER, {.353, .303, .4455})
+	box(g, DARK, .353, .303, .446, .176, .108, .004)
+	box(g, SILVER, .353, .325, .458, .163, .052, .005, -.18)
 	rod(g, TRIM, .553, .424, .438, .553, .424, .462, .016)
 	box(g, DARK, .553, .424, .463, .004, .019, .006)
 	// Where drinks come out, behind a clear flap that the renderer swings.
@@ -285,8 +284,8 @@ recycle :: proc(g: ^Node, kinds, mark, dust: ^Material, z, sign: f64) {
 		}
 	}
 	for dir in ([?]f64{-1, 1}) {
-		rod(body, SILVER, .141 * dir, .909, .285, .141 * dir, .909, .306, .099, 24)
-		rod(body, Paint{0x07090a, .65, .1, 0}, .141 * dir, .909, .305, .141 * dir, .909, .312, .081, 24)
+		put(body, carving(.Bin_Rim), SILVER, {.141 * dir, .909, .286})
+		rod(body, Paint{0x07090a, .65, .1, 0}, .141 * dir, .909, .285, .141 * dir, .909, .289, .09, 24)
 		rod(body, SILVER, .256 * dir, .598, .307, .256 * dir, .598, .316, .011)
 	}
 }

@@ -12,9 +12,11 @@ const OUTPUT = 'model/fittings.bin';
 
 // `Leg`, `Foot`, `Seat` and what is of the gates stand on the floor, and the `Flap` turns around its
 // origin. `Anchor`, `Bolt` and `Button` start where they are screwed down, `Rail_Bracket` where it holds
-// the rail. The others are around the middle of the armrest's own parts, where 2126 looks for them.
+// the rail. What follows `Button` faces
+// +z in the model or hangs from a ceiling. The others are around the middle of the armrest's own parts, where 2126 looks for them.
 const PARTS = ['Leg', 'Foot', 'Anchor', 'Bracket', 'Rear_Arm', 'Front_Arm', 'Pad', 'Bolt', 'Seat',
-  'Gate_Body', 'Gate_Plinth', 'Gate_Top', 'Flap', 'Rail_Bracket', 'Button'];
+  'Gate_Body', 'Gate_Plinth', 'Gate_Top', 'Flap', 'Rail_Bracket', 'Button',
+  'Button_Ring', 'Handle', 'Clock_Case', 'Clock_Rim', 'Dial', 'Lever', 'Cup', 'Tray', 'Screen', 'Bin_Rim', 'Speaker', 'Dome_Base'];
 const CODE = `
 _rim = [(-0.478,0.028), (0.478,0.028), (0.478,0.056,0.008), (0.385,0.056,0.02), (0.33,0.085,0.03), (0.285,0.155,0.06), (0.325,0.235,0.05), (0.45,0.277,0.012), (0.45,0.301), (-0.45,0.301), (-0.45,0.277,0.012), (-0.325,0.235,0.05), (-0.285,0.155,0.06), (-0.33,0.085,0.03), (-0.385,0.056,0.02), (-0.478,0.056,0.008)]
 _opening = [(-0.232,0.088,0.025), (0.232,0.088,0.025), (0.212,0.155,0.05), (0.245,0.238,0.02), (-0.245,0.238,0.02), (-0.212,0.155,0.05)]
@@ -33,6 +35,18 @@ Gate_Top = extrude2d(rect2d(0.256, 1.716, r=0.068, segs=6), 0.99, 1.03) | bevel(
 Flap = extrude2d(fillet2d([(0.012,-0.21,0.02), (0.3,-0.17,0.12), (0.425,0.02,0.09), (0.4,0.21,0.06), (0.012,0.21,0.02)], segs=6), -0.014, 0.014, plane="xz") | bevel(sharp, 0.004) | add(cyl(0.021, 0.46, segs=16)) | smooth(angle=40)
 Rail_Bracket = tube([(0,0,0), (0,0,-0.045), (0.004,0,-0.072), (0.016,0,-0.092), (0.036,0,-0.102), (0.099,0,-0.104)], r=0.011) | add(cyl(0.034, 0.007, segs=20, axis=x), at=(0.0955,0,-0.104)) | smooth(angle=40)
 Button = revolve([(0,0), (0.03,0), (0.03,0.012), (0.044,0.014), (0.047,0.02), (0.043,0.028), (0.028,0.034), (0,0.036)], segs=24) | smooth(angle=60)
+Button_Ring = revolve([(0.056,0), (0.084,0), (0.084,0.018), (0.079,0.026), (0.066,0.026), (0.056,0.016)], segs=28) | cut(cyl(0.056, 0.1)) | rot(90,0,0) | smooth(angle=40)
+Handle = tube([(0,0.004,-0.055), (0,-0.022,-0.055), (0,-0.034,-0.049), (0,-0.038,-0.036), (0,-0.038,0.036), (0,-0.034,0.049), (0,-0.022,0.055), (0,0.004,0.055)], r=0.008) | smooth(angle=50)
+Clock_Case = revolve([(0,-0.104), (0.258,-0.104), (0.274,-0.099), (0.284,-0.085), (0.284,0.085), (0.274,0.099), (0.258,0.104), (0,0.104)], segs=48) | rot(90,0,0) | smooth(angle=50)
+Clock_Rim = revolve([(0.26,0), (0.286,0), (0.294,0.008), (0.293,0.02), (0.284,0.028), (0.272,0.028), (0.262,0.02)], segs=48) | cut(cyl(0.262, 0.1)) | rot(90,0,0) | smooth(angle=50)
+Dial = revolve([(0,0), (0.066,0), (0.066,0.006), (0.057,0.01), (0.055,0.035), (0.05,0.041), (0,0.041)], segs=32) | cut(cyl(0.006, 0.06, segs=8), at=[(0.059*cos(2*pi*i/12), 0.059*sin(2*pi*i/12), 0.041) for i in range(12)]) | cut(box(0.011, 0.07, 0.012), at=(0,0,0.041)) | rot(90,0,0) | smooth(angle=35)
+Lever = cyl(0.029, 0.03, segs=24, z0=0) | add(extrude2d(fillet2d([(-0.02,-0.013,0.008), (0.05,-0.009,0.006), (0.066,-0.014,0.01), (0.066,0.014,0.01), (0.05,0.009,0.006), (-0.02,0.013,0.008)], segs=4), 0.026, 0.044)) | rot(0,0,-20) | rot(90,0,0) | smooth(angle=35)
+Cup = extrude2d(rect2d(0.2, 0.132, r=0.02, segs=5) | cut2d(rect2d(0.168, 0.1, r=0.016, segs=3)), 0, 0.024) | bevel(between(top, sides), 0.003) | rot(90,0,0) | smooth(angle=40)
+Tray = extrude2d(rect2d(0.5, 0.17, r=0.024, segs=5) | cut2d(rect2d(0.43, 0.11, r=0.018, segs=4)), 0, 0.026) | bevel(between(top, sides), 0.005) | rot(90,0,0) | smooth(angle=40)
+Screen = extrude2d(rect2d(0.6, 0.47, r=0.026, segs=5) | cut2d(rect2d(0.53, 0.395, r=0.012, segs=4)), 0, 0.032) | bevel(between(top, sides), 0.006) | rot(90,0,0) | smooth(angle=40)
+Bin_Rim = revolve([(0.081,0), (0.106,0), (0.113,0.005), (0.112,0.013), (0.103,0.022), (0.091,0.022), (0.082,0.013)], segs=32) | cut(cyl(0.082, 0.1)) | rot(90,0,0) | smooth(angle=50)
+Speaker = revolve([(0,-0.012), (0.02,-0.012), (0.022,-0.008), (0.036,-0.008), (0.038,-0.012), (0.052,-0.012), (0.054,-0.008), (0.068,-0.008), (0.07,-0.012), (0.084,-0.012), (0.086,-0.008), (0.098,-0.008), (0.1,-0.016), (0.112,-0.016), (0.12,-0.008), (0.12,0), (0,0)], segs=32) | smooth(angle=30)
+Dome_Base = revolve([(0,-0.035), (0.064,-0.035), (0.078,-0.03), (0.085,-0.018), (0.085,0), (0,0)], segs=28) | smooth(angle=50)
 `;
 
 // The moulded seat as a cage that Sculta rounds: a closed side profile swept across a shallow bowl, with
@@ -91,6 +105,12 @@ session.insertAsset('seat.obj', seat());
 const {ok, warnings, text} = session.eval(CODE, {strict: true});
 if (!ok) {
   throw new Error(text);
+}
+// A profile that ends before the axis is filled up to it, so that a ring needs its opening cut.
+for (const ring of ['Button_Ring', 'Clock_Rim', 'Cup', 'Tray', 'Screen', 'Bin_Rim']) {
+  if (session.invariants(ring).genus !== 1) {
+    throw new Error(`${ring} is closed`);
+  }
 }
 // It warns that rounding the seat may wrinkle it, which it does not.
 warnings.forEach(warning => console.warn(warning));

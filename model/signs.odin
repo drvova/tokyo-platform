@@ -69,10 +69,11 @@ suspend_name :: proc(g: ^Node, z: f64, beam: f64, west, east: ^Material) {
 clock :: proc(g: ^Node, z: f64, dial: ^Material) {
 	body := group(g, 0, 2.78, z)
 	rod(body, SILVER, 0, .24, 0, 0, 1.21, 0, .023)
-	rod(body, TRIM, 0, 0, -.104, 0, 0, .104, .284, 48)
+	put(body, carving(.Clock_Case), TRIM, 0)
 	for sign in ([?]f64{-1, 1}) {
 		rod(body, FRAME, 0, 0, sign * .092, 0, 0, sign * .123, .27, 48)
 		face := group(body, 0, 0, sign * .124, 0 if sign > 0 else math.PI)
+		put(face, carving(.Clock_Rim), SILVER, {0, 0, -.022})
 		raise(sheet(face, dial, 0, 0, 0, .52, .52))
 		for entry in ([?][3]f64{{5.4 / 12, .152, .011}, {24. / 60, .218, .008}, {46. / 60, .23, .003}}) {
 			frac, len, radius := expand_values(entry)
@@ -99,8 +100,9 @@ columns :: proc(g: ^Node) {
 				box(side, SILVER, 0, 2.12, .025, .027, 1.94, .039)
 				slab(side, Paint{0xd35013, .65, .1, 0}, 0, 1.29, .09, .247, .377, .21, .015)
 				box(side, SEAL, 0, 1.29, .192, .202, .285, .014)
-				rod(side, Paint{0xf1ba22, .65, .1, 0}, 0, 1.31, .195, 0, 1.31, .219, .084, 24)
-				rod(side, Paint{0xdb1917, .25, .13, .27}, 0, 1.31, .219, 0, 1.31, .253, .054, 20)
+				put(side, carving(.Button_Ring), Paint{0xf1ba22, .65, .1, 0}, {0, 1.31, .197})
+				button := put(side, carving(.Button), Paint{0xdb1917, .25, .13, .27}, {0, 1.31, .198})
+				button.scale, button.aim = 1.12, upright_to({0, 0, 1})
 				box(side, SILVER, 0, 1.66, .042, .368, .248, .023)
 				raise(sheet(side, warning, 0, 1.66, .055, .36, .231))
 			}

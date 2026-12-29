@@ -163,12 +163,11 @@ fittings :: proc(g: ^Node) {
 		rod(g, STEEL, s * (CONCOURSE_HALF_WIDTH - .06), .92, stairs.BOTTOM - .3, s * (CONCOURSE_HALF_WIDTH - .06), .92, -23, .02, 10)
 	}
 	for z in ([?]f64{-24.4, -29.4, -34.6}) {
-		rod(g, PANEL, 0, HEIGHT, z, 0, HEIGHT - .035, z, .085, 20)
+		put(g, carving(.Dome_Base), PANEL, {0, HEIGHT, z})
 		ball(g, DARK, 0, HEIGHT - .04, z, .062, .055, .062)
 	}
 	for z in ([?]f64{-23.1, -26.9, -31.9}) {
-		rod(g, DARK, .8, HEIGHT, z, .8, HEIGHT - .008, z, .12, 24)
-		rod(g, PANEL, .8, HEIGHT, z, .8, HEIGHT - .014, z, .1, 24)
+		put(g, carving(.Speaker), PANEL, {.8, HEIGHT, z})
 	}
 }
 
@@ -180,8 +179,8 @@ ticket_machines :: proc(g: ^Node) {
 		slab(m, PANEL, 0, .98, .2, WIDTH, 1.8, .4, .02)
 		box(m, DARK, 0, .04, .19, WIDTH - .06, .08, .36)
 		slab(m, STEEL, 0, 1.02, .43, WIDTH - .04, .05, .14, .015)
-		slab(m, DARK, -.1, 1.38, .4, .6, .47, .03, .012)
-		sheet(m, screen, -.1, 1.38, .418, .54, .405)
+		put(m, carving(.Screen), DARK, {-.1, 1.38, .4})
+		sheet(m, screen, -.1, 1.38, .406, .54, .405)
 		// Notes, cards and coins, then the tray that tickets fall into.
 		for slot, j in ([?]Paint{CLOSED, READER, READER}) {
 			y := 1.52 - f64(j) * .14
@@ -189,8 +188,8 @@ ticket_machines :: proc(g: ^Node) {
 			box(m, STEEL, .33, y - .012, .416, .12, .012, .008)
 			box(m, slot, .33, y + .028, .416, .1, .008, .006)
 		}
-		slab(m, STEEL, -.05, .82, .402, .5, .17, .025, .012)
-		box(m, DARK, -.05, .82, .413, .43, .11, .01)
+		put(m, carving(.Tray), STEEL, {-.05, .82, .4})
+		box(m, DARK, -.05, .82, .4, .44, .12, .006)
 		box(m, ORANGE, 0, 1.78, .403, WIDTH - .1, .1, .008)
 	}
 	block(CONCOURSE_HALF_WIDTH - .24, -30.05, .48, WIDTH * 2 + .02, 1.9, stairs.FLOOR)

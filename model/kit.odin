@@ -63,6 +63,20 @@ Carving :: enum {
 	// Holds a rail in front of a wall at +x.
 	Rail_Bracket,
 	Button,
+	Button_Ring,
+	Handle,
+	Clock_Case,
+	Clock_Rim,
+	// Of the machines, with what they are around left open.
+	Dial,
+	Lever,
+	Cup,
+	Tray,
+	Screen,
+	Bin_Rim,
+	// Of the concourse's ceiling.
+	Speaker,
+	Dome_Base,
 }
 
 STONES :: 8

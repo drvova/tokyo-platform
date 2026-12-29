@@ -132,7 +132,7 @@ fixed_panel :: proc(g: ^Node, n: int, art: Art) {
 			x := 2.5 + s * .407
 			slab(g, IVORY, x, .57, .054, .808, .667, .093, .01)
 			for y in ([?]f64{.34, .81}) {
-				rod(g, INOX, x + s * .39, y - .045, .113, x + s * .39, y + .045, .113, .014, 8)
+				put(g, carving(.Handle), INOX, {x + s * .385, y, .1})
 			}
 			box(g, BLACK, x - s * .317, .622, .104, .069, .108, .01)
 			box(g, INOX, x - s * .317, .617, .115, .024, .077, .012)
