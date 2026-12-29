@@ -274,7 +274,8 @@ build_shop :: proc(concourse: ^Node) -> ^Node {
 	box(g, CREAM, 0, SHOP_HEIGHT / 2, -SHOP_DEPTH - .05, SHOP_WIDTH + .2, SHOP_HEIGHT, .1)
 	box(g, CREAM, 0, SHOP_HEIGHT + .05, -SHOP_DEPTH / 2 - .06, SHOP_WIDTH + .2, .1, SHOP_DEPTH + .1)
 	for s in ([?]f64{-1, 1}) {
-		box(g, CREAM, s * (SHOP_WIDTH / 2 + .05), SHOP_HEIGHT / 2, -SHOP_DEPTH / 2, .1, SHOP_HEIGHT, SHOP_DEPTH)
+		// In front of the ends of the tiled walls.
+		box(g, CREAM, s * (SHOP_WIDTH / 2 + .045), SHOP_HEIGHT / 2, -SHOP_DEPTH / 2, .1, SHOP_HEIGHT, SHOP_DEPTH)
 		// What the shutter runs in at night.
 		put(g, carving(.Shutter_Rail), STEEL, {s * (SHOP_WIDTH / 2 + .005), SHOP_HEIGHT / 2, .02}, {0, 0 if s > 0 else math.PI, 0})
 	}

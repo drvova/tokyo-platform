@@ -134,7 +134,8 @@ toilets :: proc(g: ^Node) {
 	box(t, DARK, 0, .004, -DEPTH / 2, TOILETS_WIDTH, .01, DEPTH)
 	signs := label(.Toilet_Doors, .3)
 	for s, i in ([?]f64{-1, 1}) {
-		box(t, PANEL, s * (TOILETS_WIDTH / 2 + .02), TOILETS_HEIGHT / 2, -DEPTH / 2, .04, TOILETS_HEIGHT, DEPTH)
+		// In front of the ends of the tiled walls.
+		box(t, PANEL, s * (TOILETS_WIDTH / 2 + .015), TOILETS_HEIGHT / 2, -DEPTH / 2, .04, TOILETS_HEIGHT, DEPTH)
 		door := Paint{0x35648f, .42, .06, 0} if i == 0 else Paint{0xa8463c, .42, .06, 0}
 		x := s * .25
 		put(back, carving(.Toilet_Door), door, {x, 1, 0})
