@@ -7,6 +7,7 @@ float compareShadow(float2 uv,float z) { return depthMap.SampleCmpLevelZero(dept
 
 #include "shadow.slang"
 #include "atmosphere.slang"
+#include "ripples.slang"
 
 #include "normal.slang"
 
@@ -167,8 +168,11 @@ cbuffer SurfaceView {
     float2 sunPlace;
     float time;
     float averageLogLight;
+    float4 footsteps[6];
 };
 TextureCube<float4> environmentMap;
+Texture2D<float4> waves;
+SamplerState tiled;
 SamplerState environmentSampler;
 
 [shader("fragment")]
@@ -220,13 +224,26 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
         base=lerp(base,reflected,coat.x)+visibility*coat.y;
     }
     bool deep=s.finish.w==3;
+    if(deep||s.finish.w==2){
+        float2 at=s.world.xz;
+        float4 waveUV=stationWaveUV(at,time);
+        float2 a=waves.SampleLevel(tiled,waveUV.xy,0).rg-.5;
+        float2 b=waves.SampleLevel(tiled,waveUV.zw,0).gr-.5;
+        float2 c=waves.SampleLevel(tiled,stationFineWaveUV(at,time),0).rg-.5;
+        float2 slope=stationSlope(a,b,c,deep,at,time);
+        if(!deep)for(int i=0;i<6;i++)slope+=stationFootRipple(at,time,footsteps[i].xyz);
+        n=stationWaterNormal(slope,length(path));
+        reflected=environmentMap.SampleLevel(environmentSampler,reflect(ray,n),0).rgb;
+    }
     if(deep){
-        float2 slope=stationSlope(s.slope.xy,s.wear.xy,s.wear.zw,true);
-        float3 bent=stationBend(ray,normalize(float3(slope.x,1,slope.y)),false);
+        float2 slope=n.xz/n.y;
+        float3 bent=stationBend(ray,n,false);
         float2 through=stationThrough(s.uv,s.uv+bent.xz,slope);
         float3 bed=environmentMap.SampleLevel(environmentSampler,float3(through.x,-1,through.y),0).rgb;
         bed=stationDrowned(s.world+bent,bed,s.wear.xyz,s.wear.x,s.wear.y,s.wear.z,s.albedo,s.slope);
-        base=stationBed(bed,s.finish.z,bent,s.wear.x,visibility,s.wear.y);
+        float4 gatherUV=stationCausticUV(s.world.xz,time);
+        float gathered=stationCaustic(waves.SampleLevel(tiled,gatherUV.xy,0).b,waves.SampleLevel(tiled,gatherUV.zw,0).b);
+        base=stationBed(bed,s.finish.z,bent,gathered,visibility,s.wear.y);
     }
     if(s.finish.w>=4){
         float kind=s.finish.w-4;

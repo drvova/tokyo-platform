@@ -1,6 +1,7 @@
 package render
 
 import "../model"
+import "../web"
 import "core:math"
 import "core:slice"
 import "cull"
@@ -41,25 +42,31 @@ water_init :: proc(w: ^Water) {
 		texture_entry(6, ._2DArray),
 	})
 	w.pipeline = create_pipeline(
-		POST_SHADER + RUIN_SHADER + #load("ripples.wgsl", string) + #load("water.wgsl", string),
+		POST_SHADER + RUIN_SHADER + #load("generated/watertrace.wgsl", string) +
+		#load("ripples.wgsl", string) + #load("water.wgsl", string),
 		{r.frame_layout, w.layout},
 		{},
 		SCENE_FORMAT,
 		false,
 	)
 	w.waves = wgpu.TextureCreateView(create_waves())
-	// Long gone by the first frame.
-	for &step in w.steps {
-		step.z = -10
-	}
+	clear_footsteps(w)
 	w.footsteps = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Uniform, .CopyDst}}, w.steps[:])
 	w.pools[0] = flooded_pools()
 	w.hall = {{{-5.7, -38.5}, {3.8, -16}}}
 }
 
+@(private)
+clear_footsteps :: proc(w: ^Water) {
+	// Long gone by the first frame.
+	for &step in w.steps {
+		step.z = -10
+	}
+}
+
 // Set a foot on the paving of 2126 at `time`, which ripples a puddle there from then on, or
 // the water in the concourse. Returns how wet it gets, up to one.
-footstep :: proc(x, y, z, time: f32) -> f32 {
+footstep :: proc(x, y, z, time: f32, webgl: bool) -> f32 {
 	wet: f32
 	if y < 0 {
 		wet = 1 if y < HALL_LEVEL else 0
@@ -71,7 +78,11 @@ footstep :: proc(x, y, z, time: f32) -> f32 {
 	}
 	w := &r.water
 	w.steps[w.next] = {x, z, time, 0}
-	wgpu.QueueWriteBuffer(r.queue, w.footsteps, 0, &w.steps, size_of(w.steps))
+	if webgl {
+		web.call(web.global, "stationSteps", slice.reinterpret([]f32, w.steps[:]))
+	} else {
+		wgpu.QueueWriteBuffer(r.queue, w.footsteps, 0, &w.steps, size_of(w.steps))
+	}
 	w.next = (w.next + 1) % FOOTSTEPS
 	return wet
 }

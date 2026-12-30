@@ -58,7 +58,8 @@ function kernels(name,required,stage='Fragment'){
 }
 
 kernels('environment',['Air','Lobe','Direct','Inside','Falloff','Sky','Agx','Grade','Panorama'])
-kernels('surface',['Shadow','Spiral','Paint','Paving','Grout','Decay','Ruin','Growth','Tilt','Mirror','Water','Shafts','Thickness','Lily','Transmission','Leaf','Slope','Bend','Through','Bed','Glare','Drowned','Scramble','Noise','Cloud','Exposure','Relief','Wear','Depth','Scan','Emboss','TileSlope','Crown','Steel','Coat','Coating'])
+kernels('surface',['Shadow','Spiral','Paint','Paving','Grout','Decay','Ruin','Growth','Tilt','Mirror','Water','Shafts','Thickness','Lily','Transmission','Leaf','WaveUV','FineWaveUV','CausticUV','Caustic','Ring','DropSeed','FootRipple','WaterNormal','Slope','Bend','Through','Bed','Glare','Drowned','Scramble','Noise','Cloud','Exposure','Relief','Wear','Depth','Scan','Emboss','TileSlope','Crown','Steel','Coat','Coating'])
+kernels('watertrace',['Trace'])
 kernels('resolve',['Facing','Ray','Turn','Block','Open','Occluded','Compress','Expand','Cubic','Motion','Temporal','Crisp'])
 kernels('foliage',['Flutter','Push','Stream','Rustle','Plant'],'Vertex')
 kernels('radiance',['Soften','Volume','FilterLevel','BlurWeight','Rough','Multiple','SpecularOpen','Indirect','GGX','Weight','BounceRay','Entered','Relight','Scroll','Ball','Toon'])

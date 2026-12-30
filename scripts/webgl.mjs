@@ -61,13 +61,18 @@ try{
   await page.keyboard.press('t')
   await page.waitForFunction(()=>view.age===1)
   await checkScene()
+  for(const mode of ['planar','ssr']){
+    await page.keyboard.press('f')
+    await page.waitForSelector('#'+mode+'[aria-pressed=true]',{state:'attached'})
+    await checkScene()
+  }
   // Odd dimensions also exercise half-resolution history and multiple color attachments.
   const oldWidth=await page.evaluate(()=>document.querySelector('canvas').width)
   await page.setViewportSize({width:761,height:509})
   await page.waitForFunction(width=>document.querySelector('canvas').width!==width,oldWidth)
   await checkScene()
   assert.deepEqual(errors,[])
-  console.log('Firefox WebGL 2 passed movement, rendering in both years and resizing.')
+  console.log('Firefox WebGL 2 passed movement, both years, both reflection modes and resizing.')
 }finally{
   await browser?.close()
   await server.close()

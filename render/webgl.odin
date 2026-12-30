@@ -20,8 +20,10 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 	file, _ := m.color_map.(model.File)
 	normal, _ := m.normal_map.(model.File)
 	texture: web.Value
+	anisotropy: i32 = 1
 	if picture, ok := m.color_map.(model.Picture); ok {
 		texture = art.element(picture.id)
+		anisotropy = picture.anisotropy
 	}
 	colors := mesh.colors
 	finishes: [][3]f32
@@ -68,7 +70,7 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 	         texture, string(file), tint.r, tint.g, tint.b, m.opacity if m.transparent else 1.0, m.decal, m.roughness, m.metalness, m.glow if m.glow > 0 else -f64(m.scan),
 	         f64(uintptr(raw_data(finishes))), m.cutoff, m.look == .Floor, m.look == .Edge, m.two_sided,
 	         f64(material_wear(m, body)), !m.transparent && m.look != .River_Grass, foliage,
-	         string(normal), m.relief, m.look == .Steel, m.look == .Crown && !plant)
+	         string(normal), m.relief, m.look == .Steel, m.look == .Crown && !plant, f64(anisotropy))
 }
 
 @(private)
@@ -105,7 +107,9 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 	art.forget()
 	waves := wave_texels()
 	defer delete(waves)
-	web.call(web.global, "stationWater", slice.to_bytes(waves), WAVE_SIZE, f64(TRACK_LEVEL), f64(HALL_LEVEL))
+	clear_footsteps(&r.water)
+	web.call(web.global, "stationWater", slice.to_bytes(waves), WAVE_SIZE, f64(TRACK_LEVEL), f64(HALL_LEVEL),
+	         f64(TRACK_MIRROR), f64(PUDDLE_MIRROR), slice.reinterpret([]f32, r.water.steps[:]))
 	gl := web.get(web.global, "avatarGL")
 	web.call(gl, "flyMesh", #load("fly.bin", []byte))
 	web.call(gl, "flyMesh", #load("zipper.bin", []byte))

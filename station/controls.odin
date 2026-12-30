@@ -402,8 +402,8 @@ walk :: proc(dt: f64) {
 	sim.world_update(w, dt, t.time)
 	if o.footfall {
 		wet: f32
-		if !s.webgl && t.age > .5 {
-			wet = render.footstep(f32(o.foot_x), f32(o.y), f32(o.foot_z), f32(t.time))
+		if t.age > .5 {
+			wet = render.footstep(f32(o.foot_x), f32(o.y), f32(o.foot_z), f32(t.time), s.webgl)
 		}
 		PAVING_EDGE :: 2.95
 		audio.step(o.foot_speed, f64(wet), o.foot_side, abs(o.x) > PAVING_EDGE, t.age)

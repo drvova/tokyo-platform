@@ -5,11 +5,14 @@ layout(location=0) out vec4 pixel;
 layout(location=1) out vec4 info;
 uniform float density,fall;
 uniform highp sampler2D sceneDepth;
-uniform sampler2D dry,mirror,puddles,erosion,banks,waves,shafts,meter,bloom;
+uniform highp sampler2D dry,mirror,puddles,erosion,banks,waves,shafts,bloom;
+uniform highp samplerCube reflectionCube;
+uniform bool planar;
 uniform mat4 sunMatrix;
 uniform mat3 camera;
 uniform vec3 sun,eye,fogColor;
-uniform vec2 scale,levels;
+uniform vec2 scale,levels,puddleShare;
+uniform vec4 footsteps[6];
 uniform float time,light,night,elapsed;
 uniform highp sampler3D cubes;
 uniform vec3 power,eyes,neck;
@@ -18,11 +21,13 @@ uniform highp sampler2D occlusion,currentFrame,history;
 uniform vec2 jitter,previousScale;
 uniform vec3 previousEye,train;
 uniform mat3 previousCamera;
-uniform bool firstFrame;
+uniform bool firstFrame,linearFrames;
 
 float distanceAt(vec2 place){
   return .08/(2.0001-2.*textureLod(sceneDepth,place,0.).r);
 }
+float screenDistance_0(vec2 place){return distanceAt(place);}
+vec3 stationTrace_0(vec3 origin,vec3 direction,vec2 projection);
 vec3 sight(vec2 place){
   return camera*vec3((place*2.-1.)/scale,1);
 }
@@ -33,22 +38,27 @@ vec2 project(vec3 ray){
 vec3 decode(vec3 encoded){
   return encoded/max(1.-encoded,vec3(.005));
 }
+vec3 frameLight(vec3 sampleColor){
+  return linearFrames?sampleColor:decode(sampleColor);
+}
 float visible(vec3 p){
   vec3 q=(sunMatrix*vec4(p,1.)).xyz;
   return compareShadow_0(q.xy*.5+.5,q.z)*stationCloud_0(p,sun,time);
 }
 vec2 slopeAt(vec2 at,bool flooded){
-  vec2 drift=vec2(.028,-.052)*time;
-  vec2 a=textureLod(waves,at*vec2(.33,.51)+drift,0.).rg-.5;
-  vec2 b=textureLod(waves,at.yx*vec2(.61,.38)-drift*.77,0.).gr-.5;
-  vec2 c=textureLod(waves,at*vec2(1.64,2.1)+drift*1.62,0.).rg-.5;
-  return stationSlope_0(a,b,c,flooded);
+  vec4 coords=stationWaveUV_0(at,time);
+  vec2 a=textureLod(waves,coords.xy,0.).rg-.5;
+  vec2 b=textureLod(waves,coords.zw,0.).gr-.5;
+  vec2 c=textureLod(waves,stationFineWaveUV_0(at,time),0.).rg-.5;
+  vec2 slope=stationSlope_0(a,b,c,flooded,at,time);
+  if(!flooded){
+    for(int i=0;i<footsteps.length();i++)slope+=stationFootRipple_0(at,time,footsteps[i].xyz);
+  }
+  return slope;
 }
 float caustic(vec2 at){
-  vec2 drift=vec2(.019,-.031)*time;
-  float a=textureLod(waves,at*.446+drift,0.).b;
-  float b=textureLod(waves,at.yx*.446*1.38-drift*.81,0.).b;
-  return a*b*1.8+(a+b)*.54;
+  vec4 coords=stationCausticUV_0(at,time);
+  return stationCaustic_0(textureLod(waves,coords.xy,0.).b,textureLod(waves,coords.zw,0.).b);
 }
 
 vec3 viewPoint(vec2 place){
@@ -176,16 +186,16 @@ vec3 remembered(vec2 source,vec2 size){
   vec4 x=stationCubic_0(f.x),y=stationCubic_0(f.y);
   vec2 middle=vec2(x.y+x.z,y.y+y.z);
   vec2 mid=(center+vec2(x.z,y.z)/middle)/size;
-  vec2 low=(center-1.)/size,high=(center+1.)/size;
-  vec3 sum=decode(textureLod(history,mid,0.).rgb)*middle.x*middle.y
-    +decode(textureLod(history,vec2(low.x,mid.y),0.).rgb)*x.x*middle.y
-    +decode(textureLod(history,vec2(high.x,mid.y),0.).rgb)*x.w*middle.y
-    +decode(textureLod(history,vec2(mid.x,low.y),0.).rgb)*y.x*middle.x
-    +decode(textureLod(history,vec2(mid.x,high.y),0.).rgb)*y.w*middle.x;
+  vec2 low=(center-1.)/size,high=(center+2.)/size;
+  vec3 sum=frameLight(textureLod(history,mid,0.).rgb)*middle.x*middle.y
+    +frameLight(textureLod(history,vec2(low.x,mid.y),0.).rgb)*x.x*middle.y
+    +frameLight(textureLod(history,vec2(high.x,mid.y),0.).rgb)*x.w*middle.y
+    +frameLight(textureLod(history,vec2(mid.x,low.y),0.).rgb)*y.x*middle.x
+    +frameLight(textureLod(history,vec2(mid.x,high.y),0.).rgb)*y.w*middle.x;
   return max(sum/(middle.x+middle.y-middle.x*middle.y),vec3(0));
 }
 vec3 temporal(){
-  vec3 color=decode(textureLod(currentFrame,uv,0.).rgb);
+  vec3 color=frameLight(textureLod(currentFrame,uv,0.).rgb);
   if(firstFrame)return color;
   vec2 size=vec2(textureSize(sceneDepth,0));
   vec3 mean=vec3(0),squares=vec3(0);
@@ -195,7 +205,7 @@ vec3 temporal(){
     vec2 at=uv+vec2(x,y)/size;
     float z=distanceAt(at);
     if(z<nearest){nearest=z;followed=at;}
-    vec3 c=stationCompress_0(decode(textureLod(currentFrame,at,0.).rgb));
+    vec3 c=stationCompress_0(frameLight(textureLod(currentFrame,at,0.).rgb));
     mean+=c/9.;
     squares+=c*c/9.;
   }
@@ -228,8 +238,8 @@ vec3 water(vec3 base,vec3 delta){
   }
   vec3 ray=normalize(delta);
   float range=distance(eye,hit);
-  vec2 slope=slopeAt(hit.xz,flooded)*(1.-smoothstep(6.,25.,range)*.83);
-  vec3 n=normalize(vec3(slope.x,1,slope.y));
+  vec3 n=stationWaterNormal_0(slopeAt(hit.xz,flooded),range);
+  vec2 slope=n.xz/n.y;
   float lit=visible(hit+vec3(0,.019,0));
   if(deep){
     vec3 bent=stationBend_0(ray,n,hall);
@@ -245,12 +255,29 @@ vec3 water(vec3 base,vec3 delta){
     float stain=textureLod(erosion,hit.xz*.123,0.).r;
     base=stationBed_0(base,depth,bent,gathered*visible(bottom+vec3(0,.045,0)),lit,stain);
   }
-  vec2 at=project(reflect(ray,n)*vec3(1,-1,1));
-  vec3 reflection=decode(deep?textureLod(mirror,at,0.).rgb:textureLod(puddles,at,0.).rgb);
+  vec3 direction=reflect(ray,n);
+  vec3 reflection;
+  if(planar&&(!hall||eye.y<0.)){
+    vec2 at=project(direction*vec3(1,-1,1));
+    // Puddles occupy the lower-left part of a track-sized attachment.
+    vec2 halfTexel=.5/vec2(textureSize(mirror,0));
+    vec2 used=deep?vec2(1):puddleShare;
+    at=clamp(at*used,halfTexel,used-halfTexel);
+    reflection=frameLight(deep?textureLod(mirror,at,0.).rgb:textureLod(puddles,at,0.).rgb);
+  }else{
+    vec3 traced=vec3(0);
+    if(direction.y>0.){
+      vec3 origin=(hit-eye)*camera;
+      vec3 toward=direction*camera;
+      traced=stationTrace_0(vec3(origin.xy,-origin.z),vec3(toward.xy,-toward.z),scale);
+    }
+    vec3 around=hall?vec3(.03,.046,.044):decode(textureLod(reflectionCube,direction,.95).rgb);
+    reflection=mix(around,decode(textureLod(dry,traced.xy,0.).rgb),traced.z);
+  }
   return stationWater_0(base,reflection,ray,n,sun,lit,wet,deep,range,fogColor);
 }
 
-vec3 glare(){
+vec3 glare(vec2 place){
   vec2 at=project(sun);
   if(dot(sun,camera[2])<.01||any(greaterThan(abs(at-.5),vec2(.49))))return vec3(0);
   float open=0.;
@@ -258,7 +285,7 @@ vec3 glare(){
     float a=float(i)*1.257;
     open+=step(392.,distanceAt(at+vec2(cos(a),sin(a))*.004))*.2;
   }
-  return stationGlare_0(uv,at,scale.y/scale.x,open)*(summer?vec3(.71,1.26,2.1):vec3(1));
+  return stationGlare_0(place,at,scale.y/scale.x,open)*(summer?vec3(.71,1.26,2.1):vec3(1));
 }
 
 // Log-average brightness over the same 16 by 10 grid as the WebGPU meter.
@@ -278,7 +305,7 @@ vec4 metered(){
 }
 
 float toned(vec2 place){
-  float y=max(.0001,dot(decode(textureLod(history,place,0.).rgb),vec3(.2126,.7152,.0722)));
+  float y=max(.0001,dot(frameLight(textureLod(history,place,0.).rgb),vec3(.2126,.7152,.0722)));
   return y/(1.+y);
 }
 void main(){
@@ -321,22 +348,28 @@ void main(){
       resolved=dryAt(uv);
       if(summer)resolved=water(resolved,delta);
     }else resolved=temporal();
-    pixel=vec4(resolved/(1.+resolved),1);
+    pixel=vec4(linearFrames?resolved:resolved/(1.+resolved),1);
     gl_FragDepth=1.;
     return;
   }
-  vec3 color=decode(textureLod(history,uv,0.).rgb);
-  vec2 texel=1./vec2(textureSize(history,0));
-  vec4 around=vec4(toned(uv+vec2(texel.x,0)),toned(uv-vec2(texel.x,0)),toned(uv+vec2(0,texel.y)),toned(uv-vec2(0,texel.y)));
-  color*=stationCrisp_0(toned(uv),around);
-  vec3 air=decode(textureLod(shafts,uv,0.).rgb);
-  vec3 glow=textureLod(bloom,uv,0.).rgb*.25+textureLod(bloom,uv,1.).rgb*.23
-    +textureLod(bloom,uv,2.).rgb*.22+textureLod(bloom,uv,3.).rgb*.3+textureLod(bloom,uv,4.).rgb*.35;
-  color+=glow*8.31*((summer?.063:.105)+night*.046);
-  color+=(air*(summer?.82:1.)+glare())*(1.-night);
+  // Apply the lens before sharpening, without resampling the graded canvas.
   vec2 lens=uv*2.-1.;
-  float exposure=textureLod(meter,vec2(.5),0.).r*2.;
+  vec2 place=lens*(.935+.032*dot(lens,lens))*.5+.5;
+  vec2 size=vec2(textureSize(history,0));
+  vec3 color=remembered(place,size);
+  vec2 texel=1./size;
+  vec4 around=vec4(toned(place+vec2(texel.x,0)),toned(place-vec2(texel.x,0)),toned(place+vec2(0,texel.y)),toned(place-vec2(0,texel.y)));
+  float luma=max(.0001,dot(color,vec3(.2126,.7152,.0722)));
+  color*=stationCrisp_0(luma/(1.+luma),around);
+  vec3 air=decode(textureLod(shafts,place,0.).rgb);
+  vec3 glow=textureLod(bloom,place,0.).rgb*.25+textureLod(bloom,place,1.).rgb*.23
+    +textureLod(bloom,place,2.).rgb*.22+textureLod(bloom,place,3.).rgb*.3+textureLod(bloom,place,4.).rgb*.35;
+  color+=glow*8.31*((summer?.063:.105)+night*.046);
+  color+=(air*(summer?.82:1.)+glare(place))*(1.-night);
+  float exposure=textureLod(mirror,vec2(.5),0.).r*2.;
   vec3 tone=stationGrade_0(color*light*exposure,dot(lens,lens),summer).xyz;
-  pixel=vec4(pow(tone,vec3(1./2.2)),1);
-  gl_FragDepth=textureLod(sceneDepth,uv,0.).r;
+  vec3 center=pow(tone,vec3(1./2.2));
+  float noise=fract(52.9829189*fract(dot(gl_FragCoord.xy+fract(time*13.)*243.,vec2(.06711056,.00583715))))-.5;
+  pixel=vec4(center+noise*((summer?.016:.025)-dot(center,vec3(.23,.69,.08))*.012),1);
+  gl_FragDepth=textureLod(sceneDepth,place,0.).r;
 }

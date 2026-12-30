@@ -23,51 +23,8 @@ fn is_lit(position: vec3f) -> f32 {
     * avatar_shadow(position) * cloud_shade(position);
 }
 
-// How far the surface seen where `p` lands on the screen is in front of it.
-fn gap(p: vec3f) -> f32 {
-  let place = p.xy * .5 / post.half_extent / -p.z + .5;
-  return -distance_at(floor(flip(place) * frame.viewport)) - p.z;
-}
-
-// What a reflected ray from `origin` meets on the screen, as its place and how far to
-// trust it. Follows 40 ever longer steps, then narrows down the one that went behind.
-fn trace(origin: vec3f, direction: vec3f) -> vec3f {
-  var last = 0.;
-  var was_in_front = true;
-  for (var i = 1; i <= 40; i++) {
-    let j = f32(i);
-    let t = .018 + j * (.042 + j * (.011 + j * .00062));
-    let p = origin + direction * t;
-    var place = p.xy * .5 / post.half_extent / max(-p.z, .05) + .5;
-    if (p.z >= -.05 || any(place < vec2f()) || any(place > vec2f(1))) {
-      break;
-    }
-    var behind = gap(p);
-    if (was_in_front && behind >= 0) {
-      var low = last;
-      var high = t;
-      for (var k = 0; k < 5; k++) {
-        let middle = (low + high) * .5;
-        let q = origin + direction * middle;
-        let d = gap(q);
-        if (d >= 0) {
-          high = middle;
-          behind = d;
-          place = q.xy * .5 / post.half_extent / -q.z + .5;
-        } else {
-          low = middle;
-        }
-      }
-      let thickness = .04 - (origin.z + direction.z * high) * .012;
-      if (behind < thickness) {
-        let border = min(place, 1 - place);
-        return vec3f(place, smoothstep(.003, .054, min(border.x, border.y)) * (1 - smoothstep(thickness * .24, thickness, behind)));
-      }
-    }
-    was_in_front = behind < 0;
-    last = t;
-  }
-  return vec3f();
+fn screenDistance_0(place: vec2f) -> f32 {
+  return distance_at(floor(flip(place) * frame.viewport));
 }
 
 // The scene on the screen where the ray meets it, or else the station's reflections. In the
@@ -76,7 +33,7 @@ fn mirrored(origin: vec3f, direction: vec3f, is_hall: bool) -> vec3f {
   const CEILING = vec3f(.03, .046, .044);
   var hit = vec3f();
   if (direction.y > 0) {
-    hit = trace(origin, (vec4f(direction, 0) * post.camera).xyz);
+    hit = stationTrace_0(origin, (vec4f(direction, 0) * post.camera).xyz, 1 / post.half_extent);
   }
   let seen_there = textureSampleLevel(dry, clamped, flip(hit.xy), 0).rgb;
   let around = textureSampleLevel(reflections, clamped, vec3f(-direction.x, direction.yz), .95).rgb;
@@ -132,8 +89,8 @@ fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
 
   let ray = normalize(delta);
   let range = distance(frame.eye, hit);
-  let slope = water_slope(hit.xz, is_flooded) * (1 - smoothstep(6., 25., range) * .83);
-  let normal = normalize(vec3f(slope.x, 1, slope.y));
+  let normal = stationWaterNormal_0(water_slope(hit.xz, is_flooded), range);
+  let slope = normal.xz / normal.y;
   let bent = stationBend_0(ray, normal, is_hall);
   var seen_through = place;
   var bed_p = p;

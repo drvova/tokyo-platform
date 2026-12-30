@@ -144,5 +144,6 @@ export function radianceGL(gl,link,screen,program,u){
     gl.activeTexture(gl.TEXTURE15)
     gl.bindTexture(cube,captures[era])
     gl.activeTexture(gl.TEXTURE0)
+    return captures[era]
   }
 }

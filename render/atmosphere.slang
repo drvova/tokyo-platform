@@ -47,9 +47,6 @@ float3 stationLeaf(float3 transmission,float thickness,float behind,float ahead)
     return filtered*max(0.,(behind+.24)/1.24)*(.63+phase*.33)/3.14159265359;
 }
 
-float2 stationSlope(float2 a,float2 b,float2 c,bool flooded) {
-    return (a*.047+b*.031+c*.015)*(flooded?1.:.33);
-}
 
 // Aim at a level bed before sampling scene depth so rails stay continuous.
 float3 stationBend(float3 ray,float3 normal,bool hall) {

@@ -22,7 +22,7 @@ uniform vec4 tint;
 in vec3 finish;
 uniform vec2 viewport;
 uniform int tile;
-uniform bool reflectionPass;
+uniform bool reflectionPass,linearMirror;
 uniform float plant,cutoff,time,strength;
 uniform bool crown,steel,measured;
 uniform float clipHeight;
@@ -72,9 +72,9 @@ float visibility(vec3 p, vec3 n){
   return playerShadow(p)*stationShadow_0(q,n,axes[0],axes[1],axes[2],vec2(textureSize(shadow,0)),pixel,1.);
 }
 
-// Both the dry scene and mirrors store bounded radiance until the final composite.
+// Cube captures and the dry scene use bounded color. Planar mirrors can store HDR.
 vec3 encode(vec3 color){
-  return color/(1.+color);
+  return linearMirror?min(color,vec3(128)):color/(1.+color);
 }
 
 vec3 skyColor(vec3 ray){
@@ -280,6 +280,7 @@ void main(){
   vec3 shine=reflected(spec.xyz,spec.w*5.);
   const vec3 luma=vec3(.2126,.7152,.0722);
   float open=stationSpecularOpen_0(dot(bakedLight(world,mirrored),luma),dot(reflected(mirrored,5.),luma),roughness);
+  if(reflectionPass&&plant>=0.&&plant<2.)open=0.;
   vec3 bounce=stationIndirect_0(color,metal,dfg,probeLight(world,n),shine,dot(mirrored,geometric),stationInside_0(world),open);
   vec3 lit=direct+bounce+color*finish.z;
   if(steel)lit=direct+bounce*st.x+color*st.y*vec3(.88,.97,1)*1.5;
