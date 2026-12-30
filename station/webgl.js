@@ -6,6 +6,7 @@ import {detailsGL} from './detail-gl.js'
 import bloomShader from '../render/generated/bloom.glsl?raw'
 import singularity from '../render/generated/singularity.glsl?raw'
 import watertrace from '../render/generated/watertrace.glsl?raw'
+import film from '../render/generated/film.glsl?raw'
 import resolve from '../render/generated/resolve.glsl?raw'
 import detail from '../render/generated/surface.glsl?raw'
 import lighting from '../render/generated/environment.glsl?raw'
@@ -77,6 +78,17 @@ float compareShadow_0(vec2 uv,float z){
   vec2 f=fract(p);
   return mix(mix(lit.x,lit.y,f.x),mix(lit.z,lit.w,f.x),f.y);
 }
+uniform bool castsShadow;
+uniform mat4 avatarProjection;
+float playerShadow(highp sampler2D avatarDepth,vec3 p){
+  if(!castsShadow)return 1.;
+  vec3 q=(avatarProjection*vec4(p,1.)).xyz;
+  if(any(greaterThanEqual(abs(q-.5),vec3(.5))))return 1.;
+  float visible=0.;
+  for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)
+    visible+=step(1.-q.z-.00045,textureLod(avatarDepth,q.xy+vec2(i,j)/vec2(textureSize(avatarDepth,0)),0.).r);
+  return visible/9.;
+}
 ${lighting}
 ${detail}
 ${radiance}
@@ -111,14 +123,18 @@ export function startWebGL(canvas,memory){
   const hdr=!!gl.getExtension('EXT_color_buffer_float')
   const colorFormat=hdr?gl.RGBA16F:gl.RGBA8
   const colorType=hdr?gl.HALF_FLOAT:gl.UNSIGNED_BYTE
-  const post=link(gl,screen,shared+resolve+composite+watertrace+bloomShader)
+  const post=link(gl,screen,shared+resolve+`
+    float screenDistance_0(vec2 uv);
+    vec3 filmRead_0(vec2 uv);
+    float filmDepth_0(vec2 uv);
+  `+watertrace+film+composite+bloomShader)
   gl.useProgram(post)
   gl.uniform1i(gl.getUniformLocation(post,'linearFrames'),+hdr)
   const c={}
-  for(const name of ['camera','eye','scale','levels','sunMatrix','sun','fogColor','light','night','summer','time','stage','elapsed','jitter','previousScale','previousEye','previousCamera','firstFrame','train','power','density','fall','eyes','neck','footsteps','puddleShare','planar','bloomLevel','eclipse']){
+  for(const name of ['walking','castsShadow','avatarProjection','camera','eye','scale','levels','sunMatrix','sun','fogColor','light','night','summer','time','stage','elapsed','jitter','previousScale','previousEye','previousCamera','firstFrame','train','power','density','fall','eyes','neck','footsteps','puddleShare','planar','bloomLevel','eclipse']){
     c[name]=gl.getUniformLocation(post,name)
   }
-  for(const [name,unit] of Object.entries({dry:0,sceneDepth:1,shadow:2,occlusion:3,currentFrame:4,history:5,mirror:6,puddles:7,waves:8,shafts:9,reflectionCube:10,bloom:13,erosion:11,banks:12,probes:14,cubes:15})){
+  for(const [name,unit] of Object.entries({dry:0,sceneDepth:1,shadow:2,occlusion:3,currentFrame:4,history:5,mirror:6,puddles:7,waves:8,shafts:9,reflectionCube:10,avatarDepthOrBloom:13,erosion:11,banks:12,probes:14,cubes:15})){
     gl.uniform1i(gl.getUniformLocation(post,name),unit)
   }
   // The sky triangle reuses the diffuse unit for the eclipse noise sheet.
@@ -150,7 +166,7 @@ export function startWebGL(canvas,memory){
     image.src=url
     surfaces.set(path.split('/').pop().replace(/(_[12]k)?\.(jpg|png)$/,''),image)
   }
-  const textures=new WeakMap(),batches=[]
+  const textures=new WeakMap(),leafTextures=new WeakMap(),batches=[]
   gl.uniform1i(u.linearFrames,+hdr)
   const illuminate=daylight(gl,link,program,u,batches)
   const white=gl.createTexture()
@@ -172,7 +188,8 @@ export function startWebGL(canvas,memory){
   const maxAnisotropy=anisotropic?gl.getParameter(anisotropic.MAX_TEXTURE_MAX_ANISOTROPY_EXT):1
   function texture(image,leaf=false,anisotropy=1){
     if(!image)return white
-    if(textures.has(image))return textures.get(image)
+    const cache=leaf?leafTextures:textures
+    if(cache.has(image))return cache.get(image)
     if(image instanceof HTMLImageElement&&image.complete&&!image.naturalWidth)return white
     const id=gl.createTexture()
     function copy(){
@@ -189,7 +206,8 @@ export function startWebGL(canvas,memory){
         scratch.height=Math.max(1,Math.round(image.height*scale))
         scratch.getContext('2d').drawImage(image,0,0,scratch.width,scratch.height)
       }
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,scale<1?scratch:image)
+      // Match WebGPU leaf atlases so filtering operates on linear color and unchanged alpha.
+      gl.texImage2D(gl.TEXTURE_2D,0,leaf?gl.SRGB8_ALPHA8:gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,scale<1?scratch:image)
       gl.generateMipmap(gl.TEXTURE_2D)
     }
     if(image instanceof HTMLImageElement&&!image.complete){
@@ -197,7 +215,7 @@ export function startWebGL(canvas,memory){
       solid(id)
       image.addEventListener('load',copy,{once:true})
     }else copy()
-    textures.set(image,id)
+    cache.set(image,id)
     return id
   }
   // Typed views must never survive a call back into Wasm (the heap can grow).
@@ -396,7 +414,7 @@ export function startWebGL(canvas,memory){
     vertical=focal
     gl.uniform2f(u.scale,sx,vertical)
   }
-  window.drawWebGL=(x,y,z,yaw,pitch,roll,track,nose,age,night,time,planar,seconds,disk,crossingZ)=>{
+  window.drawWebGL=(x,y,z,yaw,pitch,roll,track,nose,age,night,time,planar,seconds,disk,crossingZ,walking)=>{
     const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch)
     const sr=Math.sin(roll),cr=Math.cos(roll)
     const light=1-.85*Math.sin(Math.PI*age)
@@ -545,6 +563,9 @@ export function startWebGL(canvas,memory){
     gl.uniformMatrix3fv(c.camera,false,camera)
     gl.uniform2fv(c.jitter,jitter)
     gl.uniform1i(c.firstFrame,+first)
+    gl.uniform1f(c.walking,walking)
+    gl.uniform1i(c.castsShadow,+!!projection)
+    if(projection)gl.uniformMatrix4fv(c.avatarProjection,false,projection)
     if(!first){
       gl.uniform3fv(c.previousEye,previous.eye)
       gl.uniformMatrix3fv(c.previousCamera,false,previous.camera)
@@ -578,7 +599,7 @@ export function startWebGL(canvas,memory){
     gl.activeTexture(gl.TEXTURE10)
     gl.bindTexture(gl.TEXTURE_CUBE_MAP,reflectionCube)
     gl.bindFramebuffer(gl.FRAMEBUFFER,shaftTarget)
-    for(const [unit,map] of [[0,dry],[1,sceneDepth],[3,white],[4,diffuse],[5,first?white:history[1-next]],[6,planar&&age>=.5?mirror:white],[7,planar&&age>=.5&&y>=0?puddles:white],[8,waves],[9,white],[11,erosionMap],[12,banksMap],[13,white]]){
+    for(const [unit,map] of [[0,dry],[1,sceneDepth],[3,white],[4,diffuse],[5,first?white:history[1-next]],[6,planar&&age>=.5?mirror:white],[7,planar&&age>=.5&&y>=0?puddles:white],[8,waves],[9,white],[11,erosionMap],[12,banksMap],[13,avatarDepth]]){
       gl.activeTexture(gl.TEXTURE0+unit)
       gl.bindTexture(gl.TEXTURE_2D,map)
     }

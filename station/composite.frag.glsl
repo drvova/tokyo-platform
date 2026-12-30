@@ -5,7 +5,7 @@ layout(location=0) out vec4 pixel;
 layout(location=1) out vec4 info;
 uniform float density,fall;
 uniform highp sampler2D sceneDepth;
-uniform highp sampler2D dry,mirror,puddles,erosion,banks,waves,shafts,bloom;
+uniform highp sampler2D dry,mirror,puddles,erosion,banks,waves,shafts,avatarDepthOrBloom;
 uniform highp samplerCube reflectionCube;
 uniform bool planar;
 uniform mat4 sunMatrix;
@@ -13,7 +13,7 @@ uniform mat3 camera;
 uniform vec3 sun,eye,fogColor;
 uniform vec2 scale,levels,puddleShare;
 uniform vec4 footsteps[6];
-uniform float time,light,night,elapsed;
+uniform float time,light,night,elapsed,walking;
 uniform highp sampler3D cubes;
 uniform vec3 power,eyes,neck;
 uniform int stage,bloomLevel;
@@ -28,7 +28,6 @@ float distanceAt(vec2 place){
   return .08/(2.0001-2.*textureLod(sceneDepth,place,0.).r);
 }
 float screenDistance_0(vec2 place){return distanceAt(place);}
-vec3 stationTrace_0(vec3 origin,vec3 direction,vec2 projection);
 vec3 sight(vec2 place){
   return camera*vec3((place*2.-1.)/scale,1);
 }
@@ -224,6 +223,11 @@ vec3 remembered(vec2 source,vec2 size){
     +frameLight(textureLod(history,vec2(mid.x,high.y),0.).rgb)*y.w*middle.x;
   return max(sum/(middle.x+middle.y-middle.x*middle.y),vec3(0));
 }
+vec3 previousClip(vec3 world){
+  if(!summer&&abs(world.x-train.x)<1.55&&world.y>-.9&&world.y<3.99&&world.z<train.y&&world.z>train.y-240.)world.z-=train.z;
+  vec3 previous=(world-previousEye)*previousCamera;
+  return vec3(previous.xy*previousScale,previous.z);
+}
 vec3 temporal(){
   vec3 color=frameLight(textureLod(currentFrame,uv,0.).rgb);
   if(firstFrame)return color;
@@ -239,10 +243,8 @@ vec3 temporal(){
     mean+=c/9.;
     squares+=c*c/9.;
   }
-  vec3 world=eye+sight(followed-jitter*.5)*nearest;
-  if(!summer&&abs(world.x-train.x)<1.55&&world.y>-.9&&world.y<3.99&&world.z<train.y&&world.z>train.y-240.)world.z-=train.z;
-  vec3 previous=(world-previousEye)*previousCamera;
-  vec2 motion=stationMotion_0(followed,jitter,vec3(previous.xy*previousScale,previous.z));
+  vec3 previous=previousClip(eye+sight(followed-jitter*.5)*nearest);
+  vec2 motion=stationMotion_0(followed,jitter,previous);
   vec2 source=uv-motion;
   if(previous.z<=.01||any(greaterThanEqual(abs(source-.5),vec2(.5))))return color;
   return stationTemporal_0(color,remembered(source,size),mean,squares,motion*size);
@@ -250,27 +252,21 @@ vec3 temporal(){
 
 vec3 water(vec3 base,vec3 delta){
   vec3 bottom=eye+delta;
-  bool hall=bottom.y<levels.y&&bottom.x> -5.7&&bottom.x<3.8&&bottom.z> -38.5&&bottom.z< -16.;
-  bool flooded=bottom.y<levels.x&&!hall;
+  vec4 crossing=stationCrossing_0(eye,delta,levels);
+  float level=crossing.x;
+  bool flooded=crossing.z>0.,hall=crossing.w>0.;
   bool deep=flooded||hall;
-  float level=hall?levels.y:(flooded?levels.x:.008);
-  if(bottom.y>=level||eye.y<=level)return base;
-  vec3 hit=eye+delta*((level-eye.y)/min(delta.y,-.0001));
-  vec2 extent=abs(hit.xz);
-  float wet=1.;
-  if(flooded){
-    if(extent.x>=8.35||extent.y>=177.||(extent.x<=4.25&&extent.y<=54.))return base;
-  }else if(!hall){
-    if(bottom.y<=-.014||extent.x>=4.25||extent.y>=54.)return base;
-    float margin=(textureLod(banks,hit.xz/vec2(8.5,108.)+.5,0.).r-.5)*1.244;
-    wet=smoothstep(-.018,.026,margin);
-    if(wet<=0.)return base;
-  }
+  vec3 hit=eye+delta*crossing.y;
+  float margin=deep?0.:(textureLod(banks,hit.xz/vec2(8.5,108.)+.5,0.).r-.5)*1.244;
+  float wet=stationWet_0(crossing,hit.xz,eye.y,bottom.y,margin);
+  if(wet<=0.)return base;
   vec3 ray=normalize(delta);
   float range=distance(eye,hit);
   vec3 n=stationWaterNormal_0(slopeAt(hit.xz,flooded),range);
   vec2 slope=n.xz/n.y;
-  float lit=visible(hit+vec3(0,.019,0));
+  // Unit 13 carries avatar depth until the bloom pyramid is built.
+  vec3 surface=hit+vec3(0,.019,0);
+  float lit=visible(surface)*playerShadow(avatarDepthOrBloom,surface);
   if(deep){
     vec3 bent=stationBend_0(ray,n,hall);
     vec2 there=stationThrough_0(uv,project(hit+bent-eye),slope);
@@ -283,16 +279,15 @@ vec3 water(vec3 base,vec3 delta){
     float depth=clamp(level-bottom.y,0.,2.);
     float gathered=min(2.6,caustic(bottom.xz+sun.xz*depth*.72)*1.43);
     float stain=textureLod(erosion,hit.xz*.123,0.).r;
-    base=stationBed_0(base,depth,bent,gathered*visible(bottom+vec3(0,.045,0)),lit,stain);
+    vec3 floorPoint=bottom+vec3(0,.045,0);
+    base=stationBed_0(base,depth,bent,gathered*visible(floorPoint)*playerShadow(avatarDepthOrBloom,floorPoint),lit,stain);
   }
   vec3 direction=reflect(ray,n);
   vec3 reflection;
   if(planar&&(!hall||eye.y<0.)){
     vec2 at=project(direction*vec3(1,-1,1));
     // Puddles occupy the lower-left part of a track-sized attachment.
-    vec2 halfTexel=.5/vec2(textureSize(mirror,0));
-    vec2 used=deep?vec2(1):puddleShare;
-    at=clamp(at*used,halfTexel,used-halfTexel);
+    at=stationMirrorUV_0(at,vec2(textureSize(mirror,0)),deep?vec2(1):puddleShare);
     reflection=frameLight(deep?textureLod(mirror,at,0.).rgb:textureLod(puddles,at,0.).rgb);
   }else{
     vec3 traced=vec3(0);
@@ -301,8 +296,8 @@ vec3 water(vec3 base,vec3 delta){
       vec3 toward=direction*camera;
       traced=stationTrace_0(vec3(origin.xy,-origin.z),vec3(toward.xy,-toward.z),scale);
     }
-    vec3 around=hall?vec3(.03,.046,.044):frameLight(textureLod(reflectionCube,direction,.95).rgb);
-    reflection=mix(around,frameLight(textureLod(dry,traced.xy,0.).rgb),traced.z);
+    vec3 around=frameLight(textureLod(reflectionCube,direction,.95).rgb);
+    reflection=stationReflected_0(around,frameLight(textureLod(dry,traced.xy,0.).rgb),traced.z,hall);
   }
   return stationWater_0(base,reflection,ray,n,sun,lit,wet,deep,range,fogColor);
 }
@@ -334,13 +329,11 @@ vec4 metered(){
   return vec4(vec3(linearFrames?exposure:exposure*.5),1.-exp(-1.5*clamp(elapsed,0.,.5)));
 }
 
-float toned(vec2 place){
-  float y=max(.0001,dot(frameLight(textureLod(history,place,0.).rgb),vec3(.2126,.7152,.0722)));
-  return y/(1.+y);
-}
+vec3 filmRead_0(vec2 place){return frameLight(textureLod(history,place,0.).rgb);}
+float filmDepth_0(vec2 place){return distanceAt(place);}
 vec3 bloomRead_0(vec2 at){
   if(bloomLevel==0)return frameLight(textureLod(history,at,0.).rgb);
-  return textureLod(bloom,at,float(bloomLevel-1)).rgb*(linearFrames?1.:8.31);
+  return textureLod(avatarDepthOrBloom,at,float(bloomLevel-1)).rgb*(linearFrames?1.:8.31);
 }
 vec3 stationBloom_0(vec2 at,vec2 size,bool first);
 void main(){
@@ -351,7 +344,7 @@ void main(){
   }
   if(stage==2){
     vec2 size=vec2(textureSize(history,0));
-    if(bloomLevel>0)size=vec2(textureSize(bloom,bloomLevel-1));
+    if(bloomLevel>0)size=vec2(textureSize(avatarDepthOrBloom,bloomLevel-1));
     vec3 bright=stationBloom_0(uv,size,bloomLevel==0);
     pixel=vec4(linearFrames?bright:bright/8.31,1);
     gl_FragDepth=1.;
@@ -391,14 +384,14 @@ void main(){
   vec4 effect=stationLens_0(lens,source,scale.y/scale.x,eclipse.x,eclipse.y);
   vec2 place=effect.xy;
   vec2 size=vec2(textureSize(history,0));
-  vec3 color=remembered(place,size);
-  vec2 texel=1./size;
-  vec4 around=vec4(toned(place+vec2(texel.x,0)),toned(place-vec2(texel.x,0)),toned(place+vec2(0,texel.y)),toned(place-vec2(0,texel.y)));
-  float luma=max(.0001,dot(color,vec3(.2126,.7152,.0722)));
-  color*=stationCrisp_0(luma/(1.+luma),around);
+  vec3 color=stationFocus_0(lens,source,effect,walking,size);
+  if(!firstFrame){
+    float depth=distanceAt(place);
+    color=stationShutter_0(place,color,depth,previousClip(eye+sight(place)*depth),elapsed,size);
+  }
   vec3 air=enlarge(place,distanceAt(place),true);
-  vec3 glow=textureLod(bloom,place,0.).rgb*.25+textureLod(bloom,place,1.).rgb*.23
-    +textureLod(bloom,place,2.).rgb*.22+textureLod(bloom,place,3.).rgb*.3+textureLod(bloom,place,4.).rgb*.35;
+  vec3 glow=textureLod(avatarDepthOrBloom,place,0.).rgb*.25+textureLod(avatarDepthOrBloom,place,1.).rgb*.23
+    +textureLod(avatarDepthOrBloom,place,2.).rgb*.22+textureLod(avatarDepthOrBloom,place,3.).rgb*.3+textureLod(avatarDepthOrBloom,place,4.).rgb*.35;
   color+=stationFilmLight_0(glow*(linearFrames?1.:8.31),air,glare(place),summer,night,eclipse.y,effect.z,normalize(sight(place)),sun);
   float exposure=textureLod(mirror,vec2(.5),0.).r*(linearFrames?1.:2.);
   vec4 tone=stationGrade_0(color*light*exposure,dot(lens,lens),summer);

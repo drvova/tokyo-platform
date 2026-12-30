@@ -84,18 +84,6 @@ fn stationTemporal_0( color_1 : vec3<f32>,  history_0 : vec3<f32>,  mean_0 : vec
     return stationExpand_0(mix(clamp(stationCompress_0(history_0), mean_0 - spread_0, mean_0 + spread_0), stationCompress_0(color_1), vec3<f32>(mix(0.079999998211860657f, 0.2199999988079071f, saturate(length(motionPixels_0) * 0.25f)))));
 }
 
-fn stationCrisp_0( middle_2 : f32,  around_0 : vec4<f32>) -> f32
-{
-    var _S12 : f32 = around_0.x;
-    var _S13 : f32 = around_0.y;
-    var _S14 : f32 = around_0.z;
-    var _S15 : f32 = around_0.w;
-    var _S16 : f32 = min(middle_2, min(min(_S12, _S13), min(_S14, _S15)));
-    var _S17 : f32 = max(middle_2, max(max(_S12, _S13), max(_S14, _S15)));
-    var sharp_0 : f32 = clamp(middle_2 + (middle_2 - dot(around_0, vec4<f32>(0.25f))) * sqrt(saturate(min(_S16, 1.0f - _S17) / max(_S17, 0.0010000000474974513f))) * 0.69999998807907104f, _S16 * 0.93999999761581421f, min(_S17 * 1.0499999523162842f, 0.99000000953674316f));
-    return sharp_0 * (1.0f - middle_2) / max(middle_2 * (1.0f - sharp_0), 9.9999997473787516e-05f);
-}
-
 fn stationOpen_0( blocked_0 : f32,  soften_0 : f32) -> f32
 {
     return mix(clamp(1.0f - blocked_0 * 0.12800000607967377f, 0.34000000357627869f, 1.0f), 1.0f, soften_0);
@@ -103,14 +91,14 @@ fn stationOpen_0( blocked_0 : f32,  soften_0 : f32) -> f32
 
 fn stationOccluded_0( color_2 : vec3<f32>,  found_0 : f32,  bounced_0 : bool) -> vec3<f32>
 {
-    var _S18 : f32;
+    var _S12 : f32;
     if(bounced_0)
     {
-        _S18 = 0.75f;
+        _S12 = 0.75f;
     }
     else
     {
-        _S18 = 0.0f;
+        _S12 = 0.0f;
     }
-    return color_2 * vec3<f32>(mix(mix(found_0, 1.0f, _S18), 1.0f, smoothstep(0.34999999403953552f, 1.0f, dot(color_2, vec3<f32>(0.33000001311302185f)))));
+    return color_2 * vec3<f32>(mix(mix(found_0, 1.0f, _S12), 1.0f, smoothstep(0.34999999403953552f, 1.0f, dot(color_2, vec3<f32>(0.33000001311302185f)))));
 }

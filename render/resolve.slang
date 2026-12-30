@@ -56,15 +56,6 @@ float3 stationTemporal(float3 color,float3 history,float3 mean,float3 squares,fl
     return stationExpand(lerp(past,stationCompress(color),share));
 }
 
-// Contrast-adaptive sharpening after Lottes. Inputs are luminance / (1 + luminance).
-float stationCrisp(float middle,float4 around) {
-    float low=min(middle,min(min(around.x,around.y),min(around.z,around.w)));
-    float high=max(middle,max(max(around.x,around.y),max(around.z,around.w)));
-    float room=sqrt(saturate(min(low,1-high)/max(high,.001)));
-    float sharp=clamp(middle+(middle-dot(around,float4(.25)))*room*.7,low*.94,min(high*1.05,.99));
-    return sharp*(1-middle)/max(middle*(1-sharp),.0001);
-}
-
 Texture2D<float4> currentColor,previousColor;
 Texture2D<float> distanceMap;
 SamplerState clamped;
@@ -95,13 +86,6 @@ float4 resolveFragment(float4 position:SV_Position):SV_Target {
         d=stationTurn(d);
     }
     float3 color=currentColor.SampleLevel(clamped,uv,0).rgb;
-    float luminance=max(.0001,dot(color,float3(.2126,.7152,.0722)));
-    float4 neighbors=0;
-    for(int tap=0;tap<4;tap++){
-        float2 offset=tap<2?float2(1,0):float2(0,1);
-        float3 sampleColor=currentColor.SampleLevel(clamped,uv+offset*(tap%2==0?1:-1)/size,0).rgb;
-        neighbors[tap]=max(.0001,dot(sampleColor,float3(.2126,.7152,.0722)));
-    }
     if(!first){
         float3 mean=0,squares=0;
         for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
@@ -122,6 +106,5 @@ float4 resolveFragment(float4 position:SV_Position):SV_Target {
             color=stationTemporal(color,max(past,0.),mean,squares,motion*size);
         }
     }
-    color*=stationCrisp(luminance/(1+luminance),neighbors/(1+neighbors));
     return float4(stationOccluded(color,stationOpen(blocked,step(40.,distance)),false),1);
 }

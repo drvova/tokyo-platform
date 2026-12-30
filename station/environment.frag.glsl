@@ -12,8 +12,7 @@ uniform sampler2D normalMap,roughMap,asphalt,marks;
 uniform sampler2D erosion,banks,dfgTable;
 uniform float wear;
 uniform highp sampler2D avatarDepth;
-uniform bool castsShadow,painted;
-uniform mat4 avatarProjection;
+uniform bool painted;
 uniform mat4 sunMatrix;
 uniform vec3 sun, power, eye, fogColor, glow;
 uniform float density, fall, night;
@@ -47,22 +46,13 @@ float seenShine(vec3 p,vec3 toward,float rough){
   return stationSpecularOpen_0(dot(probeLight(p,toward),luma),dot(reflected(toward,5.),luma),rough);
 }
 
-float playerShadow(vec3 p){
-  if(!castsShadow)return 1.;
-  vec3 q=(avatarProjection*vec4(p,1.)).xyz;
-  if(any(greaterThanEqual(abs(q-.5),vec3(.5))))return 1.;
-  float visible=0.;
-  for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)
-    visible+=step(1.-q.z-.00045,textureLod(avatarDepth,q.xy+vec2(i,j)/vec2(textureSize(avatarDepth,0)),0.).r);
-  return visible/9.;
-}
 float visibility(vec3 p, vec3 n){
   if(dot(n,sun)<=0.)return 0.;
   vec3 q=(sunMatrix*vec4(p+n*.008,1)).xyz;
   mat3 axes=transpose(mat3(sunMatrix));
   vec2 pixel=vec2(gl_FragCoord.x,viewport.y-gl_FragCoord.y);
   float train=summer||isTrain?1.:stationTrainShadow_0(p,sun,trainNose);
-  return train*playerShadow(p)*stationShadow_0(q,n,axes[0],axes[1],axes[2],vec2(textureSize(shadow,0)),pixel,1.);
+  return train*playerShadow(avatarDepth,p)*stationShadow_0(q,n,axes[0],axes[1],axes[2],vec2(textureSize(shadow,0)),pixel,1.);
 }
 
 // Use the same radiance encoding for dry surfaces, planar reflections and the cube.
@@ -158,7 +148,7 @@ void main(){
   if(tex.a<=cutoff)discard;
   vec3 n=normalize(direction)*(gl_FrontFacing||distant!=0?1.:-1.);
   vec3 path=world-eye;
-  vec3 color=albedo*tint.rgb*pow(tex.rgb,vec3(2.2));
+  vec3 color=albedo*tint.rgb*(plant>=0.?tex.rgb:pow(tex.rgb,vec3(2.2)));
   vec3 geometric=n;
   float roughness=distant!=0?.8:finish.x;
   if(crown)color=stationCrown_0(color,texture(erosion,world.xz*.047+world.yy*.031).r);
@@ -306,7 +296,7 @@ void main(){
     }
   }
   if(plant>=0.&&!reflectionPass){
-    float thickness=distant!=0?.95:stationThickness_0(plant,st,pow(tex.rgb,vec3(2.2)));
+    float thickness=distant!=0?.95:stationThickness_0(plant,st,tex.rgb);
     vec3 through=stationTransmission_0(color,thickness);
     direct+=incoming*stationLeaf_0(through,thickness,-dot(n,sun),dot(ray,sun));
     bounce+=probeLight(world,-n)*through*.46;
