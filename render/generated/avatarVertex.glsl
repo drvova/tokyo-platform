@@ -256,6 +256,16 @@ void main()
     vec3 p_0 = o_0.world_0 - Camera_0.eye_0.xyz;
     float depth_0 = dot(Camera_0.forward_0.xyz, p_0);
     o_0.clip_0 = vec4(dot(Camera_0.right_0.xyz, p_0), dot(Camera_0.up_0.xyz, p_0), depth_0 * Camera_0.forward_0.w - Camera_0.eye_0.w, depth_0);
+
+
+    if((Camera_0.up_0.w) > 0.0)
+    {
+
+        vec4 q_1 = vec4(o_0.world_0, 1.0);
+        o_0.clip_0 = vec4(2.0 * dot(Camera_0.waistTravel_0, q_1) - 1.0, 2.0 * dot(Camera_0.directionFlowGrip_0, q_1) - 1.0, 1.0 - 2.0 * dot(Camera_0.tabShorts_0, q_1), 1.0);
+
+    }
+
     Output_0 _S10 = o_0;
 
     gl_Position = o_0.clip_0;

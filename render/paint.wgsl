@@ -95,15 +95,9 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
   let metalness = in.finish.y;
   // Lamps and lit panels stay clean.
   if (in.glow == 0) {
-    let splash = 1 - smoothstep(.018, .51, abs(in.position.y));
-    let patina = clamp(.86 + min(.31, fine) * .84 + (stains - .11) * .66, .54, 1.23);
-    // The station is looked after. What is coated wipes clean and does not rust.
-    let bare = smoothstep(.46, .7, in.finish.x);
-    let pitting = smoothstep(.21, .52, fine * 1.2 + stains * .3) * bare * .6;
-    color *= mix(1, patina * (.74 + cracks * .26), .45 + .55 * bare);
-    color *= 1 - splash * (.14 + stains * .46);
-    color = mix(color, vec3f(.106, .056, .027), pitting * .4 * (1 - metalness * .6));
-    roughness = clamp(roughness + pitting * .25 + (1 - cracks) * .22, .08, .98);
+    let finish = stationPaint_0(color, roughness, metalness, in.position.y, fine, stains, cracks, in.finish.x);
+    color = finish.rgb;
+    roughness = finish.a;
   }
   let worn = Surface(in.position, normal, s.normal, color, roughness, metalness, in.color * in.glow);
   // Plastic and lacquered steel, but not bare metal.

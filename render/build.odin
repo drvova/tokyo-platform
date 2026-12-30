@@ -342,10 +342,8 @@ plant_vertices :: proc(mesh: model.Mesh) -> []Plant_Vertex {
 	return vertices
 }
 
-@(private="file", require_results)
-textured_material :: proc(b: ^Builder, m: model.Material, body: Body) -> Textured_Material {
-	// A metalness map is always the roughness map too.
-	is_packed := m.color_map != nil && m.roughness_map == m.color_map
+@(private, require_results)
+material_wear :: proc(m: model.Material, body: Body) -> Wear {
 	is_alive := m.organic || m.cutoff > 0 && m.two_sided
 	wear := Wear.None
 	if body == .Ruins && !is_alive {
@@ -355,6 +353,14 @@ textured_material :: proc(b: ^Builder, m: model.Material, body: Body) -> Texture
 		case:         wear = .Ruined
 		}
 	}
+	return wear
+}
+
+@(private="file", require_results)
+textured_material :: proc(b: ^Builder, m: model.Material, body: Body) -> Textured_Material {
+	// A metalness map is always the roughness map too.
+	is_packed := m.color_map != nil && m.roughness_map == m.color_map
+	wear := material_wear(m, body)
 	variant := Variant.Solid
 	switch {
 	case m.transparent:

@@ -18,11 +18,11 @@ export function daylight(gl,link,program,u,batches){
     void main(){if(cutoff>0.&&texture(picture,st).a<=cutoff)discard;}`)
   const threshold=gl.getUniformLocation(depthProgram,'cutoff')
   const matrix=gl.getUniformLocation(depthProgram,'sunMatrix')
-  const size=Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE))
+  const limit=gl.getParameter(gl.MAX_TEXTURE_SIZE)
+  const width=Math.min(8192,limit),height=Math.min(4096,limit)
   const shadow=gl.createTexture(),target=gl.createFramebuffer()
   gl.bindTexture(gl.TEXTURE_2D,shadow)
-  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,size,size)
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE)
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,width,height)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
   gl.bindFramebuffer(gl.FRAMEBUFFER,target)
@@ -57,7 +57,12 @@ export function daylight(gl,link,program,u,batches){
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
     gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
-    years[era]={probes,projection,sun,power,fog,density,glow,fall,nightFog,nightDensity}
+    const sunBlock=new Float32Array(16)
+    for(let row=0;row<3;row++){
+      for(let col=0;col<4;col++)sunBlock[4*row+col]=projection[4*col+row]
+    }
+    sunBlock.set([width,height],12)
+    years[era]={sunBlock,probes,projection,sun,power,fog,density,glow,fall,nightFog,nightDensity}
   }
   let current
   return (summer,night)=>{
@@ -67,13 +72,13 @@ export function daylight(gl,link,program,u,batches){
       gl.useProgram(depthProgram)
       gl.uniformMatrix4fv(matrix,false,d.projection)
       gl.bindFramebuffer(gl.FRAMEBUFFER,target)
-      gl.viewport(0,0,size,size)
+      gl.viewport(0,0,width,height)
       gl.clear(gl.DEPTH_BUFFER_BIT)
       gl.enable(gl.POLYGON_OFFSET_FILL)
       gl.polygonOffset(1,1)
       gl.cullFace(gl.FRONT)
       for(const batch of batches){
-        if(batch.train||batch.ruins!==summer||batch.tint[3]<1||batch.decal)continue
+        if(batch.train||batch.ruins!==summer||!batch.casts)continue
         if(!batch.twoSided)gl.enable(gl.CULL_FACE)
         gl.uniform1f(threshold,batch.cutoff)
         gl.bindTexture(gl.TEXTURE_2D,batch.texture)
@@ -105,5 +110,6 @@ export function daylight(gl,link,program,u,batches){
     gl.uniform1f(u.density,d.density+(d.nightDensity-d.density)*night)
     gl.uniform3fv(u.fogColor,d.fog.map((v,i)=>v+(d.nightFog[i]-v)*night))
     gl.uniform3fv(u.glow,d.glow.map(v=>v*(1-night)))
+    return d.sunBlock
   }
 }

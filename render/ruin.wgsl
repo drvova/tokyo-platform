@@ -14,19 +14,17 @@ struct Decay {
   runs: f32, // Streaks down walls.
   grain: f32,
   seam: f32,
-  damage: f32,
-  paint_loss: f32,
+  state: vec4f,
 }
 
-fn decay(at: vec2f, metalness: f32) -> Decay {
+fn decay(at: vec2f, s: Surface, wear: u32) -> Decay {
   let stain = textureSample(erosion, tiled, at * .143).r;
   let detail = textureSample(erosion, tiled, at * .851).rgb;
   let runs = textureSample(erosion, tiled, at * vec2f(2.64, .149)).r;
   let seam = textureSample(erosion, tiled, at * .151).g;
   let grain = textureSample(asphalt, repeating, at * .7).r;
-  let damage = stain * .58 + detail.r * .35 + runs * .26 + detail.b * .076 + .052 + grain * .63;
-  let paint_loss = smoothstep(.77, 1.08, damage + smoothstep(.08, .52, metalness) * .078);
-  return Decay(stain, detail, runs, grain, seam, damage, paint_loss);
+  let state = stationDecay_0(detail, stain, runs, grain, s.metalness, s.position.y, abs(s.geometry_normal.y), f32(wear));
+  return Decay(stain, detail, runs, grain, seam, state);
 }
 
 // The moss at `at`, which changes by `across` and `along` from pixel to pixel.
@@ -38,7 +36,7 @@ fn mossy(d: Decay, at: vec2f, across: vec2f, along: vec2f, sources: Patches) -> 
 
 // Height of the flakes and cracks, in meters.
 fn flakes(d: Decay) -> f32 {
-  return d.grain * .002 + d.detail.r * .0014 + d.paint_loss * .00085 - d.seam * .002;
+  return d.grain * .002 + d.detail.r * .0014 + d.state.y * .00085 - d.seam * .002;
 }
 
 // Tilts `normal` along the slope of `height` across the screen, but not where it is only
@@ -89,18 +87,13 @@ fn overgrown(s: Surface) -> Surface {
   let across = dpdx(at);
   let along = dpdy(at);
   let sources = patches_at(at);
-  let d = decay(at, s.metalness);
+  let d = decay(at, s, RUINED);
   let earth = scattered(mud, at * .77, across * .77, along * .77, sources);
-  let edge = abs(at.x);
-  let gutters = 1 - smoothstep(.21, 1.23, min(edge, abs(edge - 3.86)));
-  let margin = puddle_margin(at);
-  let shore = 1 - smoothstep(.015, .35, abs(margin));
-  let growth = smoothstep(.623, .851, d.stain * .57 + d.detail.r * .46 + d.grain * .69 + gutters * .29 + shore * .31
-    + (earth.a - .5) * .24); // Single leaves lie around the edge of the mud.
-  let pool = smoothstep(-.022, .091, margin);
-  // Moss grows where the mud has settled.
-  let is_mud = smoothstep(.52, .64, d.stain + (earth.a - .5) * .2);
-  let wet = growth * is_mud * (1 - smoothstep(0., .5, abs(margin)));
+  let cover = stationGrowth_0(at.x, puddle_margin(at), d.stain, d.detail.r, d.grain, earth.a);
+  let growth = cover.x;
+  let pool = cover.y;
+  let is_mud = cover.z;
+  let wet = cover.w;
   var soil = earth.rgb * vec3f(1.25, 1.2, 1.1);
   if (growth > 0 && is_mud < 1) {
     soil = mix(mossy(d, at, across, along, sources), soil, is_mud);
@@ -112,7 +105,7 @@ fn overgrown(s: Surface) -> Surface {
   var out = s;
   out.color = color;
   out.roughness = .9 - wet * .5;
-  out.metalness *= .24 * (1 - d.paint_loss);
+  out.metalness *= .24 * (1 - d.state.y);
   out.normal = embossed(s.normal, s.position, height);
   return out;
 }
@@ -129,22 +122,10 @@ fn ruined(s: Surface, wear: u32) -> Surface {
   let across = dpdx(at);
   let along = dpdy(at);
   let sources = patches_at(at);
-  var d = decay(at, s.metalness);
+  let d = decay(at, s, wear);
   let solid = smoothstep(.08, .52, s.metalness);
-  let worn = smoothstep(.47, .99, d.damage);
-
-  var faded = mix(s.color, vec3f(dot(s.color, vec3f(.26, .6, .14))), .43);
-  faded = pow(max(faded, vec3f(.001)), vec3f(.84)) * vec3f(.89, .93, .887);
-  var corrosion = clamp(.07 + solid * .84 + step(2.8, s.position.y) * .26, 0., .89);
-  if (wear == RUINED_ENAMEL) {
-    d.paint_loss *= .47;
-    corrosion = .3;
-    faded *= 1.14;
-  }
-  let shading = clamp(.89 + d.grain * .22 + d.detail.r * .26 - worn * .35 - d.seam * .25, .14, 1.05);
-  let low = 1 - smoothstep(.05, .89, abs(s.position.y));
-  let growth = smoothstep(.92, 1.21, d.damage + low * .348 + step(.68, facing.y) * .141);
-  var flaked = d.paint_loss * .94;
+  let growth = d.state.z;
+  var flaked = d.state.y * .94;
   var height = flakes(d);
   if (wear == RUINED_PLASTER) {
     let left = scattered(moss, at * .4, across * .4, along * .4, sources).a + (.5 - d.stain) * .5;
@@ -162,8 +143,7 @@ fn ruined(s: Surface, wear: u32) -> Surface {
   if (growth > 0 || bed > 0) {
     green = mossy(d, at, across, along, sources);
   }
-  let bare = mix(vec3f(.115, .124, .103) * (d.grain * 4 + .5), oxide, corrosion);
-  let color = mix(mix(faded, bare, flaked) * shading, green, growth * .94);
+  let color = stationRuin_0(s.color, d.state, d.detail.r, d.grain, d.seam, flaked, oxide, green, f32(wear));
 
   var out = s;
   out.color = color;
@@ -171,7 +151,7 @@ fn ruined(s: Surface, wear: u32) -> Surface {
     out.color = mix(color, drowned(s, d, oxide, green), bed);
   }
   out.roughness = clamp(.66 + d.detail.r * .27 - solid * .14, .47, 1.);
-  out.metalness *= .24 * (1 - d.paint_loss);
+  out.metalness *= .24 * (1 - d.state.y);
   out.normal = embossed(s.normal, s.position, height);
   return out;
 }

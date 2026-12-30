@@ -145,13 +145,14 @@ create_waves :: proc() -> wgpu.Texture {
 	return texture
 }
 
-// How far each point of the paving is inside a puddle, from 8.5 m by 108 m. Also
-// returns where they are.
+@(private)
+BANK_WIDTH, BANK_LENGTH :: 384, 4096
+
+// Signed distance to the puddle edge across 8.5 by 108 meters of paving.
 @(private, require_results)
-create_banks :: proc() -> (texture: wgpu.Texture, pools: []cull.Pool) {
-	WIDTH, LENGTH :: 384, 4096
+bank_texels :: proc() -> []u8 {
+	WIDTH, LENGTH :: BANK_WIDTH, BANK_LENGTH
 	texels := make([]u8, WIDTH * LENGTH)
-	defer delete(texels)
 	for row in 0 ..< LENGTH {
 		z := ((f64(row) + .5) / LENGTH - .5) * 108
 		near: [dynamic; len(model.hollows)]model.Hollow
@@ -165,6 +166,14 @@ create_banks :: proc() -> (texture: wgpu.Texture, pools: []cull.Pool) {
 			texel = u8(clamp(127.5 + model.puddle_margin(x, z, near[:]) * 205, 0, 255))
 		}
 	}
+	return texels
+}
+
+@(private, require_results)
+create_banks :: proc() -> (texture: wgpu.Texture, pools: []cull.Pool) {
+	WIDTH, LENGTH :: BANK_WIDTH, BANK_LENGTH
+	texels := bank_texels()
+	defer delete(texels)
 	texture = create_texture(.R8Unorm, {WIDTH, LENGTH, 1})
 	write_texture(texture, 0, texels, WIDTH, LENGTH, {WIDTH, LENGTH, 1})
 	DRY :: 123 // Where `wetness` in water.wgsl starts.

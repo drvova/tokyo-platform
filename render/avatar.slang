@@ -102,11 +102,30 @@ Output avatarVertex(Input v) {
     float3 p=o.world-eye.xyz;
     float depth=dot(forward.xyz,p);
     o.clip=float4(dot(right.xyz,p),dot(up.xyz,p),depth*forward.w-eye.w,depth);
+#ifdef WEBGL
+    // The shadow pass supplies three rows of the same world-to-texture matrix as WebGPU.
+    if(up.w>0){
+        float4 q=float4(o.world,1);
+        o.clip=float4(2*dot(waistTravel,q)-1,2*dot(directionFlowGrip,q)-1,1-2*dot(tabShorts,q),1);
+    }
+#endif
     return o;
 }
 
 #ifdef WEBGL
 Sampler2D picture;
+Sampler2D stationDepth;
+cbuffer Sun {
+    float4 axisX;
+    float4 axisY;
+    float4 axisZ;
+    float4 mapSize;
+};
+float readBlocker(int2 at) { return 1-stationDepth.Load(int3(at,0)).r; }
+float compareShadow(float2 uv,float z) {
+    return step(1-stationDepth.SampleLevel(saturate(uv),0).r,z);
+}
+#include "shadow.slang"
 #else
 Texture2D<float4> picture;
 SamplerState texels;
@@ -121,5 +140,12 @@ float4 avatarFragment(Output input, bool front: SV_IsFrontFace) : SV_Target {
 #endif
     if(base.a<0.35) discard;
     float light=dot(normalize(input.normal),float3(.48,.8,.36))*(front?1:-1);
-    return float4(base.rgb*input.fabric*sqrt(tint.rgb)*(.77+.23*smoothstep(-.3,.25,light)),base.a*tint.a);
+    float shade=1;
+#ifdef WEBGL
+    float4 world=float4(input.world,1);
+    float3 clip=float3(dot(axisX,world),dot(axisY,world),dot(axisZ,world));
+    float visibility=stationShadow(clip,input.normal,axisX.xyz,axisY.xyz,axisZ.xyz,mapSize.xy,input.clip.xy,1.);
+    shade=lerp(.71,1.,visibility);
+#endif
+    return float4(base.rgb*input.fabric*shade*sqrt(tint.rgb)*(.77+.23*smoothstep(-.3,.25,light)),base.a*tint.a);
 }

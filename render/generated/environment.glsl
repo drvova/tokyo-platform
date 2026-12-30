@@ -1,10 +1,10 @@
-vec3 saturate_0(vec3 x_0)
+vec3 environmentSaturate_0(vec3 x_0)
 {
 
     return clamp(x_0, vec3(0.0), vec3(1.0));
 }
 
-float saturate_1(float x_1)
+float environmentSaturate_1(float x_1)
 {
 
     return clamp(x_1, 0.0, 1.0);
@@ -48,14 +48,14 @@ float stationLobe_0(float roughness_0, float nl_0, float nv_0, float nh_0)
 vec3 stationDirect_0(vec3 n_0, vec3 eyeDir_0, vec3 sun_1, vec3 arriving_0, vec3 diffuse_0, vec3 f0_0, float roughness_1, vec2 dfg_0)
 {
 
-    float nl_1 = saturate_1(dot(n_0, sun_1));
+    float nl_1 = environmentSaturate_1(dot(n_0, sun_1));
     vec3 h_0 = normalize(sun_1 + eyeDir_0);
-    float vh_0 = saturate_1(dot(eyeDir_0, h_0));
+    float vh_0 = environmentSaturate_1(dot(eyeDir_0, h_0));
     float grazing_0 = (exp2(((-5.5547299385070801 * vh_0 - 6.9831600189208984) * vh_0)));
 
 
 
-    return nl_1 * arriving_0 * (diffuse_0 / 3.1415927410125732 * (1.0 - mix(0.039999999105930328, 1.0, grazing_0)) + mix(f0_0, vec3(ivec3(1)), vec3(grazing_0)) * stationLobe_0(roughness_1, nl_1, saturate_1(dot(n_0, eyeDir_0)), saturate_1(dot(n_0, h_0))) * (1.0 + f0_0 * (1.0 / (dfg_0.x + dfg_0.y) - 1.0)));
+    return nl_1 * arriving_0 * (diffuse_0 / 3.1415927410125732 * (1.0 - mix(0.039999999105930328, 1.0, grazing_0)) + mix(f0_0, vec3(ivec3(1)), vec3(grazing_0)) * stationLobe_0(roughness_1, nl_1, environmentSaturate_1(dot(n_0, eyeDir_0)), environmentSaturate_1(dot(n_0, h_0))) * (1.0 + f0_0 * (1.0 / (dfg_0.x + dfg_0.y) - 1.0)));
 }
 
 float stationInside_0(vec3 p_0)
@@ -132,7 +132,7 @@ float stationFalloff_0(float reach_0, vec3 offset_0)
 
     float d2_0 = dot(offset_0, offset_0);
     float share_0 = d2_0 / (reach_0 * reach_0);
-    float window_0 = saturate_1(1.0 - share_0 * share_0);
+    float window_0 = environmentSaturate_1(1.0 - share_0 * share_0);
     return window_0 * window_0 / max(d2_0, 0.019999999552965164);
 }
 
@@ -197,17 +197,17 @@ vec3 stationSky_0(vec3 ray_1, vec3 sun_3, vec3 radiance_0, bool summer_1)
 vec3 stationAgx_0(vec3 light_0)
 {
 
-    vec3 x_2 = saturate_0((log2(max(light_0.x * vec3(0.84247905015945435, 0.042328242212533951, 0.042375653982162476) + light_0.y * vec3(0.078433603048324585, 0.87846863269805908, 0.078433603048324585) + light_0.z * vec3(0.079223744571208954, 0.079166129231452942, 0.87914299964904785), vec3(1.00000001335143196e-10))) + 12.473930358886719) / 16.5);
+    vec3 x_2 = environmentSaturate_0((log2(max(light_0.x * vec3(0.84247905015945435, 0.042328242212533951, 0.042375653982162476) + light_0.y * vec3(0.078433603048324585, 0.87846863269805908, 0.078433603048324585) + light_0.z * vec3(0.079223744571208954, 0.079166129231452942, 0.87914299964904785), vec3(1.00000001335143196e-10))) + 12.473930358886719) / 16.5);
     vec3 x2_0 = x_2 * x_2;
 
     vec3 x4_0 = x2_0 * x2_0;
 
-    vec3 ink_0 = pow(saturate_0(15.5 * x4_0 * x2_0 - 40.139999389648438 * x4_0 * x_2 + 31.959999084472656 * x4_0 - 6.8680000305175781 * x2_0 * x_2 + 0.42980000376701355 * x2_0 + 0.11909999698400497 * x_2 - 0.0023199999704957008), vec3(1.3600000143051147));
+    vec3 ink_0 = pow(environmentSaturate_0(15.5 * x4_0 * x2_0 - 40.139999389648438 * x4_0 * x_2 + 31.959999084472656 * x4_0 - 6.8680000305175781 * x2_0 * x_2 + 0.42980000376701355 * x2_0 + 0.11909999698400497 * x_2 - 0.0023199999704957008), vec3(1.3600000143051147));
 
     vec3 _S9 = max(mix(vec3(dot(ink_0, vec3(0.2125999927520752, 0.71520000696182251, 0.072200000286102295))), ink_0, vec3(1.2999999523162842)), vec3(0.0));
 
 
-    return pow(saturate_0(_S9.x * vec3(1.1968790292739868, -0.052896853536367416, -0.052971635013818741) + _S9.y * vec3(-0.098020881414413452, 1.1519031524658203, -0.098043449223041534) + _S9.z * vec3(-0.099029742181301117, -0.098961174488067627, 1.151073694229126)), vec3(2.2000000476837158));
+    return pow(environmentSaturate_0(_S9.x * vec3(1.1968790292739868, -0.052896853536367416, -0.052971635013818741) + _S9.y * vec3(-0.098020881414413452, 1.1519031524658203, -0.098043449223041534) + _S9.z * vec3(-0.099029742181301117, -0.098961174488067627, 1.151073694229126)), vec3(2.2000000476837158));
 }
 
 vec4 stationGrade_0(vec3 color_0, float edge_0, bool summer_2)

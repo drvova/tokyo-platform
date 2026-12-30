@@ -48,11 +48,18 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 	         f64(uintptr(raw_data(mesh.normals))), f64(uintptr(raw_data(colors))),
 	         f64(uintptr(raw_data(mesh.uvs))), f64(uintptr(raw_data(mesh.indices))), f64(len(mesh.indices)),
 	         texture, string(file), tint.r, tint.g, tint.b, m.opacity if m.transparent else 1.0, m.decal, m.roughness, m.metalness, m.glow,
-	         f64(uintptr(raw_data(finishes))), m.cutoff, m.look == .Floor, m.look == .Edge, m.two_sided)
+	         f64(uintptr(raw_data(finishes))), m.cutoff, m.look == .Floor, m.look == .Edge, m.two_sided,
+	         f64(material_wear(m, body)), !m.transparent && m.look != .River_Grass)
 }
 
 webgl_init :: proc(ready: proc(), failed: proc()) {
 	r.avatar.webgl = true
+	banks, erosion, scuffs := bank_texels(), art.erosion(), art.scuffs()
+	defer delete(banks)
+	defer delete(erosion)
+	defer delete(scuffs)
+	web.call(web.global, "stationWear", banks, BANK_WIDTH, BANK_LENGTH, erosion, art.EROSION_SIZE, scuffs, art.SCUFFS_SIZE)
+	art.forget()
 	pools := flooded_pools()
 	defer delete(pools)
 	web.call(web.global, "stationPools", slice.reinterpret([]f32, pools), f64(TRACK_LEVEL), f64(HALL_LEVEL))
@@ -131,10 +138,12 @@ webgl_avatar :: proc(a: ^Avatar, images: web.Value) {
 	}
 }
 
-webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll: f64) {
+webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age: f64) {
 	a := &r.avatar
 	gl := web.get(web.global, "avatarGL")
-	web.call(gl, "begin", f64(a.pose.opacity))
+	frame := avatar_frame(a^, .Future if age >= .5 else .Present, f32(age))
+	projection := [1]matrix[4, 4]f32{frame.avatar_projection}
+	web.call(gl, "begin", f64(a.pose.opacity), slice.reinterpret([]f32, projection[:]))
 	if a.model == nil {
 		return
 	}

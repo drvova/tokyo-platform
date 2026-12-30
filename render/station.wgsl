@@ -137,15 +137,7 @@ const DIELECTRIC = .04;
 // Turns `normal` by `slope`, given in tangent space. The tangents come from screen
 // derivatives, so meshes need none.
 fn tilt(normal: vec3f, position: vec3f, uv: vec2f, slope: vec3f) -> vec3f {
-  let across = cross(normal, dpdx(position));
-  let down = cross(-dpdy(position), normal);
-  let duv_x = dpdx(uv);
-  let duv_y = -dpdy(uv);
-  let tangent = down * duv_x.x + across * duv_y.x;
-  let bitangent = down * duv_x.y + across * duv_y.y;
-  let longest = max(dot(tangent, tangent), dot(bitangent, bitangent));
-  let scale = select(inverseSqrt(longest), 0., longest == 0.);
-  return normalize((tangent * slope.x + bitangent * slope.y) * scale + normal * slope.z);
+  return stationTilt_0(normal, dpdx(position), -dpdy(position), dpdx(uv), -dpdy(uv), slope);
 }
 
 // BC5 stores x and y; z follows from unit length.
@@ -274,63 +266,11 @@ fn probe_light(position: vec3f, normal: vec3f) -> vec3f {
 
 // How far a unit of distance to what blocks the sun widens the edge of its shadow, to each side.
 const SUN_RADIUS = .00465;
-const WIDEST_SHADE = .12; // Of an edge, in meters to each side.
-const SHADE_TAPS = 8;
 
-// Share of the sun left by the static station, by percentage-closer soft shadows: the farther
-// away what blocks the sun, the softer its shadow. After Fernando. `lean` is along the normal of
-// the surface or, for one that faces the sun as far as shadows go, along the sun. The taps follow
-// the plane of the surface, so that low light does not shade it by itself. They are turned
-// differently at each pixel so that banding becomes fine noise. Zero looks up a single one.
 fn station_shadow(position: vec3f, lean: vec3f, pixel: vec2f) -> f32 {
   let clip = (sun_projection * vec4f(position, 1)).xyz;
-  let at = vec2f(clip.x, -clip.y) * .5 + .5;
-  if (any(at < vec2f()) || any(at > vec2f(1)) || clip.z > 1) {
-    return 1;
-  }
-  const BIAS = .000013;
-  if (dot(lean, lean) == 0) {
-    return textureSampleCompareLevel(shadow_map, shadow_sampler, at, clip.z + BIAS);
-  }
-  // The sun's axes in the world are the rows of its projection, which stretches them.
   let axes = transpose(mat3x3f(sun_projection[0].xyz, sun_projection[1].xyz, sun_projection[2].xyz));
-  let stretch = vec3f(length(axes[0]), length(axes[1]), length(axes[2]));
-  let leaning = normalize(lean) * axes / stretch;
-  let slope = -leaning.xy / max(leaning.z, .1) * stretch.z;
-  let to_map = vec2f(stretch.x, -stretch.y) * .5;
-  let size = vec2f(textureDimensions(shadow_map));
-  let turn = pixel_noise(pixel) * 2 * PI;
-
-  var found = 0.;
-  var away = 0.;
-  for (var i = 0; i < SHADE_TAPS; i++) {
-    let offset = spiral(i, turn) * WIDEST_SHADE;
-    let gap = textureLoad(shadow_map, vec2u(saturate(at + offset * to_map) * (size - 1)), 0)
-      - clip.z - dot(slope, offset) - BIAS;
-    if (gap > 0) {
-      found += 1;
-      away += gap / stretch.z;
-    }
-  }
-  if (found == 0) {
-    return 1;
-  }
-  if (found == f32(SHADE_TAPS)) {
-    return 0;
-  }
-  let radius = clamp(away / found * SUN_RADIUS, .014, WIDEST_SHADE);
-  var lit = 0.;
-  for (var i = 0; i < SHADE_TAPS; i++) {
-    let offset = spiral(i, turn) * radius;
-    lit += textureSampleCompareLevel(shadow_map, shadow_sampler, at + offset * to_map, clip.z + dot(slope, offset) + BIAS);
-  }
-  return lit / f32(SHADE_TAPS);
-}
-
-// The place of a tap in a circle that they fill evenly.
-fn spiral(i: i32, turn: f32) -> vec2f {
-  let angle = f32(i) * 2.399963229728653 + turn;
-  return vec2f(cos(angle), sin(angle)) * sqrt((f32(i) + .5) / f32(SHADE_TAPS));
+  return stationShadow_0(clip, lean, axes[0], axes[1], axes[2], vec2f(textureDimensions(shadow_map)), pixel, -1.);
 }
 
 // Four filtered taps around `at`, whose z is the depth to compare.
@@ -381,10 +321,9 @@ fn specular_lobe(roughness: f32, nl: f32, nv: f32, nh: f32) -> f32 {
 // The station seen in a surface, blurred by its roughness. Rough surfaces lean
 // towards the light in front of them. The cube map is mirrored along x.
 fn reflected_light(to_eye: vec3f, normal: vec3f, roughness: f32) -> vec3f {
-  let r2 = roughness * roughness;
-  let toward = normalize(mix(reflect(-to_eye, normal), normal, r2 * r2));
-  let level = f32(textureNumLevels(reflections) - 1) * roughness * (2 - roughness);
-  return textureSampleLevel(reflections, clamped, vec3f(-toward.x, toward.yz), level).rgb * frame.mirror;
+  let ray = stationMirror_0(-to_eye, normal, roughness);
+  let level = f32(textureNumLevels(reflections) - 1) * ray.w;
+  return textureSampleLevel(reflections, clamped, vec3f(-ray.x, ray.yz), level).rgb * frame.mirror;
 }
 
 // Specular occlusion: how much of what the cube map has that way is there to be seen at

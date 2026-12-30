@@ -40,13 +40,22 @@ for(const stage of ['Vertex','Fragment']){
   native(compile)
 }
 
-const environment=compiler('environment','environmentFragment')
-for(const target of ['glsl','wgsl']){
-  const source=readFileSync(environment(target),'utf8').replaceAll('\r','').replace(/^#line .*\n/gm,'')
-  const functions=source.match(/^(?:fn|vec[234]|float) (?:station\w+|saturate)_\d+\([^\n]*\n\{[\s\S]*?^\}/gm)
-  for(const name of ['Air','Lobe','Direct','Inside','Falloff','Sky','Agx','Grade','Panorama']){
-    if(!functions?.some(fn=>fn.includes(' station'+name+'_0(')))throw Error('Missing lighting function '+name)
+function kernels(name,required){
+  const compile=compiler(name,name+'Fragment')
+  for(const target of ['glsl','wgsl']){
+    const source=readFileSync(compile(target),'utf8').replaceAll('\r','').replace(/^#line .*\n/gm,'')
+    const functions=source.match(/^(?:fn|vec[234]|float) (?:station\w+|saturate|readBlocker|compareShadow)_\d+\([^\n]*\n\{[\s\S]*?^\}/gm)
+    for(const key of required){
+      if(!functions?.some(fn=>fn.includes(' station'+key+'_0(')))throw Error('Missing lighting function '+key)
+    }
+    // WebGL reads depth in the opposite direction. Its depth adapters live in webgl.js.
+    const code=target==='wgsl'
+      ? functions.join('\n\n').replaceAll('depthMap_0','shadow_map').replaceAll('depthSampler_0','shadow_sampler')
+      : functions.filter(fn=>!/^float (readBlocker|compareShadow)_/.test(fn)).join('\n\n').replaceAll('saturate_',name+'Saturate_')
+    writeFileSync(out+'/'+name+'.'+target,code+'\n')
   }
-  writeFileSync(out+'/environment.'+target,functions.join('\n\n')+'\n')
+  native(compile)
 }
-native(environment)
+
+kernels('environment',['Air','Lobe','Direct','Inside','Falloff','Sky','Agx','Grade','Panorama'])
+kernels('surface',['Shadow','Spiral','Paint','Paving','Grout','Decay','Ruin','Growth','Tilt','Mirror','Water'])

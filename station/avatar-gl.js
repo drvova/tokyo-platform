@@ -5,6 +5,7 @@ export function avatarRenderer(gl,link,white){
   const program=link(gl,vertex,fragment)
   gl.useProgram(program)
   gl.uniform1i(gl.getUniformLocation(program,'jointMap_0'),1)
+  gl.uniform1i(gl.getUniformLocation(program,'stationDepth_0'),2)
   function block(name,index,size){
     const slot=gl.getUniformBlockIndex(program,'block_SLANG_ParameterGroup_'+name+'_0')
     gl.uniformBlockBinding(program,slot,index)
@@ -16,14 +17,14 @@ export function avatarRenderer(gl,link,white){
       gl.bufferSubData(gl.UNIFORM_BUFFER,0,new Float32Array(values))
     }
   }
-  const camera=block('Camera',0,112),material=block('Material',1,16)
+  const camera=block('Camera',0,112),material=block('Material',1,16),sun=block('Sun',2,64)
   const bones=gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D,bones)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
   const buffers=[],shapes=[],parts=[],textures=[],poses=[]
   const hardware=[]
-  let garment,fly,opacity=0
+  let garment,fly,shadowProjection,opacity=0
   function clothing(data,stride){
     const vao=gl.createVertexArray()
     gl.bindVertexArray(vao)
@@ -94,11 +95,23 @@ export function avatarRenderer(gl,link,white){
       const indices=runs.map(data=>data.length?{buffer:upload(data,gl.ELEMENT_ARRAY_BUFFER),count:data.length/4}:null)
       parts.push({shape,image,tint:[r,g,b,a],indices})
     },
-    begin(alpha){
+    begin(alpha,projection){
+      shadowProjection=projection
       opacity=alpha
       poses.length=0
     },
     pose(side,matrices){poses[side]=matrices},
+    sun,
+    cast(){
+      if(!poses[0])return null
+      const view=new Float32Array(28)
+      view[11]=1
+      for(let row=0;row<3;row++){
+        for(let col=0;col<4;col++)view[16+row*4+col]=shadowProjection[4*col+row]
+      }
+      this.draw(view,1)
+      return shadowProjection
+    },
     draw(view,light){
       if(!poses.length){fly=null;return}
       gl.useProgram(program)
@@ -120,7 +133,7 @@ export function avatarRenderer(gl,link,white){
           gl.drawElements(gl.TRIANGLES,run.count,gl.UNSIGNED_INT,0)
         }
       })
-      if(fly){
+      if(fly&&!view[11]){
         gl.vertexAttribI4ui(3,0,0,0,0)
         fly[10]=garment?1:0
         function drawMesh(mesh,mode){

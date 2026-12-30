@@ -96,24 +96,9 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let scuffs = textureSample(abrasions, repeating, flat_ground * .126).r;
 
   let random = tile_random(cell);
-  let blur = min(abs(grid_dx) + abs(grid_dy), vec2f(.28));
-  let from_center = fract(grid) - .5;
-  let to_edge = .5 - abs(from_center);
-  let gaps = 1 - smoothstep(vec2f(.003, .001) - blur * .5, vec2f(.009, .005) + blur * .5, to_edge);
-  let grout = max(gaps.x, gaps.y);
-  // Broken edges show the coarse and paler inside of a tile.
-  let broken = (1 - grout) * smoothstep(.76, .6, sculpt.x);
-
-  var color = finish.tint * base.rgb;
-  color *= vec3f(.96, .99, 1) * (.875 + random * .2);
-  color *= .97 + clamp((pits - .108) * 1.12, -.13, .21);
-  color *= clamp(scuffs * 1.05 - .05, .28, 1.);
-  color *= mix(.965, 1.125, smoothstep(.06, .29, dirt));
-  color *= 1 - (1 - smoothstep(0., .43, abs(abs(ground.x) - 3))) * .22;
-  color *= (1 - grout * .6) * (1 + broken * .16) * mix(.35, 1., sculpt.y);
-
-  let roughness = clamp(finish.roughness * base.a - .105 + random * .072 + grout * .35
-    + abs(pits - .09) * .34 + (1 - scuffs) * .36 + broken * .3, .32, .94);
+  let grout = stationGrout_0(grid, abs(grid_dx) + abs(grid_dy));
+  let tile = stationPaving_0(finish.tint * base.rgb, finish.roughness * base.a, ground.x,
+    random, grout, pits, dirt, scuffs, sculpt.xy);
 
   let geometry_normal = normalize(in.normal);
   let mapped = perturb_normal(geometry_normal, in.position, in.uv,
@@ -124,7 +109,7 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
     - sculpt.x) * TILE_DEPTH / (reach * finish.tile);
   let normal = normalize(mapped - vec3f(slope.x, 0, slope.y));
 
-  var s = Surface(in.position, geometry_normal, normal, color, roughness, 0, vec3f());
+  var s = Surface(in.position, geometry_normal, normal, tile.rgb, tile.a, 0, vec3f());
   if (frame.is_future != 0) {
     s = overgrown(s);
   }

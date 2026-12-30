@@ -229,7 +229,7 @@ frame :: proc(now: f64) {
 		if s.webgl {
 			walk(dt)
 			render.webgl_pose({o.camera_x, o.camera_y + o.shake_y, o.camera_z},
-			                  o.camera_yaw + o.shake_yaw, o.camera_pitch + o.shake_pitch, o.camera_roll + o.shake_roll)
+			                  o.camera_yaw + o.shake_yaw, o.camera_pitch + o.shake_pitch, o.camera_roll + o.shake_roll, t.age)
 			web.call(web.global, "drawWebGL", o.camera_x, o.camera_y + o.shake_y, o.camera_z,
 			         o.camera_yaw + o.shake_yaw, o.camera_pitch + o.shake_pitch, o.camera_roll + o.shake_roll,
 			         model.TRAIN_X, t.nose, t.age, t.night)

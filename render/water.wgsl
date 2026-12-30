@@ -160,9 +160,8 @@ fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
   } else {
     reflection = mirrored(p * share, reflected_ray, is_hall);
   }
-  let fresnel = .024 + pow(1 - saturate(dot(normal, -ray)), 4.7) * .957;
   let sun = is_lit(hit + vec3f(0, .019, 0));
-  var color: vec3f;
+  var below = base;
   if (is_deep) {
     // Gathered light multiplies the bed's own color, so it does not bleach it.
     let depth = clamp(level - bed.y, 0., 2.);
@@ -172,15 +171,9 @@ fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let tint = textureSampleLevel(erosion, tiled, hit.xz * .123, 0).r;
     let cloudy = mix(vec3f(.009, .153, .205), vec3f(.016, .47, .54), sun)
       * mix(vec3f(.86, 1.17, .83), vec3f(.81, .82, 1.17), tint);
-    let below = base * (.93 + shimmer) * clear + cloudy * (1 - clear) * (.74 + shimmer * .49);
-    color = mix(below, reflection * vec3f(.88, .99, 1.04), min(.94, .047 + fresnel * .86));
-  } else {
-    let film = mix(base * vec3f(.53, .59, .61), reflection, min(.96, .25 + fresnel * .95));
-    color = mix(base, film, wet);
+    below = base * (.93 + shimmer) * clear + cloudy * (1 - clear) * (.74 + shimmer * .49);
   }
-  let glint = max(dot(reflected_ray, frame.sun), 0.);
-  color += vec3f(1, .99, .91) * sun * wet * (pow(glint, 1860.) * 17 + pow(glint, 140.) * .67);
-  color = mix(color, frame.fog_color, 1 - exp(range * range * -.000045));
+  let color = stationWater_0(below, reflection, ray, normal, frame.sun, sun, wet, is_deep, range, frame.fog_color);
   return vec4f(color, max(1., -p.z * share));
 }
 
