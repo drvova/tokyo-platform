@@ -2,7 +2,7 @@ precision highp float;
 precision highp sampler3D;
 in vec3 world, direction, albedo;
 in vec2 st;
-uniform sampler2D picture,tiles;
+uniform sampler2D tiles;
 uniform highp sampler2DArray scans;
 uniform vec3 offset;
 flat in float scan;
@@ -22,7 +22,9 @@ uniform vec4 tint;
 in vec3 finish;
 uniform vec2 viewport;
 uniform int tile;
-uniform bool reflectionPass,linearMirror;
+uniform bool reflectionPass,linearFrames,isTrain;
+uniform float mirrorStrength,trainNose;
+uniform vec3 eclipse;
 uniform float plant,cutoff,time,strength;
 uniform bool crown,steel,measured;
 uniform float clipHeight;
@@ -33,26 +35,16 @@ vec4 terrainSample(vec2 at,float layer){
 }
 vec3 reflected(vec3 dir,float lod){
   vec3 c=textureLod(reflectionCube,dir,lod).rgb;
-  return c/max(1.-c,vec3(.005));
+  return linearFrames?c:c/max(1.-c,vec3(.005));
 }
 uniform vec4 lamps[72];
 layout(location=0) out vec4 pixel;
 layout(location=1) out vec4 diffuse;
 
-vec3 probeLight(vec3 p,vec3 n){
-  float inside=stationInside_0(p);
-  vec3 result=bakedLight(p,n);
-  if(inside>0.){
-    for(int i=0;i<72;i+=3){
-      vec4 start=lamps[i],end=lamps[i+1];
-      if(start.w==0.)break;
-      vec3 line=end.xyz-start.xyz;
-      vec3 delta=start.xyz+line*clamp(dot(p-start.xyz,line)/max(dot(line,line),.00001),0.,1.)-p;
-      vec3 color=lamps[i+2].rgb*(summer?vec3(.75,1.25,1.55)*end.w:vec3(1));
-      result+=color*inside*max(0.,dot(normalize(delta),n))*stationFalloff_0(start.w,delta);
-    }
-  }
-  return result;
+float seenShine(vec3 p,vec3 toward,float rough){
+  if(stationLocalShine_0(p,rough)==0.)return 1.;
+  const vec3 luma=vec3(.2126,.7152,.0722);
+  return stationSpecularOpen_0(dot(probeLight(p,toward),luma),dot(reflected(toward,5.),luma),rough);
 }
 
 float playerShadow(vec3 p){
@@ -69,17 +61,20 @@ float visibility(vec3 p, vec3 n){
   vec3 q=(sunMatrix*vec4(p+n*.008,1)).xyz;
   mat3 axes=transpose(mat3(sunMatrix));
   vec2 pixel=vec2(gl_FragCoord.x,viewport.y-gl_FragCoord.y);
-  return playerShadow(p)*stationShadow_0(q,n,axes[0],axes[1],axes[2],vec2(textureSize(shadow,0)),pixel,1.);
+  float train=summer||isTrain?1.:stationTrainShadow_0(p,sun,trainNose);
+  return train*playerShadow(p)*stationShadow_0(q,n,axes[0],axes[1],axes[2],vec2(textureSize(shadow,0)),pixel,1.);
 }
 
-// Cube captures and the dry scene use bounded color. Planar mirrors can store HDR.
+// Use the same radiance encoding for dry surfaces, planar reflections and the cube.
 vec3 encode(vec3 color){
-  return linearMirror?min(color,vec3(128)):color/(1.+color);
+  return linearFrames?min(color,vec3(128)):color/(1.+color);
 }
 
 vec3 skyColor(vec3 ray){
   vec2 uv=stationPanorama_0(ray,sun,summer);
-  return stationSky_0(ray,sun,textureLod(panorama,uv,0.).rgb,summer);
+  vec3 sky=stationSky_0(ray,sun,textureLod(panorama,uv,0.).rgb,summer);
+  if(!summer&&night>0.)sky=stationNightSky_0(ray,sky,sun,eclipse.x,eclipse.y,night);
+  return sky;
 }
 
 vec4 seeded(vec2 cell){
@@ -266,7 +261,7 @@ void main(){
     if(!reflectionPass)n=stationEmboss_0(n,dFdx(world),dFdy(world),vec2(dFdx(relief),dFdy(relief)));
     metal*=.24*(1.-decay.y);
   }
-  float sunlit=(plant>=0.?visibility(world+sun*.011,sun):visibility(world,geometric))*(1.-night);
+  float sunlit=plant>=0.?visibility(world+sun*.011,sun):visibility(world,geometric);
   if(summer)sunlit*=stationCloud_0(world,sun,time);
   vec3 incoming=power*sunlit*reliefLight;
   vec3 f0=mix(vec3(.04),color,metal);
@@ -277,13 +272,26 @@ void main(){
   vec3 direct=stationDirect_0(n,-ray,sun,incoming,diffuse.rgb,f0,roughness,dfg);
   vec4 spec=stationMirror_0(ray,n,roughness);
   vec3 mirrored=reflect(ray,n);
-  vec3 shine=reflected(spec.xyz,spec.w*5.);
-  const vec3 luma=vec3(.2126,.7152,.0722);
-  float open=stationSpecularOpen_0(dot(bakedLight(world,mirrored),luma),dot(reflected(mirrored,5.),luma),roughness);
+  vec3 shine=reflected(spec.xyz,spec.w*5.)*mirrorStrength;
+  float open=seenShine(world,mirrored,roughness);
   if(reflectionPass&&plant>=0.&&plant<2.)open=0.;
-  vec3 bounce=stationIndirect_0(color,metal,dfg,probeLight(world,n),shine,dot(mirrored,geometric),stationInside_0(world),open);
-  vec3 lit=direct+bounce+color*finish.z;
-  if(steel)lit=direct+bounce*st.x+color*st.y*vec3(.88,.97,1)*1.5;
+  float inside=stationInside_0(world);
+  vec3 irradiance=bakedLight(world,n),lampShine=vec3(0);
+  if(inside>0.){
+    for(int i=0;i<72;i+=3){
+      vec4 start=lamps[i],end=lamps[i+1];
+      vec3 lamp=lamps[i+2].rgb;
+      if(lamp.g<=0.)break;
+      irradiance+=inside*stationLamp_0(world,n,0.,start,end,lamp,summer);
+      lampShine+=inside*stationLampShine_0(world,n,-ray,f0,roughness,start,end,lamp,summer);
+    }
+  }
+  vec3 bounce=stationIndirect_0(color,metal,dfg,irradiance,shine,dot(mirrored,geometric),inside,open)+lampShine;
+  vec3 emission=color*finish.z;
+  if(steel){
+    bounce*=st.x;
+    emission=color*st.y*vec3(.88,.97,1)*1.5;
+  }
   if(painted&&!summer&&finish.z==0.){
     float coat=stationCoating_0(metal,finish.x);
     if(coat>0.){
@@ -291,16 +299,19 @@ void main(){
       float nv=clamp(dot(geometric,-ray),0.,1.);
       float nl=max(dot(geometric,sun),0.);
       vec2 layer=stationCoat_0(coat,nv,dot(-ray,halfWay));
-      vec3 shine=reflected(reflect(ray,geometric),1.8)*(1.-.8*stationInside_0(world));
-      lit=mix(lit,shine,layer.x)+incoming*nl*layer.y*stationLobe_0(.2,nl,nv,max(dot(geometric,halfWay),0.));
+      vec4 coatRay=stationMirror_0(ray,geometric,.2);
+      vec3 coatLight=reflected(coatRay.xyz,coatRay.w*5.)*mirrorStrength*(1.-.8*inside);
+      bounce=mix(bounce,coatLight*seenShine(world,reflect(ray,geometric),1.),layer.x);
+      direct=direct*(1.-layer.x)+incoming*nl*layer.y*stationLobe_0(.2,nl,nv,max(dot(geometric,halfWay),0.));
     }
   }
   if(plant>=0.&&!reflectionPass){
     float thickness=distant!=0?.95:stationThickness_0(plant,st,pow(tex.rgb,vec3(2.2)));
     vec3 through=stationTransmission_0(color,thickness);
-    lit+=incoming*stationLeaf_0(through,thickness,-dot(n,sun),dot(ray,sun));
-    lit+=probeLight(world,-n)*through*.46/(summer?1.28:1.);
+    direct+=incoming*stationLeaf_0(through,thickness,-dot(n,sun),dot(ray,sun));
+    bounce+=probeLight(world,-n)*through*.46;
   }
+  vec3 lit=stationEclipse_0(world,n,color,direct,bounce,eclipse)+emission*stationElectricity_0(world,eclipse);
   vec4 air=stationAir_0(path,eye.y,sun,density,fall);
   vec3 radiance=mix(fogColor+glow*air.w,lit,air.xyz);
   pixel=vec4(encode(radiance),plant>=0.?1.:tex.a*tint.a);

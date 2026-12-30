@@ -127,9 +127,6 @@ fn is_cut(position: vec3f) -> bool {
 }
 
 const PI = 3.141592653589793;
-const PROBE_CELLS = vec3f(32, 12, 224);
-const PROBE_ORIGIN = vec3f(-7.75, -.75, -55.75);
-const PROBE_PITCH = .5;
 const TRAIN_LENGTH = 240.;
 // Reflectance of a dielectric seen head on.
 const DIELECTRIC = .04;
@@ -152,116 +149,38 @@ fn concourse(position: vec3f) -> f32 {
   return stationInside_0(position);
 }
 
-// What it gives off. In 2126 only the daylight of a green summer is left.
-fn lamp_color(lamp: Lamp) -> vec3f {
-  if (frame.is_future == 0) {
-    return lamp.color;
-  }
-  return lamp.color * vec3f(.75, 1.25, 1.55) * f32(lamp.is_day);
-}
-
-// Light left at `offset` from a lamp. It falls with the square of the distance, and the
-// rest of it fades out at the lamp's reach.
-fn falloff(lamp: Lamp, offset: vec3f) -> f32 {
-  return stationFalloff_0(lamp.reach, offset);
-}
-
-// From `position` to the nearest point of a lamp.
-fn reach_lamp(lamp: Lamp, position: vec3f) -> vec3f {
-  let along = lamp.end - lamp.start;
-  return lamp.start + along * saturate(dot(position - lamp.start, along) / dot(along, along)) - position;
-}
-
-const FOOT = -21.12; // Of the stairs, along Z, as in stairs/stairs.odin.
-
-// The toilets are on either side of the stairs, at -1 and 1. All else is 0.
-fn room_of(position: vec3f) -> f32 {
-  return select(0., sign(position.x), abs(position.x) > 1.1 && position.z > FOOT);
-}
-
-// How much of a lamp's light gets to `position`. Between a toilet and the concourse, only what falls
-// in at the doorway does.
-fn passage(lamp: Lamp, position: vec3f) -> f32 {
-  let start = room_of(lamp.start);
-  let end = room_of(position);
-  let is_next_door = start * end == 0 && abs(position.x) > 1.1 && (end != 0 || start * position.x > 0);
-  let spill = select(0., .7 * (1 - smoothstep(0., 1.6, abs(position.z - FOOT))), is_next_door);
-  return select(spill, 1., start == end);
-}
-
-// What the lamps of the concourse give a white surface. `wrap` is how far their light
-// reaches around it, from zero for hard edges to one for something hanging in the air.
 fn lamplight(position: vec3f, normal: vec3f, wrap: f32) -> vec3f {
   let inside = concourse(position);
-  if (inside == 0) {
-    return vec3f();
-  }
+  if (inside == 0) { return vec3f(); }
   var sum = vec3f();
   for (var i = 0; i < MOST_LAMPS && lamps[i].color.g > 0; i++) {
-    let offset = reach_lamp(lamps[i], position);
-    let facing = saturate(mix(dot(normalize(offset), normal), 1, wrap));
-    sum += lamp_color(lamps[i]) * facing * falloff(lamps[i], offset) * passage(lamps[i], position);
+    let l = lamps[i];
+    sum += stationLamp_0(position, normal, wrap, vec4f(l.start, l.reach), vec4f(l.end, f32(l.is_day)), l.color, frame.is_future != 0);
   }
   return sum * inside;
 }
 
-// The lamps seen in a surface. Each shines from the point nearest to the mirrored view,
-// and rough surfaces draw it out. After Karis.
 fn lampshine(s: Surface, to_eye: vec3f, f0: vec3f, roughness: f32) -> vec3f {
   let inside = concourse(s.position);
-  if (inside == 0) {
-    return vec3f();
-  }
-  let mirrored = reflect(-to_eye, s.normal);
-  let nv = max(dot(s.normal, to_eye), .001);
-  let alpha = roughness * roughness;
+  if (inside == 0) { return vec3f(); }
   var sum = vec3f();
   for (var i = 0; i < MOST_LAMPS && lamps[i].color.g > 0; i++) {
-    let start = lamps[i].start - s.position;
-    let along = lamps[i].end - lamps[i].start;
-    let ahead = dot(mirrored, along);
-    let nearest = (dot(mirrored, start) * ahead - dot(start, along)) / max(dot(along, along) - ahead * ahead, .0001);
-    let offset = start + along * saturate(nearest);
-    let toward = normalize(offset);
-    let nl = dot(s.normal, toward);
-    if (nl <= 0) {
-      continue;
-    }
-    let spread = alpha / saturate(alpha + length(along) / (3 * length(offset)));
-    let half_way = normalize(toward + to_eye);
-    let fresnel = f0 + (1 - f0) * pow(1 - saturate(dot(to_eye, half_way)), 5.);
-    let lobe = specular_lobe(roughness, nl, nv, saturate(dot(s.normal, half_way)));
-    sum += lamp_color(lamps[i]) * fresnel * (PI * nl * lobe * spread * falloff(lamps[i], offset) * passage(lamps[i], s.position));
+    let l = lamps[i];
+    sum += stationLampShine_0(s.position, s.normal, to_eye, f0, roughness,
+      vec4f(l.start, l.reach), vec4f(l.end, f32(l.is_day)), l.color, frame.is_future != 0);
   }
   return sum * inside;
 }
 
-// Light arriving from each side of the cell, weighted by how far the normal
-// faces it, fading to a sky gradient outside the station.
 fn probe_light(position: vec3f, normal: vec3f) -> vec3f {
-  let outdoors = smoothstep(6.4, 8., abs(position.x)) + smoothstep(51., 56., abs(position.z))
-    + smoothstep(3.9, 5., position.y) + smoothstep(.3, 1.8, -position.y);
-  var sky = mix(vec3f(.125, .098, .082), vec3f(.48, .57, .73), normal.y * .5 + .5);
-  // What the lamps of the concourse light in turn lights the rest of it.
-  var bounced = mix(vec3f(.2, .19, .17), vec3f(.17, .17, .16), normal.y * .5 + .5);
-  if (frame.is_future != 0) {
-    // Without lamps, only what falls down the stairs and in at the exits.
-    let from_foot = select(max(-19.5 - position.z, 0.), 3 + position.z - FOOT, room_of(position) != 0);
-    let from_day = min(from_foot, abs(position.z + 35.8));
-    bounced = vec3f(.05, .068, .066) + vec3f(.11, .15, .14) * exp(-from_day * .3);
-  }
-  sky = mix(sky, bounced, concourse(position));
-  if (outdoors >= 1) {
-    return sky;
-  }
-  let cell = clamp((position + normal * .185 - PROBE_ORIGIN) / PROBE_PITCH, vec3f(), PROBE_CELLS - 1);
-  let at = (cell + .5) / PROBE_CELLS;
-  let face = select(vec3f(1, 3, 5), vec3f(0, 2, 4), normal >= vec3f());
-  let weight = normal * normal;
-  let light = textureSampleLevel(probes, clamped, vec3f((face.x + at.x) / 6, at.yz), 0).rgb * weight.x
-    + textureSampleLevel(probes, clamped, vec3f((face.y + at.x) / 6, at.yz), 0).rgb * weight.y
-    + textureSampleLevel(probes, clamped, vec3f((face.z + at.x) / 6, at.yz), 0).rgb * weight.z;
-  return mix(light, sky, outdoors);
+  let sky = stationAmbient_0(position, normal, frame.is_future != 0);
+  if (sky.w >= 1) { return sky.xyz; }
+  let at = stationProbeCell_0(position, normal);
+  let axis = (stationProbeFace_0(normal) + at.x) / 6;
+  return stationProbe_0(sky, normal,
+    textureSampleLevel(probes, clamped, vec3f(axis.x, at.yz), 0).rgb,
+    textureSampleLevel(probes, clamped, vec3f(axis.y, at.yz), 0).rgb,
+    textureSampleLevel(probes, clamped, vec3f(axis.z, at.yz), 0).rgb);
 }
 
 // How far a unit of distance to what blocks the sun widens the edge of its shadow, to each side.
@@ -303,12 +222,7 @@ fn train_shadow(position: vec3f) -> f32 {
   if (placement.is_train != 0 || frame.is_future != 0) {
     return 1;
   }
-  let a = (vec3f(-7.42, -.37, frame.train_nose - TRAIN_LENGTH) - position) / frame.sun;
-  let b = (vec3f(-4.56, 2.72, frame.train_nose) - position) / frame.sun;
-  let enter = min(a, b);
-  let leave = max(a, b);
-  let covered = min(leave.x, min(leave.y, leave.z)) - max(0., max(enter.x, max(enter.y, enter.z)));
-  return 1 - smoothstep(0., .138, covered);
+  return stationTrainShadow_0(position, frame.sun, frame.train_nose);
 }
 
 // GGX distribution times Smith visibility.
@@ -329,9 +243,7 @@ fn reflected_light(to_eye: vec3f, normal: vec3f, roughness: f32) -> vec3f {
 // reflections keep what they show.
 fn seen_shine(position: vec3f, toward: vec3f, roughness: f32) -> f32 {
   const BRIGHTNESS = vec3f(.2126, .7152, .0722);
-  let is_far = abs(position.x) > 7.6 || abs(position.z) > 55.5 || position.y > 4.4 || position.y < -.9;
-  let rough = smoothstep(.12, .55, roughness);
-  if (is_far || rough == 0) {
+  if (stationLocalShine_0(position, roughness) == 0) {
     return 1;
   }
   let whole = f32(textureNumLevels(reflections) - 1);

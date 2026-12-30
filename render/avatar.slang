@@ -177,10 +177,7 @@ float3 avatarLamps(float3 p,float3 n,float inside){
         for(int i=0;i<72;i+=3){
             float4 a=lamps[i],b=lamps[i+1];
             if(a.w==0)break;
-            float3 line=b.xyz-a.xyz;
-            float3 delta=a.xyz+line*saturate(dot(p-a.xyz,line)/max(dot(line,line),.00001))-p;
-            float3 light=lamps[i+2].rgb*(mapSize.z>0?float3(.75,1.25,1.55)*b.w:float3(1));
-            result+=light*saturate(.5+.5*dot(normalize(delta),n))*stationFalloff(a.w,delta);
+            result+=stationLamp(p,n,.5,a,b,lamps[i+2].rgb,mapSize.z>0);
         }
     }
     return result*inside;
@@ -240,7 +237,7 @@ float4 avatarFragment(Output input, bool front: SV_IsFrontFace) : SV_Target {
     if(drawInfo.y>0)lit=toon[5].rgb*lerp(float3(1),lit,toon[7].w);
     float4 air=stationAir(input.world-eye.xyz,eye.y,sunlight.xyz,fogDensity.w,glowFall.w);
     lit=lerp(fogDensity.rgb+glowFall.xyz*air.w,lit,air.xyz);
-    pixel.color=float4(lit/(1+lit),base.a*toon[0].a*drawInfo.x);
+    pixel.color=float4(drawInfo.w>0?lit:lit/(1+lit),base.a*toon[0].a*drawInfo.x);
     return pixel;
 #else
     float4 base=picture.Sample(texels,input.uv)*tint;

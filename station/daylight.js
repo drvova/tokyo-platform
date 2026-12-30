@@ -41,16 +41,23 @@ export function daylight(gl,link,program,u,batches){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
   gl.uniform1i(u.shadow,2)
   gl.uniform1i(u.panorama,4)
-  window.stationSky=(era,file)=>{
-    const rgbe=new Uint8Array(file),rgb=new Float32Array(rgbe.length)
-    for(let i=0;i<rgbe.length;i+=4){
-      const gain=2**(rgbe[i+3]-128)/255
-      for(let j=0;j<3;j++)rgb[i+j]=rgbe[i+j]*gain
-    }
+  const bptc=gl.getExtension('EXT_texture_compression_bptc')
+  window.stationSkyBlocks=()=>!!bptc
+  window.stationSky=(era,file,width,height)=>{
     const sky=skies[era]=gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D,sky)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,512,256,0,gl.RGBA,gl.FLOAT,rgb)
+    if(bptc){
+      gl.compressedTexImage2D(gl.TEXTURE_2D,0,bptc.COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT_EXT,width,height,0,file)
+    }else{
+      const rgbe=new Uint8Array(file),rgb=new Float32Array(rgbe.length)
+      for(let i=0;i<rgbe.length;i+=4){
+        const gain=2**(rgbe[i+3]-128)/255
+        for(let j=0;j<3;j++)rgb[i+j]=rgbe[i+j]*gain
+      }
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,512,256,0,gl.RGBA,gl.FLOAT,rgb)
+    }
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)

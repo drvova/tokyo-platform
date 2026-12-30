@@ -7,19 +7,20 @@ const faces=[
   [[1,0,0],[0,-1,0],[0,0,1]],[[-1,0,0],[0,-1,0],[0,0,-1]]
 ]
 
-export function radianceGL(gl,link,screen,program,u){
+export function radianceGL(gl,link,screen,program,u,hdr){
   const filter=link(gl,screen,`#version 300 es
     precision highp float;
     ${radiance}
     in vec2 uv;
     out vec4 pixel;
-    uniform samplerCube source;
+    uniform highp samplerCube source;
+    const bool hdr=${hdr};
     uniform mat3 basis;
     uniform float rough;
     uniform bool integrate;
     vec3 sampleLight(vec3 dir,float lod){
       vec3 c=textureLod(source,dir,lod).rgb;
-      return c/max(vec3(.005),1.-c);
+      return hdr?c:c/max(vec3(.005),1.-c);
     }
     void main(){
       vec3 n=normalize(basis*vec3(uv*2.-1.,1));
@@ -53,15 +54,18 @@ export function radianceGL(gl,link,screen,program,u){
           }
         }
       }
-      pixel=vec4(sum/(weight+sum),1.);
+      pixel=vec4(hdr?sum/weight:sum/(weight+sum),1.);
     }`)
   const integrate=gl.getUniformLocation(filter,'integrate')
   const basis=gl.getUniformLocation(filter,'basis'),rough=gl.getUniformLocation(filter,'rough')
   const volumes=[],captures=[],dfg=gl.createTexture(),cube=gl.TEXTURE_CUBE_MAP
-  let eye,size,levels
+  let eye,size,levels,captureSize,integratedLevel,strength
   gl.uniform1i(u.dfgTable,13)
   gl.uniform1i(u.reflectionCube,15)
-  window.stationRadiance=(bytes,width,position,resolution,count)=>{
+  window.stationRadiance=(bytes,width,position,resolution,count,extent,integrated,mirror)=>{
+    captureSize=extent
+    integratedLevel=integrated
+    strength=mirror
     eye=position
     size=resolution
     levels=count
@@ -89,7 +93,7 @@ export function radianceGL(gl,link,screen,program,u){
   function allocate(extent,count){
     const texture=gl.createTexture()
     gl.bindTexture(cube,texture)
-    gl.texStorage2D(cube,count,gl.RGBA8,extent,extent)
+    gl.texStorage2D(cube,count,hdr&&extent>1?gl.RGBA16F:gl.RGBA8,extent,extent)
     gl.texParameteri(cube,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
     return texture
   }
@@ -101,32 +105,38 @@ export function radianceGL(gl,link,screen,program,u){
     const target=gl.createFramebuffer(),depth=gl.createRenderbuffer()
     gl.bindFramebuffer(gl.FRAMEBUFFER,target)
     gl.bindRenderbuffer(gl.RENDERBUFFER,depth)
-    gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,size,size)
+    gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,captureSize,captureSize)
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth)
-    const source=allocate(size,1+Math.floor(Math.log2(size)))
+    const original=allocate(captureSize,1)
+    gl.uniform1f(u.mirrorStrength,0)
     gl.uniform2f(u.scale,1,1)
-    gl.uniform2f(u.viewport,size,size)
-    gl.viewport(0,0,size,size)
+    gl.uniform2f(u.viewport,captureSize,captureSize)
+    gl.viewport(0,0,captureSize,captureSize)
     faces.forEach((axes,i)=>{
-      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_CUBE_MAP_POSITIVE_X+i,source,0)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_CUBE_MAP_POSITIVE_X+i,original,0)
       scene(true,-1000,{eye,axes})
     })
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,null)
+    const source=allocate(size,1+Math.floor(Math.log2(size)))
     const result=allocate(size,levels)
-    gl.bindTexture(cube,source)
-    gl.generateMipmap(cube)
     gl.useProgram(filter)
     gl.bindVertexArray(null)
-    for(let j=0;j<levels;j++){
+    function filterLevel(input,output,j){
+      gl.bindTexture(cube,input)
       gl.viewport(0,0,size>>j,size>>j)
-      gl.uniform1i(integrate,+(j>=3))
+      gl.uniform1i(integrate,+(j>=integratedLevel))
       gl.uniform1f(rough,1-Math.sqrt(1-j/(levels-1)))
       faces.forEach((axes,i)=>{
-        gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_CUBE_MAP_POSITIVE_X+i,result,j)
+        gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_CUBE_MAP_POSITIVE_X+i,output,j)
         gl.uniformMatrix3fv(basis,false,axes.flat())
         gl.drawArrays(gl.TRIANGLES,0,3)
       })
     }
+    filterLevel(original,source,0)
+    gl.bindTexture(cube,source)
+    gl.generateMipmap(cube)
+    for(let j=0;j<levels;j++)filterLevel(source,result,j)
+    gl.deleteTexture(original)
     gl.deleteFramebuffer(target)
     gl.deleteRenderbuffer(depth)
     gl.deleteTexture(source)
@@ -142,6 +152,7 @@ export function radianceGL(gl,link,screen,program,u){
     gl.activeTexture(gl.TEXTURE0)
     captures[era]??=capture(scene)
     gl.activeTexture(gl.TEXTURE15)
+    gl.uniform1f(u.mirrorStrength,strength)
     gl.bindTexture(cube,captures[era])
     gl.activeTexture(gl.TEXTURE0)
     return captures[era]

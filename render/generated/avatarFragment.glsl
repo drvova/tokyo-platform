@@ -466,6 +466,27 @@ float stationInside_0(vec3 p_3)
 }
 
 
+vec3 stationLampColor_0(vec3 color_0, bool summer_0, float day_0)
+{
+
+    vec3 _S22;
+    if(summer_0)
+    {
+
+        _S22 = color_0 * vec3(0.75, 1.25, 1.5499999523162842) * day_0;
+
+    }
+    else
+    {
+
+        _S22 = color_0;
+
+    }
+
+    return _S22;
+}
+
+
 float stationFalloff_0(float reach_0, vec3 offset_0)
 {
 
@@ -476,10 +497,130 @@ float stationFalloff_0(float reach_0, vec3 offset_0)
 }
 
 
-vec3 avatarLamps_0(vec3 p_4, vec3 n_2, float inside_0)
+float stationRoom_0(vec3 p_4)
 {
 
-    vec3 _S22 = vec3(ivec3(0));
+    float _S23 = p_4.x;
+
+    bool _S24;
+
+    if((abs(_S23)) > 1.1000000238418579)
+    {
+
+        _S24 = (p_4.z) > -21.120000839233398;
+
+    }
+    else
+    {
+
+        _S24 = false;
+
+    }
+
+    float _S25;
+
+    if(_S24)
+    {
+
+        _S25 = float((int(sign((_S23)))));
+
+    }
+    else
+    {
+
+        _S25 = 0.0;
+
+    }
+
+    return _S25;
+}
+
+
+float stationPassage_0(vec3 start_1, vec3 p_5)
+{
+
+    float a_1 = stationRoom_0(start_1);
+
+    float b_0 = stationRoom_0(p_5);
+    if(a_1 == b_0)
+    {
+
+        return 1.0;
+    }
+
+    bool nextDoor_0;
+    if((a_1 * b_0) == 0.0)
+    {
+
+        nextDoor_0 = (abs(p_5.x)) > 1.1000000238418579;
+
+    }
+    else
+    {
+
+        nextDoor_0 = false;
+
+    }
+
+    if(nextDoor_0)
+    {
+
+        if(b_0 != 0.0)
+        {
+
+            nextDoor_0 = true;
+
+        }
+        else
+        {
+
+            nextDoor_0 = (a_1 * p_5.x) > 0.0;
+
+        }
+
+    }
+    else
+    {
+
+        nextDoor_0 = false;
+
+    }
+
+    float _S26;
+    if(nextDoor_0)
+    {
+
+        _S26 = 0.69999998807907104 * (1.0 - smoothstep(0.0, 1.6000000238418579, abs(p_5.z + 21.120000839233398)));
+
+    }
+    else
+    {
+
+        _S26 = 0.0;
+
+    }
+
+    return _S26;
+}
+
+
+
+vec3 stationLamp_0(vec3 p_6, vec3 n_2, float wrap_0, vec4 start_2, vec4 end_0, vec3 color_1, bool summer_1)
+{
+
+    vec3 _S27 = start_2.xyz;
+
+    vec3 line_0 = end_0.xyz - _S27;
+    vec3 offset_1 = _S27 + line_0 * saturate_0(dot(p_6 - _S27, line_0) / max(dot(line_0, line_0), 9.9999997473787516e-06)) - p_6;
+
+    return stationLampColor_0(color_1, summer_1, end_0.w) * saturate_0(mix(dot(normalize(offset_1), n_2), 1.0, wrap_0)) * stationFalloff_0(start_2.w, offset_1) * stationPassage_0(_S27, p_6);
+}
+
+
+vec3 avatarLamps_0(vec3 p_7, vec3 n_3, float inside_0)
+{
+
+    vec3 _S28 = vec3(ivec3(0));
 
     vec3 result_0;
     if(inside_0 > 0.0)
@@ -487,7 +628,7 @@ vec3 avatarLamps_0(vec3 p_4, vec3 n_2, float inside_0)
 
         int i_1 = 0;
 
-        result_0 = _S22;
+        result_0 = _S28;
         for(;;)
         {
 
@@ -500,38 +641,16 @@ vec3 avatarLamps_0(vec3 p_4, vec3 n_2, float inside_0)
                 break;
             }
 
-            vec4 a_1 = Sun_0.lamps_0[i_1];
+            vec4 a_2 = Sun_0.lamps_0[i_1];
 
-            vec4 b_0 = Sun_0.lamps_0[i_1 + 1];
-            float _S23 = Sun_0.lamps_0[i_1].w;
-
-            if(_S23 == 0.0)
+            vec4 b_1 = Sun_0.lamps_0[i_1 + 1];
+            if((Sun_0.lamps_0[i_1].w) == 0.0)
             {
 
                 break;
             }
 
-            vec3 _S24 = a_1.xyz;
-
-            vec3 line_0 = b_0.xyz - _S24;
-            vec3 delta_2 = _S24 + line_0 * saturate_0(dot(p_4 - _S24, line_0) / max(dot(line_0, line_0), 9.9999997473787516e-06)) - p_4;
-            vec3 _S25 = Sun_0.lamps_0[i_1 + 2].xyz;
-
-            vec3 _S26;
-
-            if((Sun_0.mapSize_0.z) > 0.0)
-            {
-
-                _S26 = vec3(0.75, 1.25, 1.5499999523162842) * b_0.w;
-
-            }
-            else
-            {
-
-                _S26 = vec3(ivec3(1));
-
-            }
-            vec3 result_1 = result_0 + _S25 * _S26 * saturate_0(0.5 + 0.5 * dot(normalize(delta_2), n_2)) * stationFalloff_0(_S23, delta_2);
+            vec3 result_1 = result_0 + stationLamp_0(p_7, n_3, 0.5, a_2, b_1, Sun_0.lamps_0[i_1 + 2].xyz, (Sun_0.mapSize_0.z) > 0.0);
 
             i_1 = i_1 + 3;
 
@@ -543,7 +662,7 @@ vec3 avatarLamps_0(vec3 p_4, vec3 n_2, float inside_0)
     else
     {
 
-        result_0 = _S22;
+        result_0 = _S28;
 
     }
 
@@ -551,16 +670,16 @@ vec3 avatarLamps_0(vec3 p_4, vec3 n_2, float inside_0)
 }
 
 
-vec3 stationToon_0(vec3 base_0, vec3 shade_0, vec3 n_3, vec3 toEye_0, vec3 sun_1, vec3 keyLight_0, float fillLight_0, float inside_1, vec3 lamps_1, float edge_0, float toony_0, vec3 sphere_0, vec3 rim_0, float lift_0, float power_0, float rimLit_0, vec3 rimMap_1, vec3 glow_0)
+vec3 stationToon_0(vec3 base_0, vec3 shade_0, vec3 n_4, vec3 toEye_0, vec3 sun_1, vec3 keyLight_0, float fillLight_0, float inside_1, vec3 lamps_1, float edge_0, float toony_0, vec3 sphere_0, vec3 rim_0, float lift_0, float power_0, float rimLit_0, vec3 rimMap_1, vec3 glow_0)
 {
 
-    float _S27 = max(9.9999997473787516e-06, 1.0 - toony_0);
+    float _S29 = max(9.9999997473787516e-06, 1.0 - toony_0);
 
     vec3 key_0 = keyLight_0 / 3.1415927410125732;
 
 
 
-    return key_0 * mix(shade_0, base_0, vec3(saturate_0((dot(n_3, sun_1) + edge_0 + _S27) / (2.0 * _S27)))) + (mix(vec3(0.79129999876022339, 0.59719997644424438, 0.46208000183105469), vec3(0.70837998390197754, 0.81484997272491455, 1.0), vec3(n_3.y * 0.5 + 0.5)) * fillLight_0 / 3.1415927410125732 * (1.0 - 0.60000002384185791 * inside_1) + lamps_1 * 0.60000002384185791) * base_0 + (pow(saturate_0(1.0 - dot(n_3, toEye_0) + lift_0), power_0) * rim_0 + sphere_0) * rimMap_1 * mix(vec3(ivec3(1)), key_0, vec3(rimLit_0)) + glow_0;
+    return key_0 * mix(shade_0, base_0, vec3(saturate_0((dot(n_4, sun_1) + edge_0 + _S29) / (2.0 * _S29)))) + (mix(vec3(0.79129999876022339, 0.59719997644424438, 0.46208000183105469), vec3(0.70837998390197754, 0.81484997272491455, 1.0), vec3(n_4.y * 0.5 + 0.5)) * fillLight_0 / 3.1415927410125732 * (1.0 - 0.60000002384185791 * inside_1) + lamps_1 * 0.60000002384185791) * base_0 + (pow(saturate_0(1.0 - dot(n_4, toEye_0) + lift_0), power_0) * rim_0 + sphere_0) * rimMap_1 * mix(vec3(ivec3(1)), key_0, vec3(rimLit_0)) + glow_0;
 }
 
 
@@ -570,23 +689,23 @@ vec4 stationAir_0(vec3 path_0, float height_0, vec3 sun_2, float density_0, floa
     float away_0 = length(path_0);
     float rise_0 = path_0.y * fall_0;
 
-    float _S28;
+    float _S30;
     if((abs(rise_0)) > 0.0010000000474974513)
     {
 
-        _S28 = (1.0 - exp(- rise_0)) / rise_0;
+        _S30 = (1.0 - exp(- rise_0)) / rise_0;
 
     }
     else
     {
 
-        _S28 = 1.0;
+        _S30 = 1.0;
 
     }
     float depth_0 = density_0 * away_0;
 
 
-    return vec4(exp(- depth_0 * depth_0 * (_S28 * exp(- max(height_0, -2.0) * fall_0)) * vec3(0.8399999737739563, 1.0, 1.2200000286102295)), pow(0.14440000057220459 / (1.3844000101089478 - 1.2400000095367432 * (dot(path_0, sun_2) / max(away_0, 0.0010000000474974513))), 1.5));
+    return vec4(exp(- depth_0 * depth_0 * (_S30 * exp(- max(height_0, -2.0) * fall_0)) * vec3(0.8399999737739563, 1.0, 1.2200000286102295)), pow(0.14440000057220459 / (1.3844000101089478 - 1.2400000095367432 * (dot(path_0, sun_2) / max(away_0, 0.0010000000474974513))), 1.5));
 }
 
 
@@ -612,7 +731,7 @@ in vec3 varying_fabric_0;
 
 struct AvatarPixel_0
 {
-    vec4 color_0;
+    vec4 color_2;
     vec4 diffuse_0;
 };
 
@@ -622,7 +741,7 @@ void main()
 
 
 
-    vec3 _S29 = normalize(varying_normal_0);
+    vec3 _S31 = normalize(varying_normal_0);
 
     int i_2;
 
@@ -639,7 +758,7 @@ void main()
 
     }
 
-    vec3 n_4 = _S29 * float(i_2);
+    vec3 n_5 = _S31 * float(i_2);
     vec3 toEye_1 = normalize(Camera_0.eye_0.xyz - varying_world_0);
 
 
@@ -647,9 +766,9 @@ void main()
     pixel_1.diffuse_0 = vec4(0.0, 0.0, 0.0, 1.0);
     vec2 uv_5 = moved_0(varying_uv_0);
     vec4 base_1 = (texture((picture_0), (mapUV_0(0, uv_5))));
-    float _S30 = base_1.w;
+    float _S32 = base_1.w;
 
-    if((_S30 * Material_0.toon_0[0].w) <= (Material_0.toon_0[8].x))
+    if((_S32 * Material_0.toon_0[0].w) <= (Material_0.toon_0[8].x))
     {
 
         discard;
@@ -658,39 +777,39 @@ void main()
     if((Camera_0.up_0.w) > 0.0)
     {
 
-        pixel_1.color_0 = vec4(ivec4(1));
+        pixel_1.color_2 = vec4(ivec4(1));
 
-        AvatarPixel_0 _S31 = pixel_1;
+        AvatarPixel_0 _S33 = pixel_1;
 
-        entryPointParam_avatarFragment_color_0 = pixel_1.color_0;
+        entryPointParam_avatarFragment_color_0 = pixel_1.color_2;
 
-        entryPointParam_avatarFragment_diffuse_0 = _S31.diffuse_0;
+        entryPointParam_avatarFragment_diffuse_0 = _S33.diffuse_0;
 
         return;
     }
 
-    vec3 _S32 = (texture((normalMap_0), (mapUV_0(1, uv_5)))).xyz * 2.0 - 1.0;
+    vec3 _S34 = (texture((normalMap_0), (mapUV_0(1, uv_5)))).xyz * 2.0 - 1.0;
 
-    vec3 slope_1 = _S32;
-    slope_1.xy = _S32.xy * Material_0.toon_0[6].xy;
+    vec3 slope_1 = _S34;
+    slope_1.xy = _S34.xy * Material_0.toon_0[6].xy;
 
-    vec3 n_5;
+    vec3 n_6;
     if((any(bvec2((notEqual(Material_0.toon_0[6].xy,vec2(0.0)))))))
     {
 
-        n_5 = stationTilt_0(n_4, dFdx(varying_world_0), - dFdy(varying_world_0), dFdx(varying_uv_0), - dFdy(varying_uv_0), slope_1);
+        n_6 = stationTilt_0(n_5, dFdx(varying_world_0), - dFdy(varying_world_0), dFdx(varying_uv_0), - dFdy(varying_uv_0), slope_1);
 
     }
     else
     {
 
-        n_5 = n_4;
+        n_6 = n_5;
 
     }
     if((Material_0.drawInfo_0.y) > 0.0)
     {
 
-        n_5 = - n_5;
+        n_6 = - n_6;
 
     }
     vec4 world_0 = vec4(varying_world_0 + normalize(varying_normal_0) * 0.0080000003799796104, 1.0);
@@ -710,29 +829,29 @@ void main()
         open_1 = open_0;
 
     }
-    float _S33 = dot(Sun_0.shadowRows_0[0], world_0);
+    float _S35 = dot(Sun_0.shadowRows_0[0], world_0);
 
-    float _S34 = dot(Sun_0.shadowRows_0[1], world_0);
+    float _S36 = dot(Sun_0.shadowRows_0[1], world_0);
 
-    float _S35 = dot(Sun_0.shadowRows_0[2], world_0);
+    float _S37 = dot(Sun_0.shadowRows_0[2], world_0);
 
-    vec3 q_0 = vec3(_S33, _S34, _S35);
+    vec3 q_0 = vec3(_S35, _S36, _S37);
 
-    bool _S36;
+    bool _S38;
     if((Sun_0.mapSize_0.w) > 0.0)
     {
 
-        _S36 = (all(bvec3((lessThan(abs(q_0 - 0.5),vec3(0.5))))));
+        _S38 = (all(bvec3((lessThan(abs(q_0 - 0.5),vec3(0.5))))));
 
     }
     else
     {
 
-        _S36 = false;
+        _S38 = false;
 
     }
 
-    if(_S36)
+    if(_S38)
     {
 
         i_2 = 0;
@@ -750,7 +869,7 @@ void main()
 
                 break;
             }
-            float visible_1 = visible_0 + step(1.0 - _S35 - 0.0010000000474974513, (textureLod((bodyDepth_0), (vec2(_S33, _S34) + (vec2(float(i_2 & 1), float(i_2 >> 1)) - 0.5) / 512.0), (0.0))).x) * 0.25;
+            float visible_1 = visible_0 + step(1.0 - _S37 - 0.0010000000474974513, (textureLod((bodyDepth_0), (vec2(_S35, _S36) + (vec2(float(i_2 & 1), float(i_2 >> 1)) - 0.5) / 512.0), (0.0))).x) * 0.25;
 
             i_2 = i_2 + 1;
 
@@ -762,10 +881,10 @@ void main()
 
     }
 
-    const vec3 _S37 = vec3(2.2000000476837158);
+    const vec3 _S39 = vec3(2.2000000476837158);
 
     float inside_2 = stationInside_0(varying_world_0);
-    vec3 lit_2 = stationToon_0(pow(base_1.xyz, _S37) * Material_0.toon_0[0].xyz * varying_fabric_0, pow((texture((shadeMap_0), (mapUV_0(3, uv_5)))).xyz, _S37) * Material_0.toon_0[1].xyz * varying_fabric_0, n_5, toEye_1, Sun_0.sunlight_0.xyz, Sun_0.keyFill_0.xyz * open_1, Sun_0.keyFill_0.w, inside_2, avatarLamps_0(varying_world_0, n_5, inside_2), Material_0.toon_0[2].w + (texture((shiftMap_0), (mapUV_0(4, uv_5)))).x * Material_0.toon_0[3].w, Material_0.toon_0[1].w, pow((texture((matcapMap_0), (mapUV_0(6, stationBall_0(viewVector_0(toEye_1), viewVector_0(n_5)))))).xyz, _S37) * Material_0.toon_0[3].xyz, Material_0.toon_0[4].xyz, Material_0.toon_0[4].w, Material_0.toon_0[6].z, Material_0.toon_0[6].w, pow((texture((rimMap_0), (mapUV_0(5, uv_5)))).xyz, _S37), pow((texture((glowMap_0), (mapUV_0(2, uv_5)))).xyz, _S37) * Material_0.toon_0[2].xyz);
+    vec3 lit_2 = stationToon_0(pow(base_1.xyz, _S39) * Material_0.toon_0[0].xyz * varying_fabric_0, pow((texture((shadeMap_0), (mapUV_0(3, uv_5)))).xyz, _S39) * Material_0.toon_0[1].xyz * varying_fabric_0, n_6, toEye_1, Sun_0.sunlight_0.xyz, Sun_0.keyFill_0.xyz * open_1, Sun_0.keyFill_0.w, inside_2, avatarLamps_0(varying_world_0, n_6, inside_2), Material_0.toon_0[2].w + (texture((shiftMap_0), (mapUV_0(4, uv_5)))).x * Material_0.toon_0[3].w, Material_0.toon_0[1].w, pow((texture((matcapMap_0), (mapUV_0(6, stationBall_0(viewVector_0(toEye_1), viewVector_0(n_6)))))).xyz, _S39) * Material_0.toon_0[3].xyz, Material_0.toon_0[4].xyz, Material_0.toon_0[4].w, Material_0.toon_0[6].z, Material_0.toon_0[6].w, pow((texture((rimMap_0), (mapUV_0(5, uv_5)))).xyz, _S39), pow((texture((glowMap_0), (mapUV_0(2, uv_5)))).xyz, _S39) * Material_0.toon_0[2].xyz);
 
     vec3 lit_3;
 
@@ -783,12 +902,25 @@ void main()
     }
     vec4 air_0 = stationAir_0(varying_world_0 - Camera_0.eye_0.xyz, Camera_0.eye_0.y, Sun_0.sunlight_0.xyz, Sun_0.fogDensity_0.w, Sun_0.glowFall_0.w);
     vec3 lit_4 = mix(Sun_0.fogDensity_0.xyz + Sun_0.glowFall_0.xyz * air_0.w, lit_3, air_0.xyz);
-    pixel_1.color_0 = vec4(lit_4 / (1.0 + lit_4), _S30 * Material_0.toon_0[0].w * Material_0.drawInfo_0.x);
-    AvatarPixel_0 _S38 = pixel_1;
+    if((Material_0.drawInfo_0.w) > 0.0)
+    {
 
-    entryPointParam_avatarFragment_color_0 = pixel_1.color_0;
+        n_6 = lit_4;
 
-    entryPointParam_avatarFragment_diffuse_0 = _S38.diffuse_0;
+    }
+    else
+    {
+
+        n_6 = lit_4 / (1.0 + lit_4);
+
+    }
+
+    pixel_1.color_2 = vec4(n_6, _S32 * Material_0.toon_0[0].w * Material_0.drawInfo_0.x);
+    AvatarPixel_0 _S40 = pixel_1;
+
+    entryPointParam_avatarFragment_color_0 = pixel_1.color_2;
+
+    entryPointParam_avatarFragment_diffuse_0 = _S40.diffuse_0;
 
     return;
 }

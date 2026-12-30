@@ -6,16 +6,6 @@
 @group(1) @binding(5) var bloom: texture_2d<f32>; // One level for each radius.
 @group(1) @binding(6) var exposure: texture_2d<f32>; // One texel, from meter.wgsl.
 
-// How each year is graded.
-struct Grade {
-  bloom: f32,
-  shafts: f32,
-  glare: vec3f,
-  grain: f32,
-}
-const DAWN = Grade(.105, 1, vec3f(1), .025);
-const SUMMER = Grade(.063, .82, vec3f(.71, 1.26, 2.1), .016);
-
 fn scene_at(place: vec2f) -> vec3f {
   return textureSampleLevel(scene, clamped, flip(place), 0).rgb;
 }
@@ -81,29 +71,15 @@ struct Developed {
 }
 
 fn develop(at: vec2f, metered: f32) -> Developed {
-  var grade = DAWN;
-  if (frame.is_future != 0) {
-    grade = SUMMER;
-  }
   let lens = flip(at / frame.viewport) * 2 - 1;
   let edge = dot(lens, lens);
   let warped = lens * (.935 + edge * .032);
-  var place = warped * .5 + .5;
-  var fringe = warped * edge * (.00037 + post.walking * .00014);
-
-  // A shock wave leaves the sun as the disk appears and as it collapses.
-  var flash = 0.;
-  if (frame.seconds > 0) {
-    let since_reveal = frame.seconds - REVEAL;
-    let age = select(since_reveal, frame.seconds - COLLAPSE, since_reveal > 6);
-    let source = select(vec2f(.5), clamp(post.sun_place.xy, vec2f(-.3), vec2f(1.3)), post.sun_place.z > .04);
-    let radial = place - source;
-    let r = length(radial * vec2f(frame.viewport.x / frame.viewport.y, 1));
-    flash = smoothstep(-.16, .012, age) * exp(max(0., age) * -6.8);
-    let shell = exp(-abs((r - age * 2.76) * 11)) * smoothstep(-.04, .06, age) * (1 - smoothstep(.27, .82, age));
-    place += radial * shell * .024 + lens * flash * .011 - lens * frame.disk * .008;
-    fringe += radial * shell * .008 + lens * flash * .003;
-  }
+  let source = select(vec2f(.5), clamp(post.sun_place.xy, vec2f(-.3), vec2f(1.3)), post.sun_place.z > .04);
+  let lens_effect = stationLens_0(lens, source, frame.viewport.x / frame.viewport.y, frame.seconds, frame.disk);
+  let place = lens_effect.xy;
+  let flash = lens_effect.z;
+  let fringe = warped * edge * (.00037 + post.walking * .00014)
+    + (warped * .5 + .5 - source) * lens_effect.w * .008 + lens * flash * .003;
 
   var color = vec3f(scene_at(place + fringe).r, scene_at(place).g, scene_at(place - fringe).b);
   color *= crispness(place);
@@ -116,25 +92,17 @@ fn develop(at: vec2f, metered: f32) -> Developed {
     color = occluded(occlusion, place, -p.z, color);
   }
 
-  // Nothing glows inside the black disk.
-  var hole = 0.;
-  if (frame.night > 0) {
-    let ray = normalize((post.camera * vec4f(p, 0)).xyz);
-    let center = normalize(frame.sun + vec3f(.041, .061, .03) * frame.disk);
-    hole = frame.night * (1 - smoothstep(.099, .143, length(ray - center) / max(.001, frame.disk)));
-  }
   var glow = vec3f();
   var strengths = array(.25, .23, .22, .3, .35);
   for (var i = 0; i < 5; i++) {
     glow += textureSampleLevel(bloom, clamped, flip(place), f32(i)).rgb * strengths[i];
   }
   let air = enlarge(shafts, 3, place, -p.z, .5, .004, 120);
-  color += (1 - hole * .94)
-    * (glow * (grade.bloom + frame.night * .046) + air * mix(vec3f(grade.shafts), vec3f(.42, .17, .074) * frame.disk, frame.night));
-  color += (1 - frame.night) * glare(place) * grade.glare + vec3f(.19, .154, .102) * flash;
+  let ray = normalize((post.camera * vec4f(p, 0)).xyz);
+  color += stationFilmLight_0(glow, air, glare(place), frame.is_future != 0, frame.night, frame.disk, flash, ray, frame.sun);
   let graded = stationGrade_0(color * metered, edge, frame.is_future != 0);
   let grain = pixel_noise(vec2f(at.x, frame.viewport.y - at.y) + fract(post.time * 13) * 243) - .5;
-  return Developed(graded.rgb, place, grain * (grade.grain - graded.w * .012));
+  return Developed(graded.rgb, place, grain * (select(.025, .016, frame.is_future != 0) - graded.w * .012));
 }
 
 struct Exposed {

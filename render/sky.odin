@@ -14,7 +14,7 @@ Sky :: struct {
 sky_init :: proc(sky: ^Sky) {
 	sky.layout = bind_group_layout({texture_entry(0, ._2D), sampler_entry(1), texture_entry(2, ._2D)})
 	sky.pipeline = create_pipeline(
-		STATION_SHADER + #load("singularity.wgsl", string) + #load("sky.wgsl", string),
+		STATION_SHADER + #load("singularity.wgsl", string) + #load("generated/singularity.wgsl", string) + #load("sky.wgsl", string),
 		{r.frame_layout, sky.layout},
 		{},
 		SCENE_FORMAT,
@@ -45,14 +45,22 @@ sky_bind :: proc(sky: ^Sky) {
 // Even noise for the eclipse's clouds, stars and gas.
 @(private, require_results)
 create_eddies :: proc() -> wgpu.Texture {
-	SIZE :: 256
-	texels := make([]byte, SIZE * SIZE * 4)
+	texels := eddy_texels()
 	defer delete(texels)
+	return upload_repeating(texels, EDDY_SIZE)
+}
+
+@(private)
+EDDY_SIZE :: 256
+
+@(private, require_results)
+eddy_texels :: proc() -> []byte {
+	texels := make([]byte, EDDY_SIZE * EDDY_SIZE * 4)
 	seed := model.Random(4413)
 	for &texel in texels {
 		texel = byte(model.random(&seed) * 256)
 	}
-	return upload_repeating(texels, SIZE)
+	return texels
 }
 
 // Fills whatever the pass has left empty, so it follows everything opaque.

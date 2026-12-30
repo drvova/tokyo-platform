@@ -102,10 +102,9 @@ fn follow_cubes(start: vec3f, direction: vec3f, offset: f32, pixel: vec2f) -> ve
   }
   // The train is no part of the cubes, as it moves.
   if (frame.is_future == 0) {
-    let a = (vec3f(-7.42, -.37, frame.train_nose - TRAIN_LENGTH) - start) / direction;
-    let b = (vec3f(-4.56, 2.72, frame.train_nose) - start) / direction;
-    let enter = max(min(a.x, b.x), max(min(a.y, b.y), min(a.z, b.z)));
-    let leave = min(max(a.x, b.x), min(max(a.y, b.y), max(a.z, b.z)));
+    let interval = stationTrainRange_0(start, direction, frame.train_nose);
+    let enter = interval.x;
+    let leave = interval.y;
     if (enter > .05 && leave > enter && enter < reach) {
       let there = start + direction * (enter - .05);
       light += light_on(there, stationEntered_0(direction), vec3f(.42), pixel) * (1 - met.a);

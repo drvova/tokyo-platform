@@ -65,6 +65,9 @@ float stationInside(float3 p) {
     return max(smoothstep(1.2,3.,-p.y),roof);
 }
 
+#include "eclipse.slang"
+#include "lighting.slang"
+
 // AgX by Troy Sobotka, fitted by Benjamin Wrensch.
 float3 stationAgx(float3 light) {
     float3 inset=light.r*float3(.842479062,.0423282423,.0423756549)
@@ -103,20 +106,50 @@ struct SurfaceInput {
     float4 eye : TEXCOORD8;
     float4 lamp : TEXCOORD9;
 };
+cbuffer StationLight {
+    float2 lensUV;
+    float2 sunPlace;
+    float4 lampEnd;
+    float4 lampColor;
+    float trainNose;
+    float3 eclipse;
+    float3 emission;
+    float aspect;
+    float4 glare;
+    float4 bloom;
+    float4 shafts;
+    float4 depthFilter;
+};
+Texture3D<float4> probeVolume;
 Texture2D<float4> panorama;
 SamplerState panoramaSampler;
 [shader("fragment")]
 float4 environmentFragment(SurfaceInput s) : SV_Target {
     float3 n=normalize(s.normal);
     float4 air=stationAir(s.path,s.eye.y,s.sun,s.fog.w,s.glow.w);
-    float3 direct=stationDirect(n,-normalize(s.path),s.sun,s.power,s.albedo,.04,.65,float2(1,0));
-    float3 indirect=s.irradiance+stationInside(s.path+s.eye.xyz)*stationFalloff(s.lamp.w,s.lamp.xyz);
-    float3 color=lerp(s.fog.xyz+s.glow.xyz*air.w,direct+indirect*s.albedo,air.xyz);
     bool summer=s.eye.w<-1||s.eye.w>0;
+    float3 p=s.path+s.eye.xyz;
+    float3 v=-normalize(s.path);
+    float sunlit=summer?1.:stationTrainShadow(p,s.sun,trainNose);
+    float3 direct=stationDirect(n,v,s.sun,s.power*sunlit,s.albedo,.04,.65,float2(1,0));
+    float3 cell=stationProbeCell(p,n);
+    float3 axes=(stationProbeFace(n)+cell.x)/6;
+    float3 incoming=stationProbe(stationAmbient(p,n,summer),n,
+        probeVolume.SampleLevel(panoramaSampler,float3(axes.x,cell.yz),0).rgb,
+        probeVolume.SampleLevel(panoramaSampler,float3(axes.y,cell.yz),0).rgb,
+        probeVolume.SampleLevel(panoramaSampler,float3(axes.z,cell.yz),0).rgb);
+    float3 indirect=incoming+stationInside(p)*stationLamp(p,n,0.,s.lamp,lampEnd,lampColor.rgb,summer);
+    float3 shine=stationLampShine(p,n,v,.04,.65,s.lamp,lampEnd,lampColor.rgb,summer);
+    float3 lit=direct+indirect*s.albedo+shine*stationInside(p)+s.irradiance*lerp(1.,lampColor.w,stationLocalShine(p,.65));
+    lit=stationEclipse(p,n,s.albedo,direct,lit-direct,eclipse)+emission*stationElectricity(p,eclipse);
+    float3 color=lerp(s.fog.xyz+s.glow.xyz*air.w,lit,air.xyz);
     if(s.eye.w<0){
         float3 ray=normalize(s.path);
         float2 uv=stationPanorama(ray,s.sun,summer);
         color=stationSky(ray,s.sun,panorama.SampleLevel(panoramaSampler,uv,0).rgb,summer);
     }
-    return float4(stationGrade(color,0,summer).rgb,1);
+    float4 lens=stationLens(lensUV*2-1,sunPlace,aspect,eclipse.x,eclipse.y);
+    float weight=stationDepthWeight(depthFilter.x,length(s.path),depthFilter.yz,.5,.004,120.);
+    color+=stationFilmLight(bloom.rgb,shafts.rgb*weight/max(shafts.w,.0001),glare.rgb,summer,bloom.w,eclipse.y,lens.z,-v,s.sun);
+    return float4(stationEncode(stationGrade(color,0,summer).rgb),1);
 }

@@ -29,7 +29,7 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let ray = normalize(in.ray);
   var sky = stationSky_0(ray, frame.sun, panorama_light(ray), frame.is_future != 0);
   if (frame.is_future == 0 && frame.night > 0) {
-    sky = eclipsed_sky(ray, sky);
+    sky = stationNightSky_0(ray, sky, frame.sun, frame.seconds, frame.disk, frame.night);
   }
   return vec4f(sky, 1);
 }

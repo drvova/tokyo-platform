@@ -151,7 +151,7 @@ post_init :: proc(p: ^Post) {
 	OCCLUSION :: POST_SHADER + #load("facing.wgsl", string) + #load("occlusion.wgsl", string)
 	SHAFTS :: POST_SHADER + #load("shafts.wgsl", string)
 	ANTIALIAS :: POST_SHADER + #load("antialias.wgsl", string)
-	BLOOM :: #load("bloom.wgsl", string)
+	BLOOM :: #load("generated/bloom.wgsl", string) + #load("bloom.wgsl", string)
 	FILM :: POST_SHADER + #load("film.wgsl", string)
 	CROSSING :: POST_SHADER + #load("crossing.wgsl", string)
 	FADE :: POST_SHADER + #load("fade.wgsl", string)

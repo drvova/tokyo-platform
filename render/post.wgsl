@@ -64,7 +64,7 @@ fn seen(place: vec2f) -> vec3f {
 
 // Display encoding, sRGB.
 fn encode(light: vec3f) -> vec3f {
-  return select(pow(light, vec3f(.41666)) * 1.055 - .055, light * 12.92, light <= vec3f(.0031308));
+  return stationEncode_0(light);
 }
 
 // Blends the four nearest texels of a smaller image, favoring those whose distance,
@@ -79,9 +79,8 @@ fn enlarge(small: texture_2d<f32>, channel: u32, place: vec2f, away: f32, neares
   for (var i = 0; i < 4; i++) {
     let corner = vec2f(f32(i & 1), f32(i >> 1));
     let s = textureLoad(small, vec2u(clamp(base + corner, vec2f(), size - 1)), 0);
-    let gap = abs(s[channel] - away) / max(away, nearest);
     let share = mix(1 - part, part, corner);
-    let weight = share.x * share.y / (softness + gap * gap * sharpness);
+    let weight = stationDepthWeight_0(s[channel], away, share, nearest, softness, sharpness);
     sum += s.rgb * weight;
     weights += weight;
   }

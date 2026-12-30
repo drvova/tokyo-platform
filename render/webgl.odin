@@ -98,13 +98,17 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 	r.bounces.enabled = true
 	r.feet, r.wake = FAR_BELOW, FAR_BELOW
 	capture := CAPTURE_EYE
-	web.call(web.global, "stationRadiance", slice.to_bytes(dfg[:]), f64(DFG_SIZE), capture[:], f64(REFLECTION_SIZE), f64(REFLECTION_LEVELS))
+	web.call(web.global, "stationRadiance", slice.to_bytes(dfg[:]), f64(DFG_SIZE), capture[:], f64(REFLECTION_SIZE),
+	         f64(REFLECTION_LEVELS), f64(CAPTURE_SIZE), f64(INTEGRATED_LEVEL), f64(MIRROR))
 	banks, erosion, scuffs := bank_texels(), art.erosion(), art.scuffs()
 	defer delete(banks)
 	defer delete(erosion)
 	defer delete(scuffs)
 	web.call(web.global, "stationWear", banks, BANK_WIDTH, BANK_LENGTH, erosion, art.EROSION_SIZE, scuffs, art.SCUFFS_SIZE)
 	art.forget()
+	eddies := eddy_texels()
+	defer delete(eddies)
+	web.call(web.global, "stationEddies", eddies, EDDY_SIZE)
 	waves := wave_texels()
 	defer delete(waves)
 	clear_footsteps(&r.water)
@@ -140,13 +144,33 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 		})
 	}
 	for daylight, era in daylights {
-		name := "textures/sunrise.rgbe" if era == .Present else "textures/summer.rgbe"
+		name := asset_names[daylight.panorama]
+		if !web.ask_bool(web.global, "stationSkyBlocks") {
+			name = "textures/sunrise.rgbe" if era == .Present else "textures/summer.rgbe"
+		}
 		web.load(name, rawptr(uintptr(era)), proc(data: rawptr, file: web.Value) {
-			if web.get_number(file, "byteLength") != 512 * 256 * 4 {
+			if web.ask_bool(web.global, "stationSkyBlocks") {
+				bytes := web.bytes(file)
+				defer delete(bytes)
+				source, err := ktx2.read(bytes)
+				if err != .None {
+					web.warn("Invalid sky texture", file)
+					on_failure()
+					return
+				}
+				defer ktx2.destroy(source)
+				if source.format != .BC6H_Float || source.layers != 1 {
+					on_failure()
+					return
+				}
+				web.call(web.global, "stationSky", f64(uintptr(data)), source.levels[0],
+				         f64(source.width), f64(source.height))
+			} else if web.get_number(file, "byteLength") == 512 * 256 * 4 {
+				web.call(web.global, "stationSky", f64(uintptr(data)), file)
+			} else {
 				on_failure()
 				return
 			}
-			web.call(web.global, "stationSky", f64(uintptr(data)), file)
 			pending -= 1
 			if pending == 0 {
 				on_ready()

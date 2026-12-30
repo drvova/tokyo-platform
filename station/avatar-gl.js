@@ -1,7 +1,7 @@
 import vertex from '../render/generated/avatarVertex.glsl?raw'
 import fragment from '../render/generated/avatarFragment.glsl?raw'
 
-export function avatarRenderer(gl,link,white){
+export function avatarRenderer(gl,link,white,hdr){
   const program=link(gl,vertex,fragment)
   gl.useProgram(program)
   gl.uniform1i(gl.getUniformLocation(program,'jointMap_0'),1)
@@ -166,7 +166,7 @@ export function avatarRenderer(gl,link,white){
           const {maps,wrap,outline,twoSided,casts}=materials[part.index]
           if(view[11]&&!casts)continue
           mapsFor(maps,wrap)
-          drawBlock.set([side?1:opacity,0,+(outline===2),0])
+          drawBlock.set([side?1:opacity,0,+(outline===2),+hdr])
           drawBlock.set(uniforms.subarray(part.index*144,part.index*144+144),4)
           material(drawBlock)
           if(!twoSided)gl.enable(gl.CULL_FACE)
@@ -192,7 +192,7 @@ export function avatarRenderer(gl,link,white){
           camera([...view,...fly])
           mapsFor([mesh.image],0)
           drawBlock.fill(0)
-          drawBlock.set([1,0,0,0,1,1,1,1,.7,.7,.7,.8])
+          drawBlock.set([1,0,0,+hdr,1,1,1,1,.7,.7,.7,.8])
           drawBlock[30]=1
           for(let i=40;i<148;i+=12)drawBlock[i]=drawBlock[i+5]=drawBlock[i+10]=1
           material(drawBlock)

@@ -234,7 +234,7 @@ frame :: proc(now: f64) {
 			                  o.camera_yaw + o.shake_yaw, o.camera_pitch + o.shake_pitch, o.camera_roll + o.shake_roll, t.age)
 			web.call(web.global, "drawWebGL", o.camera_x, o.camera_y + o.shake_y, o.camera_z,
 			         o.camera_yaw + o.shake_yaw, o.camera_pitch + o.shake_pitch, o.camera_roll + o.shake_roll,
-			         model.TRAIN_X, t.nose, t.age, t.night, t.time, s.mirrors)
+			         model.TRAIN_X, t.nose, t.age, t.night, t.time, s.mirrors, t.seconds, t.disk, t.impact_z)
 		} else {
 			render.perf_begin(now)
 			draw(dt)

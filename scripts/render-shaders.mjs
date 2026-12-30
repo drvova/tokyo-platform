@@ -57,8 +57,10 @@ function kernels(name,required,stage='Fragment'){
   native(compile)
 }
 
-kernels('environment',['Air','Lobe','Direct','Inside','Falloff','Sky','Agx','Grade','Panorama'])
+kernels('environment',['Air','Lobe','Direct','Inside','Falloff','Room','Passage','LampColor','Lamp','LampShine','Ambient','ProbeCell','ProbeFace','Probe','TrainRange','TrainShadow','DepthWeight','LocalShine','FilmLight','Lens','Encode','Eclipse','Electricity','Sky','Agx','Grade','Panorama'])
 kernels('surface',['Shadow','Spiral','Paint','Paving','Grout','Decay','Ruin','Growth','Tilt','Mirror','Water','Shafts','Thickness','Lily','Transmission','Leaf','WaveUV','FineWaveUV','CausticUV','Caustic','Ring','DropSeed','FootRipple','WaterNormal','Slope','Bend','Through','Bed','Glare','Drowned','Scramble','Noise','Cloud','Exposure','Relief','Wear','Depth','Scan','Emboss','TileSlope','Crown','Steel','Coat','Coating'])
+kernels('bloom',['Bright','Bloom'])
+kernels('singularity',['Nebula','Stars','Plasma','NightSky'])
 kernels('watertrace',['Trace'])
 kernels('resolve',['Facing','Ray','Turn','Block','Open','Occluded','Compress','Expand','Cubic','Motion','Temporal','Crisp'])
 kernels('foliage',['Flutter','Push','Stream','Rustle','Plant'],'Vertex')
