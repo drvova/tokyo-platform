@@ -26,7 +26,5 @@ fn facing(place: vec2f, p: vec3f) -> vec3f {
   let left = -towards(p, place, vec2f(-1, 0));
   let above = towards(p, place, vec2f(0, 1));
   let below = -towards(p, place, vec2f(0, -1));
-  return normalize(cross(
-    select(left, right, abs(right.z) < abs(left.z)),
-    select(below, above, abs(above.z) < abs(below.z))));
+  return stationFacing_0(left, right, above, below);
 }

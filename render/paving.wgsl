@@ -105,8 +105,9 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
     textureSampleGrad(normal_map, repeating, uv, uv_dx, uv_dy).xy, finish.normal_strength);
   // Over a pixel at least, as the picture is as coarse.
   let reach = max(vec2f(TILE_TEXEL), max(abs(grid_dx), abs(grid_dy)));
-  let slope = (vec2f(tile_at(grid + vec2f(reach.x, 0), grid_dx, grid_dy).x, tile_at(grid + vec2f(0, reach.y), grid_dx, grid_dy).x)
-    - sculpt.x) * TILE_DEPTH / (reach * finish.tile);
+  let heights = vec3f(sculpt.x, tile_at(grid + vec2f(reach.x, 0), grid_dx, grid_dy).x,
+    tile_at(grid + vec2f(0, reach.y), grid_dx, grid_dy).x);
+  let slope = stationTileSlope_0(heights, reach, finish.tile);
   let normal = normalize(mapped - vec3f(slope.x, 0, slope.y));
 
   var s = Surface(in.position, geometry_normal, normal, tile.rgb, tile.a, 0, vec3f());

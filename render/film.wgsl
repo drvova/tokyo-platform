@@ -23,16 +23,11 @@ fn scene_at(place: vec2f) -> vec3f {
 // Contrast-adaptive sharpening of what the antialiasing has softened, after Lottes: by how much
 // to brighten the picture at `place`, less where it has much contrast already.
 fn crispness(place: vec2f) -> f32 {
-  const STRENGTH = .7;
   let texel = 1 / frame.viewport;
   let middle = toned(place);
   let around = vec4f(toned(place + vec2f(texel.x, 0)), toned(place - vec2f(texel.x, 0)),
     toned(place + vec2f(0, texel.y)), toned(place - vec2f(0, texel.y)));
-  let low = min(middle, min(min(around.x, around.y), min(around.z, around.w)));
-  let high = max(middle, max(max(around.x, around.y), max(around.z, around.w)));
-  let room = sqrt(saturate(min(low, 1 - high) / max(high, .001)));
-  let sharp = clamp(middle + (middle - dot(around, vec4f(.25))) * room * STRENGTH, low * .94, min(high * 1.05, .99));
-  return sharp * (1 - middle) / max(middle * (1 - sharp), .0001);
+  return stationCrisp_0(middle, around);
 }
 
 // Brightness below one.

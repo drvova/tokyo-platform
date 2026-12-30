@@ -2,8 +2,10 @@ package render
 
 import "../art"
 import "../model"
+import "../web"
 import "base:runtime"
 import "core:math"
+import "core:slice"
 
 // Builds the station, its ruins and the train from model/, a little for each call so that
 // the page can breathe.
@@ -113,9 +115,7 @@ build_meshes :: proc(b: ^Builder, body: Body, webgl: bool) -> int {
 		context.allocator = runtime.arena_allocator(&b.arena)
 		batches, studs := model.gather(b.scene.root)
 		b.batches = batches[:]
-		if !webgl {
-			add_studs(studs[:], body)
-		}
+		add_studs(studs[:], body, webgl)
 	}
 	mesh := model.combine(b.batches[b.step])
 	if webgl {
@@ -183,7 +183,7 @@ stock_drinks :: proc(b: ^Builder) {
 
 // Only the studs of the tactile paving are drawn as copies.
 @(private="file")
-add_studs :: proc(rows: []model.Part, body: Body) {
+add_studs :: proc(rows: []model.Part, body: Body, webgl: bool) {
 	for row in rows {
 		instances := make([]matrix[4, 4]f32, len(row.node.copies), context.temp_allocator)
 		at := row.placement
@@ -199,6 +199,12 @@ add_studs :: proc(rows: []model.Part, body: Body) {
 		paint := row.node.finish.(model.Paint)
 		color := model.linear(paint.color)
 		tint := [3]f32{f32(color.r), f32(color.g), f32(color.b)}
+		if webgl {
+			g := row.node.geometry
+			web.call(web.global, "stationStuds", slice.reinterpret([]f32, g.positions), slice.reinterpret([]f32, g.normals),
+			         slice.to_bytes(g.indices), slice.reinterpret([]f32, instances), tint[:], paint.roughness, paint.metalness, body == .Ruins)
+			continue
+		}
 		studs_add(&r.paint, instances, tint, f32(paint.roughness), f32(paint.metalness), body)
 		shadows_add(&r.shadows, row.node.geometry.positions, row.node.geometry.indices, false, instances)
 	}
@@ -322,7 +328,7 @@ textured_vertices :: proc(mesh: model.Mesh) -> []Textured_Vertex {
 	return vertices
 }
 
-@(private="file", require_results)
+@(private, require_results)
 plant_vertices :: proc(mesh: model.Mesh) -> []Plant_Vertex {
 	vertices := make([]Plant_Vertex, len(mesh.positions))
 	for &v, i in vertices {

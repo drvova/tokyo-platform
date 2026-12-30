@@ -97,6 +97,63 @@ float3 stationWater(float3 base,float3 reflection,float3 ray,float3 n,float3 sun
     return lerp(color,fog,1-exp(range*range*-.000045));
 }
 
+// Packed scan result is normal slope, color multiplier and roughness.
+float stationRelief(float scan) {
+    return scan<=41?.06:(scan<=63?.35:1.);
+}
+float stationWear(float scan,float roughness,float metal,bool summer) {
+    if(summer)return 1;
+    if(scan>63&&scan<=89)return .2;
+    if(scan<=41&&roughness<.5)return .3;
+    return (scan<=63&&(scan>41||metal<=.2))?.5:1.;
+}
+float stationDepth(float strength,float near,float relief,float metal) {
+    return .011*strength*near*relief*(1-.85*saturate(metal*1.6));
+}
+float4 stationScan(float scan,float3 sampleHeights,float3 fine,float strength,float near,float metal,float rough) {
+    float relief=stationRelief(scan);
+    float detail=sampleHeights.x-.5;
+    float2 slope=sampleHeights.yz-sampleHeights.x;
+    if(scan>=105)slope*=.012*384/1.4;
+    else {
+        slope*=.4+near*relief*1.6;
+        detail+=(fine.x-.5)*.45*near*relief;
+        slope+=(fine.yz-fine.x)*.7*near*relief;
+    }
+    slope*=strength*(1-metal*.6);
+    float hollow=1-near*relief*strength*.5*smoothstep(.02,.3,-detail)*(1-metal*.7);
+    float contrast=scan>=105?.25:(scan<=41?.3:1.7);
+    float gain=max(1+detail*strength*contrast,.1)*hollow;
+    return float4(slope*.95,gain,clamp(rough-detail*strength*(scan<=41?.9:.6),.06,1.));
+}
+float3 stationEmboss(float3 n,float3 across,float3 along,float2 gradient) {
+    float3 a=cross(along,n),b=cross(n,across);
+    float area=dot(across,a);
+    return normalize(n-sign(area)*(a*gradient.x+b*gradient.y)/max(abs(area),.000001));
+}
+float2 stationTileSlope(float3 heights,float2 reach,float2 tile) {
+    return (heights.yz-heights.x)*.012/(reach*tile);
+}
+
+float3 stationCrown(float3 color,float age) {
+    return color*lerp(float3(.62,.78,.55),float3(1.42,1.16,.82),smoothstep(.15,.7,age));
+}
+float3 stationSteel(float3 p,float3 n,float pixel) {
+    float across=p.y-p.x*sign(n.x+.001);
+    float fine=stationNoise(float2(p.z*9,across*2900))-.5;
+    float broad=stationNoise(float2(p.z*3.1+40,across*460))-.5;
+    float lines=fine*(1-smoothstep(.0001,.0004,pixel))+broad*(1-smoothstep(.0008,.003,pixel));
+    float slid=smoothstep(.55,.85,stationNoise(float2(p.z*95,across*4+7)))*smoothstep(.3,.9,n.y);
+    float dull=stationNoise(p.zy*31+p.xx*31);
+    return float3(1+.16*lines+.22*slid-.12*dull,.12*dull+.08*lines-.1*slid,lines*.16);
+}
+float2 stationCoat(float strength,float nv,float vh) {
+    return strength*(.04+.96*pow(1-saturate(float2(nv,vh)),5.));
+}
+float stationCoating(float metal,float rough) {
+    return (1-smoothstep(.3,.4,metal))*(1-smoothstep(.42,.52,rough));
+}
+
 struct DetailInput {
     float3 world : TEXCOORD0;
     float3 normal : TEXCOORD1;
@@ -124,6 +181,11 @@ SamplerState environmentSampler;
 [shader("fragment")]
 float4 surfaceFragment(DetailInput s) : SV_Target {
     float3 n=stationTilt(normalize(s.normal),ddx(s.world),-ddy(s.world),ddx(s.uv),-ddy(s.uv),s.slope);
+    if(s.finish.w>0&&s.finish.w<2){
+        float2 slope=stationTileSlope(s.wear.xyz,max(fwidth(s.uv),1./512.),float2(.295,.59));
+        n=normalize(n-float3(slope.x,0,slope.y));
+    }
+    if(s.finish.w<0)n=stationEmboss(n,ddx(s.world),ddy(s.world),float2(ddx(s.wear.x),ddy(s.wear.x)));
     float4 p=float4(s.world+n*.008,1);
     float3 clip=float3(dot(sunRows[0],p),dot(sunRows[1],p),dot(sunRows[2],p));
     float visibility=stationShadow(clip,n,sunRows[0].xyz,sunRows[1].xyz,sunRows[2].xyz,depthSize,s.position.xy,-1.);
@@ -132,6 +194,15 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
     float4 surface=s.finish.w>0?
         stationPaving(s.albedo,s.finish.x,s.world.x,s.wear.w,grout,s.wear.x,s.wear.y,s.wear.z,float2(1,1)):
         stationPaint(s.albedo,s.finish.x,s.finish.y,s.world.y,s.wear.x,s.wear.y,s.wear.z,s.finish.x);
+    if(s.finish.w==0&&s.finish.z>0){
+        float scan=s.finish.z;
+        float strength=stationWear(scan,s.finish.x,s.finish.y,false);
+        float depth=stationDepth(strength,1,stationRelief(scan),s.finish.y);
+        float4 sampled=stationScan(scan,s.wear.xyz,s.slope,strength,1,s.finish.y,s.finish.x);
+        surface.rgb*=sampled.z;
+        surface.w=sampled.w;
+        n=normalize(n-float3(sampled.x,depth,sampled.y));
+    }
     if(s.finish.w<0){
         float4 decay=stationDecay(s.wear.xyz,s.wear.x,s.wear.y,s.wear.z,s.finish.y,s.world.y,abs(n.y),-s.finish.w);
         surface.rgb=stationRuin(surface.rgb,decay,s.wear.x,s.wear.z,s.wear.w,decay.y*.94,s.albedo,s.slope,-s.finish.w);
@@ -140,11 +211,21 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
         float4 growth=stationGrowth(s.world.x,s.finish.z,s.wear.x,s.wear.y,s.wear.z,s.wear.w);
         surface.w=.9-growth.w*.5;
     }
+    if(s.finish.w==1.5){
+        float3 steel=stationSteel(s.world,n,max(fwidth(s.world.z),fwidth(s.world.y-s.world.x*sign(n.x+.001))));
+        surface.rgb*=steel.x;
+        surface.w+=steel.y;
+        n=normalize(n+cross(float3(0,0,1),n)*steel.z);
+    }
     float3 path=s.world-eyePosition.xyz;
     float3 ray=normalize(path);
     float4 mirror=stationMirror(ray,n,surface.w);
     float3 reflected=environmentMap.SampleLevel(environmentSampler,mirror.xyz,mirror.w*6).rgb;
     float3 base=surface.rgb*(.2+visibility*saturate(dot(sunDirection.xyz,n)));
+    if(s.finish.w==0){
+        float2 coat=stationCoat(stationCoating(s.finish.y,s.finish.x),dot(n,-ray),dot(-ray,normalize(sunDirection.xyz-ray)));
+        base=lerp(base,reflected,coat.x)+visibility*coat.y;
+    }
     bool deep=s.finish.w==3;
     if(deep){
         float2 slope=stationSlope(s.slope.xy,s.wear.xy,s.wear.zw,true);
@@ -157,6 +238,7 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
     if(s.finish.w>=4){
         float kind=s.finish.w-4;
         float thickness=stationThickness(kind,s.uv,s.albedo);
+        if(kind==1)base=stationCrown(base,s.wear.x);
         if(kind==3)base=stationLily(base,s.wear.xy).rgb;
         float3 transmission=stationTransmission(s.albedo,thickness);
         base+=stationLeaf(transmission,thickness,-dot(n,sunDirection.xyz),dot(ray,sunDirection.xyz))*visibility;

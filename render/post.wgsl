@@ -96,8 +96,7 @@ fn occluded(occlusion: texture_2d<f32>, place: vec2f, away: f32, color: vec3f) -
   }
   let found = enlarge(occlusion, 1, place, away, .15, .002, 180).r;
   // Those keep it from corners as well, all but the finest.
-  let open = mix(found, 1., select(0., .75, post.bounces != 0));
-  return color * mix(open, 1., smoothstep(.35, 1., brightness));
+  return stationOccluded_0(color, found, post.bounces != 0);
 }
 
 // Where the last frame drew what is now at `position` in view space.

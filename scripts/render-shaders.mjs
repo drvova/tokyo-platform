@@ -58,4 +58,5 @@ function kernels(name,required){
 }
 
 kernels('environment',['Air','Lobe','Direct','Inside','Falloff','Sky','Agx','Grade','Panorama'])
-kernels('surface',['Shadow','Spiral','Paint','Paving','Grout','Decay','Ruin','Growth','Tilt','Mirror','Water','Shafts','Thickness','Lily','Transmission','Leaf','Slope','Bend','Through','Bed','Glare','Drowned','Scramble','Noise','Cloud','Exposure'])
+kernels('surface',['Shadow','Spiral','Paint','Paving','Grout','Decay','Ruin','Growth','Tilt','Mirror','Water','Shafts','Thickness','Lily','Transmission','Leaf','Slope','Bend','Through','Bed','Glare','Drowned','Scramble','Noise','Cloud','Exposure','Relief','Wear','Depth','Scan','Emboss','TileSlope','Crown','Steel','Coat','Coating'])
+kernels('resolve',['Facing','Ray','Turn','Block','Open','Occluded','Compress','Expand','Cubic','Motion','Temporal','Crisp'])

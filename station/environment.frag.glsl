@@ -2,7 +2,11 @@ precision highp float;
 precision highp sampler3D;
 in vec3 world, direction, albedo;
 in vec2 st;
-uniform sampler2D picture;
+uniform sampler2D picture,tiles;
+uniform highp sampler2DArray scans;
+uniform vec3 offset;
+flat in float scan;
+flat in int distant;
 uniform sampler3D probes;
 uniform sampler2D normalMap,roughMap,asphalt,marks;
 uniform sampler2D erosion,banks,mud,rust;
@@ -19,7 +23,8 @@ in vec3 finish;
 uniform vec2 viewport;
 uniform int tile;
 uniform bool reflectionPass;
-uniform float plant,cutoff,time;
+uniform float plant,cutoff,time,strength;
+uniform bool crown,steel,measured;
 uniform float clipHeight;
 uniform sampler2D panorama,moss;
 uniform vec4 lamps[72];
@@ -79,20 +84,106 @@ vec3 skyColor(vec3 ray){
   return stationSky_0(ray,sun,textureLod(panorama,uv,0.).rgb,summer);
 }
 
+vec4 seeded(vec2 cell){
+  return fract(stationScramble_0(cell+2026.)*vec4(.9999,57.31,911.7,7919.3));
+}
+vec2 sculptAt(vec2 grid,vec2 dx,vec2 dy){
+  vec4 own=seeded(floor(grid));
+  float pick=floor(own.x*16.);
+  vec2 corner=vec2(mod(pick,4.),floor(pick/4.));
+  vec2 turn=sign(own.yz-.5);
+  vec2 at=(corner+(fract(grid)-.5)*turn+.5)*.25;
+  return textureGrad(tiles,at,dx*turn*.25,dy*turn*.25).rg*vec2(mix(.94,1.,own.w),1);
+}
+float heightAt(vec2 uv,vec2 dx,vec2 dy,float layer,int channel,vec4 shifts,float share){
+  float a=0.,b=0.;
+  if(share<1.)a=textureGrad(scans,vec3(uv+shifts.xy,layer),dx,dy)[channel];
+  if(share>0.)b=textureGrad(scans,vec3(uv+shifts.zw,layer),dx,dy)[channel];
+  return mix(a,b,share);
+}
+float scanned(inout vec3 color,inout vec3 n,inout float roughness){
+  vec3 at=world-offset;
+  bool flatFace=abs(n.y)>.62;
+  vec3 right=abs(n.x)>.7&&!flatFace?vec3(0,0,1):vec3(1,0,0);
+  vec3 up=flatFace?vec3(0,0,1):vec3(0,1,0);
+  vec2 uv=vec2(dot(at,right),dot(at,up))/1.4;
+  vec2 dx=dFdx(uv),dy=dFdy(uv);
+  vec2 place=at.xz+at.y*vec2(.37,-.61)+scan*vec2(17.3,5.9)+2026.;
+  float patchId=stationNoise_0(place*.8)*7.;
+  vec4 shifts=vec4(seeded(vec2(floor(patchId),scan)).xy,seeded(vec2(floor(patchId)+1.,scan)).xy);
+  float share=smoothstep(.35,.65,fract(patchId));
+  float kind=summer&&scan>=107.&&scan<=108.?scan+2.:scan;
+  float layer=floor((kind-1.)*.5);
+  int channel=int(kind-1.)%2;
+  float nearView=reflectionPass?0.:1.-smoothstep(.0025,.01,min(length(dx),length(dy))*1.4);
+  float strength=(painted?stationWear_0(scan,finish.x,finish.y,summer):.8)*(.975+.425*sin(patchId*1.7+scan));
+  float depth=stationDepth_0(strength,nearView,stationRelief_0(kind),finish.y);
+  float light=1.;
+  if(depth>.0004){
+    vec3 toEye=normalize(eye-world);
+    vec2 ray=-vec2(dot(toEye,right),dot(toEye,up))*depth/(1.4*max(dot(toEye,n),.3));
+    float above=1.-heightAt(uv,dx,dy,layer,channel,shifts,share);
+    float hit=0.;
+    for(int i=1;i<=10;i++){
+      float t=float(i)*.1;
+      float below=1.-heightAt(uv+ray*t,dx,dy,layer,channel,shifts,share)-t;
+      if(below<=0.){hit=t-.1*below/min(below-above,-.0001);break;}
+      above=below;
+    }
+    uv+=ray*hit;
+    if(kind>=105.){
+      vec2 rise=vec2(dot(sun,right),dot(sun,up))*depth/(1.4*max(dot(sun,n),.1));
+      float most=0.;
+      for(int i=0;i<6;i++){
+        float climb=hit*(float(i)+.5)/6.;
+        most=max(most,heightAt(uv+rise*climb,dx,dy,layer,channel,shifts,share)-(1.-hit)-climb);
+      }
+      light=1.-nearView*smoothstep(.02,.12,most);
+    }
+  }
+  vec3 heights,fine=vec3(.5);
+  for(int i=0;i<3;i++){
+    vec2 stepUV=vec2(i==1?1.:0.,i==2?1.:0.)/384.;
+    heights[i]=heightAt(uv+stepUV,dx,dy,layer,channel,shifts,share);
+    if(kind<105.&&nearView>0.)fine[i]=textureGrad(scans,vec3(uv*4.3+stepUV,layer),dx*4.3,dy*4.3)[1-channel];
+  }
+  vec4 relief=stationScan_0(kind,heights,fine,strength,nearView,finish.y,roughness);
+  n=normalize(n-right*relief.x-up*relief.y);
+  color*=relief.z;
+  roughness=relief.w;
+  return light;
+}
+
 void main(){
   if(skyPass){
     pixel=vec4(encode(skyColor(normalize(direction))),1);
     return;
   }
   if(reflectionPass&&world.y<clipHeight)discard;
-  vec4 tex=texture(picture,st);
+  vec4 tex=distant!=0?vec4(1):texture(picture,st);
   if(tex.a<=cutoff)discard;
-  vec3 n=normalize(direction)*(gl_FrontFacing?1.:-1.);
+  vec3 n=normalize(direction)*(gl_FrontFacing||distant!=0?1.:-1.);
   vec3 path=world-eye;
   vec3 color=albedo*tint.rgb*pow(tex.rgb,vec3(2.2));
   vec3 geometric=n;
-  float roughness=finish.x;
-  if(plant==3.){
+  float roughness=distant!=0?.8:finish.x;
+  if(crown)color=stationCrown_0(color,texture(erosion,world.xz*.047+world.yy*.031).r);
+  if(steel){
+    float across=world.y-world.x*sign(n.x+.001);
+    vec3 brushed=stationSteel_0(world,n,max(fwidth(world.z),fwidth(across)));
+    color*=brushed.x;
+    roughness+=brushed.y;
+    n=normalize(n+cross(vec3(0,0,1),n)*brushed.z);
+  }
+  if(tile==0&&strength>0.){
+    vec2 tilt=texture(normalMap,st).xy*2.-1.;
+    vec3 slope=vec3(tilt*strength,sqrt(max(.001,1.-dot(tilt,tilt))));
+    n=stationTilt_0(n,dFdx(world),dFdy(world),dFdx(st),dFdy(st),slope);
+  }
+  if(tile==0&&measured)roughness*=texture(roughMap,st).g;
+  float reliefLight=1.;
+  if(scan>0.&&plant<0.&&tile==0)reliefLight=scanned(color,n,roughness);
+  if(plant==3.&&distant==0){
     vec4 lily=stationLily_0(color,texture(erosion,world.xz*4.47).rb);
     color=lily.rgb;
     roughness=lily.a;
@@ -109,7 +200,13 @@ void main(){
     roughness=worn.a;
   }
   if(tile!=0){
-    vec2 grid=world.xz/(tile==1?vec2(.295,.59):vec2(.32,.45));
+    vec2 span=tile==1?vec2(.295,.59):vec2(.32,.45);
+    vec2 grid=world.xz/span;
+    vec2 gx=dFdx(grid),gy=dFdy(grid);
+    vec2 sculpt=sculptAt(grid,gx,gy);
+    vec2 reach=max(vec2(1./512.),max(abs(gx),abs(gy)));
+    vec3 heights=vec3(sculpt.x,sculptAt(grid+vec2(reach.x,0),gx,gy).x,sculptAt(grid+vec2(0,reach.y),gx,gy).x);
+    vec2 tilt=stationTileSlope_0(heights,reach,span);
     float grout=stationGrout_0(grid,fwidth(grid));
     vec2 cell=floor(grid);
     float variation=fract(fract(dot(cell,vec2(.06711,.5306)))*52.982);
@@ -121,13 +218,14 @@ void main(){
     vec2 slope=textureGrad(normalMap,uv,dx,dy).xy*2.-1.;
     vec3 bump=vec3(slope*(tile==1?.6:.74),sqrt(max(.001,1.-dot(slope,slope))));
     n=stationTilt_0(n,dFdx(world),dFdy(world),dx,dy,bump);
+    n=normalize(n-vec3(tilt.x,0,tilt.y));
     float pits=pow(textureGrad(asphalt,world.xz*.525+castFrom,dFdx(world.xz)*.525,dFdy(world.xz)*.525).g,2.2);
     float dirt=pow(texture(asphalt,world.xz*.089).g,2.2);
     float scuffs=texture(marks,world.xz*.126).r;
     color=tint.rgb*pow(textureGrad(picture,uv,dx,dy).rgb,vec3(2.2));
     if(tile==2&&!farPlatform)color*=2.35;
     float rough=textureGrad(roughMap,uv,dx,dy).g;
-    vec4 paving=stationPaving_0(color,roughness*rough,world.x,variation,grout,pits,dirt,scuffs,vec2(1.-grout,1.-.5*grout));
+    vec4 paving=stationPaving_0(color,roughness*rough,world.x,variation,grout,pits,dirt,scuffs,sculpt);
     color=paving.rgb;
     roughness=paving.a;
     if(summer){
@@ -142,6 +240,8 @@ void main(){
       vec3 sprigs=pow(texture(moss,world.xz*.39).rgb,vec3(2.2))*vec3(1.08,1.77,.94);
       vec3 soil=mix(mix(sprigs,velvet,.43),earth*vec3(1.25,1.2,1.1),cover.z)*(1.-cover.w*.45);
       color=mix(color*1.27*(.57+detail),soil,cover.x*(1.-cover.y*.81))*(1.-seam*.81);
+      float relief=(grain*.002+detail*.0014+cover.x*(.006+.007*cover.z)+dot(color,vec3(.3,.62,.08))*.006-seam*.011)*(1.-cover.y*.7);
+      if(!reflectionPass)n=stationEmboss_0(n,dFdx(world),dFdy(world),vec2(dFdx(relief),dFdy(relief)));
       roughness=.9-cover.w*.5;
     }
   }
@@ -163,21 +263,36 @@ void main(){
     float bed=smoothstep(.002,.03,min(abs(world.x)-4.25,8.35-abs(world.x)))*step(world.y,-1.07);
     color=mix(worn,stationDrowned_0(world,color,detail,stain,grain,runs,oxide,green),bed);
     roughness=clamp(.66+detail.r*.27-smoothstep(.08,.52,metal)*.14,.47,1.);
+    float relief=grain*.002+detail.r*.0014+decay.y*.00085-seam*.002;
+    if(!reflectionPass)n=stationEmboss_0(n,dFdx(world),dFdy(world),vec2(dFdx(relief),dFdy(relief)));
     metal*=.24*(1.-decay.y);
   }
   float sunlit=(plant>=0.?visibility(world+sun*.011,sun):visibility(world,geometric))*(1.-night);
   if(summer)sunlit*=stationCloud_0(world,sun,time);
-  vec3 incoming=power*sunlit;
+  vec3 incoming=power*sunlit*reliefLight;
   vec3 f0=mix(vec3(.04),color,metal);
   vec3 direct=stationDirect_0(n,-normalize(path),sun,incoming,color*(1.-metal),f0,clamp(roughness,.12,1.),vec2(.8,.05));
-  vec3 lit=direct+color*(probeLight(world,n)*(1.-.45*metal)+finish.z);
+  vec3 bounce=color*probeLight(world,n)*(1.-.45*metal);
+  vec3 lit=direct+bounce+color*finish.z;
+  if(steel)lit=direct+bounce*st.x+color*st.y*vec3(.88,.97,1)*1.5;
   vec3 ray=normalize(path);
   vec4 spec=stationMirror_0(ray,n,roughness);
   vec3 ambient=mix(skyColor(spec.xyz),probeLight(world,n),spec.w);
   float grazing=pow(1.-clamp(dot(-ray,n),0.,1.),5.);
   lit+=ambient*mix(f0,vec3(1),grazing)*(1.-.85*spec.w)*(1.-stationInside_0(world))*.45;
+  if(painted&&!summer&&finish.z==0.){
+    float coat=stationCoating_0(metal,finish.x);
+    if(coat>0.){
+      vec3 halfWay=normalize(sun-ray);
+      float nv=clamp(dot(geometric,-ray),0.,1.);
+      float nl=max(dot(geometric,sun),0.);
+      vec2 layer=stationCoat_0(coat,nv,dot(-ray,halfWay));
+      vec3 shine=skyColor(reflect(ray,geometric))*(1.-.8*stationInside_0(world));
+      lit=mix(lit,shine,layer.x)+incoming*nl*layer.y*stationLobe_0(.2,nl,nv,max(dot(geometric,halfWay),0.));
+    }
+  }
   if(plant>=0.&&!reflectionPass){
-    float thickness=stationThickness_0(plant,st,pow(tex.rgb,vec3(2.2)));
+    float thickness=distant!=0?.95:stationThickness_0(plant,st,pow(tex.rgb,vec3(2.2)));
     vec3 through=stationTransmission_0(color,thickness);
     lit+=incoming*stationLeaf_0(through,thickness,-dot(n,sun),dot(ray,sun));
     lit+=probeLight(world,-n)*through*.46/(summer?1.28:1.);

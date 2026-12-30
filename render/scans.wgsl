@@ -4,18 +4,8 @@ const SCAN_SPAN = 1.4; // Meters until it repeats.
 const SCAN_TEXEL = 1 / 384.;
 const SCAN_FINER = 4.3; // How much smaller the other scan of the layer lies in the first. It never lines up.
 const SCAN_STEPS = 10;
-const SCAN_SCULPTED_DEPTH = .012; // Meters from black to white, by scripts/relief.js.
-// The last scan of Metal, Enamel and Mineral, by scan_counts in model/scans.odin.
-const SCAN_LAST_METAL = 41u;
-const SCAN_LAST_ENAMEL = 63u;
-const SCAN_LAST_MINERAL = 89u;
 // The first of `Sculpt` in model/scans.odin. In 2126 the fifth and sixth take the place of the two before.
 const SCAN_SCULPTED = 105u;
-
-// How far brightness stands for height. Scratches and dust are marks on a smooth surface.
-fn scan_relief(scan: u32) -> f32 {
-  return select(select(1., .35, scan <= SCAN_LAST_ENAMEL), .06, scan <= SCAN_LAST_METAL);
-}
 
 // How a picture that repeats differs from place to place: which two parts of it meet there, how much of
 // the second shows, and how deep it is.
@@ -87,8 +77,8 @@ fn scanned(s: Surface, at: vec3f, kind: u32, full_strength: f32, varies: Variati
   let pixel = min(length(dx), length(dy)) * SCAN_SPAN;
   let near = select(1 - smoothstep(.0025, .01, pixel), 0., is_reflection());
   // Metal is only scratched.
-  let relief = scan_relief(scan);
-  let depth = .011 * strength * near * relief * (1 - .85 * saturate(s.metalness * 1.6));
+  let relief = stationRelief_0(f32(scan));
+  let depth = stationDepth_0(strength, near, relief, s.metalness);
   let to_eye = normalize(frame.eye - s.position);
   // Where the surface is seen from the side, it would smear.
   let rise = max(dot(to_eye, s.geometry_normal), .3);
@@ -117,30 +107,20 @@ fn scanned(s: Surface, at: vec3f, kind: u32, full_strength: f32, varies: Variati
   let here = scan_at(uv, varies, layer, channel, dx, dy);
   let beside = scan_at(uv + texel, varies, layer, channel, dx, dy);
   let over = scan_at(uv + texel.yx, varies, layer, channel, dx, dy);
-  var detail = here - .5;
-  var slope = (vec2f(beside, over) - here) * (.4 + near * relief * 1.6);
-  if (is_sculpted) {
-    slope = (vec2f(beside, over) - here) * SCAN_SCULPTED_DEPTH / (SCAN_SPAN * SCAN_TEXEL);
-  } else if (near > 0) {
+  var finer = vec3f(.5);
+  if (!is_sculpted && near > 0) {
     let fine = uv * SCAN_FINER;
     let fine_dx = dx * SCAN_FINER;
     let fine_dy = dy * SCAN_FINER;
     let fine_here = textureSampleGrad(scans, repeating, fine, layer, fine_dx, fine_dy)[1 - channel];
     let fine_beside = textureSampleGrad(scans, repeating, fine + texel, layer, fine_dx, fine_dy)[1 - channel];
     let fine_over = textureSampleGrad(scans, repeating, fine + texel.yx, layer, fine_dx, fine_dy)[1 - channel];
-    detail += (fine_here - .5) * .45 * near * relief;
-    slope += (vec2f(fine_beside, fine_over) - fine_here) * .7 * near * relief;
+    finer = vec3f(fine_here, fine_beside, fine_over);
   }
-  slope *= strength * (1 - s.metalness * .6);
-  // Little light gets into what lies deep.
-  let hollow = 1 - near * relief * strength * .5 * smoothstep(.02, .3, -detail) * (1 - s.metalness * .7);
-
-  // Scratches and dust show in how a surface shines, and hardly in its color.
-  let is_scratched = scan <= SCAN_LAST_METAL;
-  let color = select(select(1.7, .3, is_scratched), .25, is_sculpted);
+  let relief_sample = stationScan_0(f32(scan), vec3f(here, beside, over), finer, strength, near, s.metalness, s.roughness);
   var out = s;
-  out.color *= max(1 + detail * strength * color, .1) * hollow;
-  out.roughness = clamp(s.roughness - detail * strength * select(.6, .9, is_scratched), .06, 1.);
-  out.normal = normalize(s.normal - (right * slope.x + up * slope.y) * .95);
+  out.color *= relief_sample.z;
+  out.roughness = relief_sample.w;
+  out.normal = normalize(s.normal - right * relief_sample.x - up * relief_sample.y);
   return out;
 }

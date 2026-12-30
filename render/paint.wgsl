@@ -52,8 +52,9 @@ fn coated(s: Surface, sun: vec3f, strength: f32) -> Lit {
     let half_way = normalize(to_eye + frame.sun);
     let nv = saturate(dot(normal, to_eye));
     let nl = saturate(dot(normal, frame.sun));
-    let fresnel = strength * (DIELECTRIC + (1 - DIELECTRIC) * pow(1 - nv, 5.));
-    let glint = strength * (DIELECTRIC + (1 - DIELECTRIC) * pow(1 - saturate(dot(to_eye, half_way)), 5.));
+    let coat = stationCoat_0(strength, nv, dot(to_eye, half_way));
+    let fresnel = coat.x;
+    let glint = coat.y;
     let shine = reflected_light(to_eye, normal, GLOSS) * (1 - .8 * concourse(s.position))
       * seen_shine(s.position, reflect(-to_eye, normal), 1);
     light.key = light.key * (1 - fresnel) + sun * nl * glint * specular_lobe(GLOSS, nl, nv, saturate(dot(normal, half_way)));
@@ -69,15 +70,9 @@ fn hide() {}
 fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let normal = normalize(in.normal) * select(-1., 1., front);
   let plain = Surface(in.position, normal, normal, in.color, in.finish.x, in.finish.y, vec3f());
-  let is_enamel = in.scan > SCAN_LAST_METAL && in.scan <= SCAN_LAST_ENAMEL;
-  let is_plastic = in.scan <= SCAN_LAST_METAL && in.finish.y <= .2;
-  // Coats of paint fill bark and rock until little of them shows.
-  let is_filled = in.scan > SCAN_LAST_ENAMEL && in.scan <= SCAN_LAST_MINERAL;
-  // Steel that hands and cloths keep smooth shows fine scratches, and rough iron all of its wear.
-  let is_smooth = in.scan <= SCAN_LAST_METAL && in.finish.x < .5;
-  let wear = select(select(select(1., .5, is_enamel || is_plastic), .3, is_smooth), .2, is_filled);
+  let wear = stationWear_0(f32(in.scan), in.finish.x, in.finish.y, frame.is_future != 0);
   let varies = varied(in.position - placement.origin, f32(in.scan));
-  let s = scanned(plain, in.position - placement.origin, in.scan, select(wear, 1., frame.is_future != 0), varies);
+  let s = scanned(plain, in.position - placement.origin, in.scan, wear, varies);
   if (frame.is_future != 0) {
     let old = ruined(s, RUINED);
     return seen_surface(shade(old, in.clip), old, in.clip);
@@ -101,7 +96,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
   }
   let worn = Surface(in.position, normal, s.normal, color, roughness, metalness, in.color * in.glow);
   // Plastic and lacquered steel, but not bare metal.
-  let coat = (1 - smoothstep(.3, .4, metalness)) * (1 - smoothstep(.42, .52, in.finish.x)) * f32(in.glow == 0);
+  let coat = stationCoating_0(metalness, in.finish.x) * f32(in.glow == 0);
   let sun = sunlight(worn.position, worn.position + normal * .008, in.clip.xy);
   return seen_surface(leaving(worn, coated(worn, sun, coat)), worn, in.clip);
 }

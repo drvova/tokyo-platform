@@ -8,7 +8,7 @@ import "vendor:wgpu"
 BLOOM_LEVELS :: 5
 
 @(private)
-POST_SHADER :: STATION_SHADER + #load("post.wgsl", string)
+POST_SHADER :: STATION_SHADER + #load("generated/resolve.wgsl", string) + #load("post.wgsl", string)
 
 // Matches `Post` in post.wgsl.
 @(private)

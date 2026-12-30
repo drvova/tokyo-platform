@@ -44,13 +44,8 @@ fn flakes(d: Decay) -> f32 {
 fn embossed(normal: vec3f, position: vec3f, height: f32) -> vec3f {
   let across = dpdx(position);
   let along = dpdy(position);
-  let a = cross(along, normal);
-  let b = cross(normal, across);
-  let area = dot(across, a);
-  if (is_reflection()) {
-    return normal;
-  }
-  return normalize(normal - sign(area) * (a * dpdx(height) + b * dpdy(height)) / max(abs(area), .000001));
+  let bumped = stationEmboss_0(normal, across, along, vec2f(dpdx(height), dpdy(height)));
+  return select(bumped, normal, is_reflection());
 }
 
 // Patches in which photographs that repeat are taken from other places, and how far the first has

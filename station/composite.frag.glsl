@@ -11,6 +11,11 @@ uniform vec2 scale,levels;
 uniform float time,light,night,elapsed;
 uniform bool summer;
 uniform int stage;
+uniform highp sampler2D occlusion,currentFrame,history;
+uniform vec2 jitter,previousScale;
+uniform vec3 previousEye,train;
+uniform mat3 previousCamera;
+uniform bool firstFrame;
 
 float distanceAt(vec2 place){
   return .08/(2.0001-2.*textureLod(sceneDepth,place,0.).r);
@@ -43,6 +48,85 @@ float caustic(vec2 at){
   return a*b*1.8+(a+b)*.54;
 }
 
+vec3 viewPoint(vec2 place){
+  return vec3((place*2.-1.-jitter)/scale,-1)*distanceAt(place);
+}
+vec2 openness(){
+  vec2 size=vec2(textureSize(sceneDepth,0));
+  vec2 stepUV=1./size;
+  vec3 p=viewPoint(uv);
+  if(-p.z>40.)return vec2(1);
+  vec3 normal=stationFacing_0(p-viewPoint(uv-vec2(stepUV.x,0)),viewPoint(uv+vec2(stepUV.x,0))-p,
+                             viewPoint(uv+vec2(0,stepUV.y))-p,p-viewPoint(uv-vec2(0,stepUV.y)));
+  float turn=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.283;
+  vec2 d=vec2(cos(turn),sin(turn));
+  float blocked=0.;
+  for(int i=0;i<18;i++){
+    vec2 offset=stationRay_0(d,float(i),size.y,-p.z);
+    blocked+=stationBlock_0(normal,viewPoint(uv+offset*stepUV)-p);
+    d=stationTurn_0(d);
+  }
+  return vec2(stationOpen_0(blocked,0.),-p.z/40.);
+}
+vec3 dryAt(vec2 place){
+  vec3 color=decode(textureLod(dry,place,0.).rgb);
+  float away=distanceAt(place);
+  if(away>40.)return color;
+  vec2 size=vec2(textureSize(occlusion,0));
+  vec2 coord=place*size-.5;
+  vec2 weights=fract(coord);
+  float sum=0.,total=0.;
+  for(int i=0;i<4;i++){
+    vec2 corner=vec2(i&1,i>>1);
+    vec2 sampleAO=textureLod(occlusion,(floor(coord)+corner+.5)/size,0.).rg;
+    vec2 w=mix(1.-weights,weights,corner);
+    float weight=w.x*w.y/(.15+abs(away-sampleAO.y*40.));
+    sum+=sampleAO.x*weight;
+    total+=weight;
+  }
+  return stationOccluded_0(color,sum/max(total,.00001),false);
+}
+
+// Five bilinear taps reconstruct the previous frame at a subpixel position.
+vec3 remembered(vec2 source,vec2 size){
+  vec2 pos=source*size;
+  vec2 center=floor(pos-.5)+.5;
+  vec2 f=pos-center;
+  vec4 x=stationCubic_0(f.x),y=stationCubic_0(f.y);
+  vec2 middle=vec2(x.y+x.z,y.y+y.z);
+  vec2 mid=(center+vec2(x.z,y.z)/middle)/size;
+  vec2 low=(center-1.)/size,high=(center+1.)/size;
+  vec3 sum=decode(textureLod(history,mid,0.).rgb)*middle.x*middle.y
+    +decode(textureLod(history,vec2(low.x,mid.y),0.).rgb)*x.x*middle.y
+    +decode(textureLod(history,vec2(high.x,mid.y),0.).rgb)*x.w*middle.y
+    +decode(textureLod(history,vec2(mid.x,low.y),0.).rgb)*y.x*middle.x
+    +decode(textureLod(history,vec2(mid.x,high.y),0.).rgb)*y.w*middle.x;
+  return max(sum/(middle.x+middle.y-middle.x*middle.y),vec3(0));
+}
+vec3 temporal(){
+  vec3 color=decode(textureLod(currentFrame,uv,0.).rgb);
+  if(firstFrame)return color;
+  vec2 size=vec2(textureSize(sceneDepth,0));
+  vec3 mean=vec3(0),squares=vec3(0);
+  float nearest=1e9;
+  vec2 followed=uv;
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+    vec2 at=uv+vec2(x,y)/size;
+    float z=distanceAt(at);
+    if(z<nearest){nearest=z;followed=at;}
+    vec3 c=stationCompress_0(decode(textureLod(currentFrame,at,0.).rgb));
+    mean+=c/9.;
+    squares+=c*c/9.;
+  }
+  vec3 world=eye+sight(followed-jitter*.5)*nearest;
+  if(!summer&&abs(world.x-train.x)<1.55&&world.y>-.9&&world.y<3.99&&world.z<train.y&&world.z>train.y-240.)world.z-=train.z;
+  vec3 previous=(world-previousEye)*previousCamera;
+  vec2 motion=stationMotion_0(followed,jitter,vec3(previous.xy*previousScale,previous.z));
+  vec2 source=uv-motion;
+  if(previous.z<=.01||any(greaterThanEqual(abs(source-.5),vec2(.5))))return color;
+  return stationTemporal_0(color,remembered(source,size),mean,squares,motion*size);
+}
+
 vec3 water(vec3 base,vec3 delta){
   vec3 bottom=eye+delta;
   bool hall=bottom.y<levels.y&&bottom.x> -5.7&&bottom.x<3.8&&bottom.z> -38.5&&bottom.z< -16.;
@@ -73,7 +157,7 @@ vec3 water(vec3 base,vec3 delta){
     // Reject foreground rails and silhouettes that the bent ray cannot reach.
     if(all(lessThan(abs(there-.5),vec2(.499)))&&bed.y<level&&abs(bed.x)<=8.36){
       bottom=bed;
-      base=decode(textureLod(dry,there,0.).rgb);
+      base=dryAt(there);
     }
     float depth=clamp(level-bottom.y,0.,2.);
     float gathered=min(2.6,caustic(bottom.xz+sun.xz*depth*.72)*1.43);
@@ -112,6 +196,10 @@ vec4 metered(){
   return vec4(vec3(exposure*.5),1.-exp(-1.5*clamp(elapsed,0.,.5)));
 }
 
+float toned(vec2 place){
+  float y=max(.0001,dot(decode(textureLod(history,place,0.).rgb),vec3(.2126,.7152,.0722)));
+  return y/(1.+y);
+}
 void main(){
   if(stage==1){
     pixel=metered();
@@ -129,7 +217,7 @@ void main(){
     gl_FragDepth=1.;
     return;
   }
-  vec3 delta=sight(uv)*distanceAt(uv);
+  vec3 delta=sight(uv-jitter*.5)*distanceAt(uv);
   if(stage==3){
     vec3 ray=normalize(delta);
     float reach=min(39.,length(delta));
@@ -141,8 +229,25 @@ void main(){
     gl_FragDepth=1.;
     return;
   }
-  vec3 color=decode(textureLod(dry,uv,0.).rgb);
-  if(summer)color=water(color,delta);
+  if(stage==4){
+    pixel=vec4(openness(),0,1);
+    gl_FragDepth=1.;
+    return;
+  }
+  if(stage==5||stage==6){
+    vec3 resolved;
+    if(stage==5){
+      resolved=dryAt(uv);
+      if(summer)resolved=water(resolved,delta);
+    }else resolved=temporal();
+    pixel=vec4(resolved/(1.+resolved),1);
+    gl_FragDepth=1.;
+    return;
+  }
+  vec3 color=decode(textureLod(history,uv,0.).rgb);
+  vec2 texel=1./vec2(textureSize(history,0));
+  vec4 around=vec4(toned(uv+vec2(texel.x,0)),toned(uv-vec2(texel.x,0)),toned(uv+vec2(0,texel.y)),toned(uv-vec2(0,texel.y)));
+  color*=stationCrisp_0(toned(uv),around);
   vec3 air=decode(textureLod(shafts,uv,0.).rgb);
   vec3 glow=textureLod(bloom,uv,0.).rgb*.25+textureLod(bloom,uv,1.).rgb*.23
     +textureLod(bloom,uv,2.).rgb*.22+textureLod(bloom,uv,3.).rgb*.3+textureLod(bloom,uv,4.).rgb*.35;

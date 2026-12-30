@@ -282,7 +282,7 @@ fn leaves(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4
   var s = surface(in, plain(in.uv), base, front);
   // No two sprays are as old, or see as much of the sun.
   let age = textureSample(erosion, tiled, in.position.xz * .047 + in.position.yy * .031).r;
-  s.color *= mix(vec3f(.62, .78, .55), vec3f(1.42, 1.16, .82), smoothstep(.15, .7, age));
+  s.color = stationCrown_0(s.color, age);
   let color = shade_leaf(s, stationThickness_0(1., in.uv, base.rgb), 0, in.clip);
   if (base.a <= finish.cutoff) {
     discard;
@@ -299,15 +299,10 @@ fn steel(in: Varyings) -> @location(0) vec4f {
   let along = in.position.z;
   let across = in.position.y - in.position.x * sign(normal.x + .001); // Down the ramp and the walls.
   let pixel = max(fwidth(along), fwidth(across));
-  let fine = speckle(vec2f(along * 9, across * 2900)) - .5;
-  let broad = speckle(vec2f(along * 3.1 + 40, across * 460)) - .5;
-  let lines = fine * (1 - smoothstep(.0001, .0004, pixel)) + broad * (1 - smoothstep(.0008, .003, pixel));
-  let slid = smoothstep(.55, .85, speckle(vec2f(along * 95, across * 4 + 7))) * smoothstep(.3, .9, normal.y);
-  let dull = speckle(in.position.zy * 31 + in.position.xx * 31);
-
-  var s = Surface(in.position, normal, normal, finish.tint * (1 + .16 * lines + .22 * slid - .12 * dull),
-    finish.roughness + .12 * dull + .08 * lines - .1 * slid, finish.metalness, vec3f());
-  s.normal = normalize(normal + cross(vec3f(0, 0, 1), normal) * lines * .16);
+  let brushed = stationSteel_0(in.position, normal, pixel);
+  var s = Surface(in.position, normal, normal, finish.tint * brushed.x,
+    finish.roughness + brushed.y, finish.metalness, vec3f());
+  s.normal = normalize(normal + cross(vec3f(0, 0, 1), normal) * brushed.z);
   if (finish.wear != 0) {
     s = ruined(s, RUINED);
   }

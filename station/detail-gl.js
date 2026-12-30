@@ -1,0 +1,101 @@
+// BC5 stores two independent 4x4 blocks of interpolated bytes. WebGL 2 has no
+// core BC5 array format, so expand each layer once while Wasm owns the source.
+function unpack(blocks,width,height){
+  const pixels=new Uint8Array(width*height*2)
+  const palette=new Uint8Array(8)
+  let at=0
+  for(let y=0;y<height;y+=4)for(let x=0;x<width;x+=4)for(let c=0;c<2;c++){
+    const a=blocks[at++],b=blocks[at++],steps=a>b?7:5
+    palette[0]=a
+    palette[1]=b
+    palette[6]=0
+    palette[7]=255
+    for(let k=1;k<steps;k++)palette[k+1]=Math.round((a*(steps-k)+b*k)/steps)
+    for(let row=0;row<4;row+=2){
+      let bits=blocks[at++]|(blocks[at++]<<8)|(blocks[at++]<<16)
+      for(let i=0;i<8;i++,bits>>>=3){
+        const index=(y+row+(i>>2))*width+x+(i&3)
+        pixels[index*2+c]=palette[bits&7]
+      }
+    }
+  }
+  return pixels
+}
+
+export function detailsGL(gl,batches,white){
+  const scans=gl.createTexture(),tiles=gl.createTexture()
+  window.stationRelief=(array,blocks,w,h,layers)=>{
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
+    const target=array?gl.TEXTURE_2D_ARRAY:gl.TEXTURE_2D
+    gl.bindTexture(target,array?scans:tiles)
+    if(array){
+      gl.texStorage3D(target,6,gl.RG8,w,h,layers)
+      for(let i=0;i<layers;i++){
+        const data=unpack(blocks.subarray(i*w*h,(i+1)*w*h),w,h)
+        gl.texSubImage3D(target,0,0,0,i,w,h,1,gl.RG,gl.UNSIGNED_BYTE,data)
+      }
+    }else gl.texImage2D(target,0,gl.RG8,w,h,0,gl.RG,gl.UNSIGNED_BYTE,unpack(blocks,w,h))
+    gl.generateMipmap(target)
+    gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
+  }
+  function upload(target,data){
+    const buffer=gl.createBuffer()
+    gl.bindBuffer(target,buffer)
+    gl.bufferData(target,data,gl.STATIC_DRAW)
+    return buffer
+  }
+  function attribute(slot,size,type,stride,at,instance=false){
+    gl.enableVertexAttribArray(slot)
+    gl.vertexAttribPointer(slot,size,type,type===gl.BYTE,stride,at)
+    if(instance)gl.vertexAttribDivisor(slot,1)
+  }
+  window.stationStuds=(positions,normals,indices,matrices,tint,rough,metal,ruins)=>{
+    const vao=gl.createVertexArray()
+    gl.bindVertexArray(vao)
+    upload(gl.ARRAY_BUFFER,positions)
+    attribute(0,3,gl.FLOAT,0,0)
+    upload(gl.ARRAY_BUFFER,normals)
+    attribute(1,3,gl.FLOAT,0,0)
+    upload(gl.ELEMENT_ARRAY_BUFFER,indices)
+    upload(gl.ARRAY_BUFFER,matrices)
+    for(let i=0;i<4;i++)attribute(5+i,4,gl.FLOAT,64,i*16,true)
+    batches.push({vao,ruins,count:indices.length/4,instances:matrices.length/16,tint:[...tint,1],
+      finish:[rough,metal,0],texture:white,wear:ruins?1:0,casts:true,plant:-1,tile:0,painted:true,cutoff:0})
+  }
+  const groups=[]
+  let pending
+  window.stationLeaves=data=>{
+    const vao=gl.createVertexArray()
+    gl.bindVertexArray(vao)
+    pending={vao,buffer:upload(gl.ARRAY_BUFFER,data)}
+    groups.push(pending)
+  }
+  window.stationRanges=(i,near,far)=>{
+    groups[i].near=near
+    groups[i].far=far
+  }
+  return {
+    scans,tiles,
+    take(){
+      const group=pending
+      pending=null
+      return group
+    },
+    draw(group){
+      const {near,far}=group
+      for(let i=0;i<near.length;i+=2)gl.drawElements(gl.TRIANGLES,near[i+1],gl.UNSIGNED_INT,near[i]*4)
+      if(!far.length)return
+      gl.bindVertexArray(group.vao)
+      gl.bindBuffer(gl.ARRAY_BUFFER,group.buffer)
+      // Plant_Cell has a 24-byte stride. WebGL lacks a base-instance argument.
+      for(let i=0;i<far.length;i+=2){
+        const start=far[i]*24
+        attribute(0,3,gl.FLOAT,24,start,true)
+        attribute(2,4,gl.HALF_FLOAT,24,start+12,true)
+        attribute(1,4,gl.BYTE,24,start+20,true)
+        gl.drawArraysInstanced(gl.TRIANGLES,0,6,far[i+1])
+      }
+    }
+  }
+}
