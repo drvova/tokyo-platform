@@ -39,6 +39,8 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 			at += run.vertices
 		}
 	}
+	kind, plant := plant_kind(m)
+	foliage := f64(kind) if plant || m.look == .Crown else -1.0
 	tint := m.tint
 	if len(colors) > 0 {
 		tint = {1, 1, 1}
@@ -49,7 +51,7 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 	         f64(uintptr(raw_data(mesh.uvs))), f64(uintptr(raw_data(mesh.indices))), f64(len(mesh.indices)),
 	         texture, string(file), tint.r, tint.g, tint.b, m.opacity if m.transparent else 1.0, m.decal, m.roughness, m.metalness, m.glow,
 	         f64(uintptr(raw_data(finishes))), m.cutoff, m.look == .Floor, m.look == .Edge, m.two_sided,
-	         f64(material_wear(m, body)), !m.transparent && m.look != .River_Grass)
+	         f64(material_wear(m, body)), !m.transparent && m.look != .River_Grass, foliage)
 }
 
 webgl_init :: proc(ready: proc(), failed: proc()) {
@@ -60,9 +62,9 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 	defer delete(scuffs)
 	web.call(web.global, "stationWear", banks, BANK_WIDTH, BANK_LENGTH, erosion, art.EROSION_SIZE, scuffs, art.SCUFFS_SIZE)
 	art.forget()
-	pools := flooded_pools()
-	defer delete(pools)
-	web.call(web.global, "stationPools", slice.reinterpret([]f32, pools), f64(TRACK_LEVEL), f64(HALL_LEVEL))
+	waves := wave_texels()
+	defer delete(waves)
+	web.call(web.global, "stationWater", slice.to_bytes(waves), WAVE_SIZE, f64(TRACK_LEVEL), f64(HALL_LEVEL))
 	gl := web.get(web.global, "avatarGL")
 	web.call(gl, "flyMesh", #load("fly.bin", []byte))
 	web.call(gl, "flyMesh", #load("zipper.bin", []byte))

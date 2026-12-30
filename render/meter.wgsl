@@ -5,10 +5,6 @@
 
 const ACROSS = 16;
 const UP = 10;
-// Log-average brightness of the platform in each year, for which the grades of film.wgsl are made.
-const USUAL = vec2f(-2.7, -3.5);
-// The eye gives way only so far, so that the dark stays dark.
-const STRENGTH = .35;
 const PER_SECOND = 1.5;
 
 @fragment
@@ -23,8 +19,6 @@ fn fragment() -> @location(0) vec4f {
     sum += log2(clamp(light, .002, 8.)) * weight;
     weights += weight;
   }
-  let gap = USUAL[frame.is_future] - sum / weights;
-  // The eclipse is meant to be dark.
-  let exposure = exp2(clamp(gap * STRENGTH, -.5, .7) * (1 - frame.night));
+  let exposure = stationExposure_0(sum / weights, frame.is_future != 0, frame.night);
   return vec4f(vec3f(exposure), 1 - exp(-PER_SECOND * clamp(post.elapsed, 0., .5)));
 }

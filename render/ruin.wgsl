@@ -148,7 +148,7 @@ fn ruined(s: Surface, wear: u32) -> Surface {
   var out = s;
   out.color = color;
   if (bed > 0) {
-    out.color = mix(color, drowned(s, d, oxide, green), bed);
+    out.color = mix(color, stationDrowned_0(s.position, s.color, d.detail, d.stain, d.grain, d.runs, oxide, green), bed);
   }
   out.roughness = clamp(.66 + d.detail.r * .27 - solid * .14, .47, 1.);
   out.metalness *= .24 * (1 - d.state.y);
@@ -160,19 +160,4 @@ fn ruined(s: Surface, wear: u32) -> Surface {
 fn track_bed(position: vec3f) -> f32 {
   let x = abs(position.x);
   return smoothstep(.002, .03, min(x - 4.25, 8.35 - x)) * step(position.y, -1.07);
-}
-
-// The track bed keeps its scanned gravel under the water, with rusty rails, streaked
-// ties, and algae between the stones.
-fn drowned(s: Surface, d: Decay, oxide: vec3f, green: vec3f) -> vec3f {
-  let from_center = abs(abs(s.position.x) - 5.99);
-  if (abs(from_center - .5675) < .083 && s.position.y > -1.27) {
-    let steel = mix(vec3f(.17, .062, .019), vec3f(.51, .24, .078), d.detail.r * .66 + d.detail.b * .24);
-    return mix(steel, oxide, .48) * (.74 + d.grain + d.stain * .24);
-  }
-  let algae = smoothstep(.54, .87, d.detail.r * .66 + d.stain * .41 + d.grain * .22);
-  let is_tie = step(abs(fract(s.position.z / .625) - .5), .199) * step(from_center, 1.045);
-  let stone = s.color * vec3f(1.47, 1.34, 1.14);
-  let timber = mix(s.color * vec3f(1.37, 1.01, .76), oxide, .18) * (.58 + d.runs * .66 + d.detail.b * .16);
-  return mix(mix(stone, timber, is_tie), green * vec3f(.84, 1.17, .71), algae * .72);
 }

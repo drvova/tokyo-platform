@@ -12,16 +12,15 @@ uniform bool castsShadow,painted;
 uniform mat4 avatarProjection;
 uniform mat4 sunMatrix;
 uniform vec3 sun, power, eye, fogColor, glow;
-uniform float density, fall, light, night;
+uniform float density, fall, night;
 uniform bool summer, skyPass;
 uniform vec4 tint;
 in vec3 finish;
 uniform vec2 viewport;
 uniform int tile;
-uniform bool water, reflectionPass;
+uniform bool reflectionPass;
+uniform float plant,cutoff,time;
 uniform float clipHeight;
-uniform sampler2D mirror;
-uniform float time;
 uniform sampler2D panorama,moss;
 uniform vec4 lamps[72];
 out vec4 pixel;
@@ -70,12 +69,9 @@ float visibility(vec3 p, vec3 n){
   return playerShadow(p)*stationShadow_0(q,n,axes[0],axes[1],axes[2],vec2(textureSize(shadow,0)),pixel,1.);
 }
 
-vec3 expose(vec3 color){
-  // Store bounded radiance in the reflection target. Grade only the final composite.
-  if(reflectionPass)return color/(1.+color);
-  vec2 lens=2.*gl_FragCoord.xy/viewport-1.;
-  vec3 tone=stationGrade_0(color*light,dot(lens,lens),summer).xyz;
-  return pow(tone,vec3(1./2.2));
+// Both the dry scene and mirrors store bounded radiance until the final composite.
+vec3 encode(vec3 color){
+  return color/(1.+color);
 }
 
 vec3 skyColor(vec3 ray){
@@ -83,42 +79,24 @@ vec3 skyColor(vec3 ray){
   return stationSky_0(ray,sun,textureLod(panorama,uv,0.).rgb,summer);
 }
 
-vec3 reflectedScene(vec2 uv){
-  vec3 encoded=textureLod(mirror,uv,0.).rgb;
-  return encoded/max(1.-encoded,vec3(.01));
-}
-
 void main(){
   if(skyPass){
-    pixel=vec4(expose(skyColor(normalize(direction))),1);
+    pixel=vec4(encode(skyColor(normalize(direction))),1);
     return;
   }
   if(reflectionPass&&world.y<clipHeight)discard;
-  if(water){
-    vec2 wave=sin(world.xz*vec2(8.,16.)+time)+cos(world.zx*13.-time*.7);
-    vec3 n=normalize(vec3(wave.x*.03,1.,wave.y*.02));
-    vec3 ray=normalize(world-eye);
-    vec3 reflected=reflectedScene(gl_FragCoord.xy/viewport+wave*.008);
-    float sunlit=visibility(world,vec3(0,1,0));
-    float stain=texture(erosion,world.xz*.123).r;
-    vec3 cloud=mix(vec3(.86,1.17,.83),vec3(.81,.82,1.17),stain);
-    vec3 pool=mix(vec3(.009,.153,.205),vec3(.016,.47,.54),sunlit)*cloud*.74;
-    // Approximate transmission through the water column over the already drawn bed.
-    float depth=world.y< -1.?.16:.69;
-    float clear=exp(-.28*depth/max(-refract(ray,n,.751).y,.3));
-    float fresnel=.024+pow(1.-clamp(dot(n,-ray),0.,1.),4.7)*.957;
-    vec3 waterColor=stationWater_0(pool,reflected,ray,n,sun,sunlit,1.,true,length(world-eye),fogColor);
-    pixel=vec4(expose(waterColor),1.-clear*(1.-min(.94,.047+fresnel*.86)));
-    return;
-  }
   vec4 tex=texture(picture,st);
-  if(tex.a<.35)discard;
+  if(tex.a<=cutoff)discard;
   vec3 n=normalize(direction)*(gl_FrontFacing?1.:-1.);
   vec3 path=world-eye;
   vec3 color=albedo*tint.rgb*pow(tex.rgb,vec3(2.2));
   vec3 geometric=n;
   float roughness=finish.x;
-  float wet=0.;
+  if(plant==3.){
+    vec4 lily=stationLily_0(color,texture(erosion,world.xz*4.47).rb);
+    color=lily.rgb;
+    roughness=lily.a;
+  }
   float metal=finish.y;
   if(painted&&!summer&&finish.z==0.){
     vec3 facing=abs(n);
@@ -133,23 +111,27 @@ void main(){
   if(tile!=0){
     vec2 grid=world.xz/(tile==1?vec2(.295,.59):vec2(.32,.45));
     float grout=stationGrout_0(grid,fwidth(grid));
-    float variation=fract(sin(dot(floor(grid),vec2(12.9898,78.233)))*43758.5453);
-    vec2 uv=st+vec2(variation,fract(variation*11.));
-    vec2 dx=dFdx(st),dy=dFdy(st);
+    vec2 cell=floor(grid);
+    float variation=fract(fract(dot(cell,vec2(.06711,.5306)))*52.982);
+    vec2 castFrom=fract(stationScramble_0(cell+2026.)*vec2(911.7,7919.3));
+    bool farPlatform=world.x< -8.35;
+    vec2 ground=vec2(world.x+(farPlatform?12.075:0.),-world.z)/(farPlatform?2.94:(tile==1?3.54:2.32));
+    vec2 uv=ground+castFrom;
+    vec2 dx=dFdx(ground),dy=dFdy(ground);
     vec2 slope=textureGrad(normalMap,uv,dx,dy).xy*2.-1.;
     vec3 bump=vec3(slope*(tile==1?.6:.74),sqrt(max(.001,1.-dot(slope,slope))));
     n=stationTilt_0(n,dFdx(world),dFdy(world),dx,dy,bump);
-    float pits=pow(texture(asphalt,world.xz*.525).g,2.2);
+    float pits=pow(textureGrad(asphalt,world.xz*.525+castFrom,dFdx(world.xz)*.525,dFdy(world.xz)*.525).g,2.2);
     float dirt=pow(texture(asphalt,world.xz*.089).g,2.2);
     float scuffs=texture(marks,world.xz*.126).r;
     color=tint.rgb*pow(textureGrad(picture,uv,dx,dy).rgb,vec3(2.2));
+    if(tile==2&&!farPlatform)color*=2.35;
     float rough=textureGrad(roughMap,uv,dx,dy).g;
     vec4 paving=stationPaving_0(color,roughness*rough,world.x,variation,grout,pits,dirt,scuffs,vec2(1.-grout,1.-.5*grout));
     color=paving.rgb;
     roughness=paving.a;
     if(summer){
       float margin=all(lessThanEqual(abs(world.xz),vec2(4.25,54.)))?(textureLod(banks,world.xz/vec2(8.5,108.)+.5,0.).r-.5)*1.244:-.62;
-      wet=smoothstep(-.018,.026,margin);
       float stain=texture(erosion,world.xz*.143).r;
       float detail=texture(erosion,world.xz*.851).r;
       float grain=pow(texture(asphalt,world.xz*.7).r,2.2);
@@ -163,7 +145,7 @@ void main(){
       roughness=.9-cover.w*.5;
     }
   }
-  if(wear>0.&&tile==0&&finish.z==0.){
+  if(plant<0.&&wear>0.&&tile==0&&finish.z==0.){
     vec3 facing=abs(geometric);
     vec2 wall=(facing.x>.7?world.zy:world.xy)*vec2(1,-1);
     vec2 at=facing.y>.68?world.xz:wall;
@@ -176,11 +158,15 @@ void main(){
     vec3 oxide=pow(texture(rust,at*vec2(.445,.42)).rgb,vec3(2.2));
     vec3 velvet=vec3(.098,.233,.019)*(.26+detail.r*.85+grain*2.24);
     vec3 sprigs=pow(texture(moss,at*.39).rgb,vec3(2.2))*vec3(1.08,1.77,.94);
-    color=stationRuin_0(color,decay,detail.r,grain,seam,decay.y*.94,oxide,mix(sprigs,velvet,.43),wear);
+    vec3 green=mix(sprigs,velvet,.43);
+    vec3 worn=stationRuin_0(color,decay,detail.r,grain,seam,decay.y*.94,oxide,green,wear);
+    float bed=smoothstep(.002,.03,min(abs(world.x)-4.25,8.35-abs(world.x)))*step(world.y,-1.07);
+    color=mix(worn,stationDrowned_0(world,color,detail,stain,grain,runs,oxide,green),bed);
     roughness=clamp(.66+detail.r*.27-smoothstep(.08,.52,metal)*.14,.47,1.);
     metal*=.24*(1.-decay.y);
   }
-  float sunlit=visibility(world,geometric)*(1.-night);
+  float sunlit=(plant>=0.?visibility(world+sun*.011,sun):visibility(world,geometric))*(1.-night);
+  if(summer)sunlit*=stationCloud_0(world,sun,time);
   vec3 incoming=power*sunlit;
   vec3 f0=mix(vec3(.04),color,metal);
   vec3 direct=stationDirect_0(n,-normalize(path),sun,incoming,color*(1.-metal),f0,clamp(roughness,.12,1.),vec2(.8,.05));
@@ -190,14 +176,13 @@ void main(){
   vec3 ambient=mix(skyColor(spec.xyz),probeLight(world,n),spec.w);
   float grazing=pow(1.-clamp(dot(-ray,n),0.,1.),5.);
   lit+=ambient*mix(f0,vec3(1),grazing)*(1.-.85*spec.w)*(1.-stationInside_0(world))*.45;
-  if(wet>0.&&!reflectionPass){
-    vec3 reflected=reflectedScene(gl_FragCoord.xy/viewport+n.xz*.015);
-    lit=stationWater_0(lit,reflected,ray,n,sun,sunlit,wet,false,length(path),fogColor);
+  if(plant>=0.&&!reflectionPass){
+    float thickness=stationThickness_0(plant,st,pow(tex.rgb,vec3(2.2)));
+    vec3 through=stationTransmission_0(color,thickness);
+    lit+=incoming*stationLeaf_0(through,thickness,-dot(n,sun),dot(ray,sun));
+    lit+=probeLight(world,-n)*through*.46/(summer?1.28:1.);
   }
   vec4 air=stationAir_0(path,eye.y,sun,density,fall);
-  if(!summer)lit+=color*vec3(.078,.044,.018);
   vec3 radiance=mix(fogColor+glow*air.w,lit,air.xyz);
-  float halo=pow(max(0.,dot(normalize(path),sun)),12.);
-  if(!summer)radiance+=vec3(.105,.058,.026)*halo*(1.-night);
-  pixel=vec4(expose(radiance),tex.a*tint.a);
+  pixel=vec4(encode(radiance),plant>=0.?1.:tex.a*tint.a);
 }

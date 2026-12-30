@@ -224,27 +224,17 @@ cast_shadow :: proc(mesh: model.Mesh) {
 @(private="file")
 add_mesh :: proc(b: ^Builder, mesh: ^model.Mesh, body: Body) {
 	material := mesh.material
-	kind: Plant_Kind
-	switch material.look {
-	case .Floor, .Edge:
-		return // pavings.odin draws these.
-	case .Plain, .Enamel, .Steel, .Facade:
-		if mesh.painted || material.colored_vertices {
+	kind, plant := plant_kind(material)
+	if !plant {
+		switch {
+		case material.look == .Floor || material.look == .Edge:
+			return // pavings.odin draws these.
+		case mesh.painted || material.colored_vertices:
 			paint_add(&r.paint, paint_vertices(mesh^), take_indices(mesh), body, material.two_sided)
-		} else {
+		case:
 			textured_add(&r.textured, textured_vertices(mesh^), take_indices(mesh), textured_material(b, material, body), body)
 		}
 		return
-	case .Crown:
-		// The trees along the streets of 2026 have no colors.
-		if !material.colored_vertices {
-			textured_add(&r.textured, textured_vertices(mesh^), take_indices(mesh), textured_material(b, material, body), body)
-			return
-		}
-		kind = .Branch
-	case .Ground_Cover: kind = .Ground_Cover
-	case .River_Grass:  kind = .Pondweed
-	case .Pond:         kind = .Pond
 	}
 	color, has_color := material.color_map.(model.Picture)
 	finish := Plant_Finish{

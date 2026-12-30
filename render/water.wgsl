@@ -12,7 +12,6 @@
 const TRACK_LEVEL = -.5;
 const PUDDLE_LEVEL = .008;
 const HALL_LEVEL = -4.55;
-const EXTINCTION = vec3f(.66, .28, .19);
 
 fn place_of(v: vec3f) -> vec2f {
   return v.xy * .5 / post.half_extent / max(-v.z, .001) + .5;
@@ -135,14 +134,14 @@ fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let range = distance(frame.eye, hit);
   let slope = water_slope(hit.xz, is_flooded) * (1 - smoothstep(6., 25., range) * .83);
   let normal = normalize(vec3f(slope.x, 1, slope.y));
-  let bent = refract(ray, normal, .751);
+  let bent = stationBend_0(ray, normal, is_hall);
   var seen_through = place;
   var bed_p = p;
   var bed = bottom;
   if (is_deep) {
     // Aiming at a level bed keeps a rail from splitting where the depth jumps.
-    let aim = hit + bent * (select(.69, .16, is_hall) / max(-bent.y, .3)) - frame.eye;
-    let there = mix(place, place_of(aim * camera), .24) + slope * .116;
+    let aim = hit + bent - frame.eye;
+    let there = stationThrough_0(place, place_of(aim * camera), slope);
     let candidate = seen(there);
     let world = frame.eye + camera * candidate;
     if (all(there > vec2f(.001)) && all(there < vec2f(.999)) && world.y < level && abs(world.x) <= 8.36) {
@@ -166,12 +165,9 @@ fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
     // Gathered light multiplies the bed's own color, so it does not bleach it.
     let depth = clamp(level - bed.y, 0., 2.);
     let gathered = min(2.6, caustic(bed.xz + frame.sun.xz * depth * .72) * 1.43);
-    let shimmer = gathered * is_lit(bed + vec3f(0, .045, 0)) * smoothstep(0., .34, depth);
-    let clear = exp(-EXTINCTION * depth / max(-bent.y, .3));
+    let lit = gathered * is_lit(bed + vec3f(0, .045, 0));
     let tint = textureSampleLevel(erosion, tiled, hit.xz * .123, 0).r;
-    let cloudy = mix(vec3f(.009, .153, .205), vec3f(.016, .47, .54), sun)
-      * mix(vec3f(.86, 1.17, .83), vec3f(.81, .82, 1.17), tint);
-    below = base * (.93 + shimmer) * clear + cloudy * (1 - clear) * (.74 + shimmer * .49);
+    below = stationBed_0(base, depth, bent, lit, sun, tint);
   }
   let color = stationWater_0(below, reflection, ray, normal, frame.sun, sun, wet, is_deep, range, frame.fog_color);
   return vec4f(color, max(1., -p.z * share));

@@ -1,5 +1,6 @@
 package render
 
+import "../model"
 import "cull"
 import "vendor:wgpu"
 
@@ -18,6 +19,18 @@ Plant_Kind :: enum u32 {
 	Branch,
 	Pondweed,
 	Pond,
+}
+
+// Street trees have no vertex colors and use the textured pipeline on WebGPU.
+@(private, require_results)
+plant_kind :: proc(m: model.Material) -> (Plant_Kind, bool) {
+	#partial switch m.look {
+	case .Crown:        return .Branch, m.colored_vertices
+	case .Ground_Cover: return .Ground_Cover, true
+	case .River_Grass:  return .Pondweed, true
+	case .Pond:         return .Pond, true
+	}
+	return {}, false
 }
 
 @(private)

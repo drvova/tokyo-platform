@@ -108,8 +108,9 @@ export function daylight(gl,link,program,u,batches){
     }
     gl.uniform1f(u.night,night)
     gl.uniform1f(u.density,d.density+(d.nightDensity-d.density)*night)
-    gl.uniform3fv(u.fogColor,d.fog.map((v,i)=>v+(d.nightFog[i]-v)*night))
+    const fog=d.fog.map((v,i)=>v+(d.nightFog[i]-v)*night)
+    gl.uniform3fv(u.fogColor,fog)
     gl.uniform3fv(u.glow,d.glow.map(v=>v*(1-night)))
-    return d.sunBlock
+    return {sunBlock:d.sunBlock,projection:d.projection,sun:d.sun,fog}
   }
 }

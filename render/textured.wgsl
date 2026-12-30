@@ -283,7 +283,7 @@ fn leaves(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4
   // No two sprays are as old, or see as much of the sun.
   let age = textureSample(erosion, tiled, in.position.xz * .047 + in.position.yy * .031).r;
   s.color *= mix(vec3f(.62, .78, .55), vec3f(1.42, 1.16, .82), smoothstep(.15, .7, age));
-  let color = shade_leaf(s, twig_thickness(base), 0, in.clip);
+  let color = shade_leaf(s, stationThickness_0(1., in.uv, base.rgb), 0, in.clip);
   if (base.a <= finish.cutoff) {
     discard;
   }

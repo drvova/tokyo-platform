@@ -89,11 +89,14 @@ flooded_pools :: proc() -> []cull.Pool {
 	return pools[:]
 }
 
+@(private)
+WAVE_SIZE :: 384
+
 // Repeating waves: their slopes in red and green, and in blue the light that they
 // gather on a bed below. Rays bent by the slopes crowd together where it is bright.
 @(private, require_results)
-create_waves :: proc() -> wgpu.Texture {
-	SIZE :: 384
+wave_texels :: proc() -> [][4]u8 {
+	SIZE :: WAVE_SIZE
 	slopes := make([][2]f32, SIZE * SIZE)
 	defer delete(slopes)
 	seed := model.Random(51512)
@@ -129,7 +132,6 @@ create_waves :: proc() -> wgpu.Texture {
 	}
 
 	texels := make([][4]u8, SIZE * SIZE)
-	defer delete(texels)
 	for &texel, i in texels {
 		x, z := i % SIZE, i / SIZE
 		gathered := light[i] * 4 + light[at(x - 1, z)] + light[at(x + 1, z)] + light[at(x, z + 1)] + light[at(x, z - 1)]
@@ -140,6 +142,14 @@ create_waves :: proc() -> wgpu.Texture {
 			255,
 		}
 	}
+	return texels
+}
+
+@(private, require_results)
+create_waves :: proc() -> wgpu.Texture {
+	SIZE :: WAVE_SIZE
+	texels := wave_texels()
+	defer delete(texels)
 	texture := create_texture(.RGBA8Unorm, {SIZE, SIZE, 1})
 	write_texture(texture, 0, slice.to_bytes(texels), SIZE * 4, SIZE, {SIZE, SIZE, 1})
 	return texture

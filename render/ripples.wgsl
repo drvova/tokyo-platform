@@ -15,7 +15,7 @@ fn water_slope(at: vec2f, is_flooded: bool) -> vec2f {
   let a = textureSampleLevel(waves, tiled, at * vec2f(.33, .51) + drift, 0).rg - .5;
   let b = textureSampleLevel(waves, tiled, at.yx * vec2f(.61, .38) - drift * .77, 0).gr - .5;
   let c = textureSampleLevel(waves, tiled, at * vec2f(1.64, 2.1) + drift * 1.62, 0).rg - .5;
-  var slope = (a * .047 + b * .031 + c * .015) * select(.33, 1., is_flooded);
+  var slope = stationSlope_0(a, b, c, is_flooded);
 
   // A drop falls from the canopy into each cell, at its own time and place.
   let cell = floor(at * .48);

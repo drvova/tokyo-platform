@@ -368,12 +368,7 @@ fn scatter(f0: vec3f, dfg: vec2f) -> Scattering {
 
 // Smooth noise from 0 to 1, with a value for each whole number.
 fn speckle(at: vec2f) -> f32 {
-  let cell = floor(at);
-  let f = at - cell;
-  let ease = f * f * (3 - 2 * f);
-  let row = mix(vec2f(scramble(cell), scramble(cell + vec2f(0, 1))),
-    vec2f(scramble(cell + vec2f(1, 0)), scramble(cell + vec2f(1, 1))), ease.x);
-  return mix(row.x, row.y, ease.y);
+  return stationNoise_0(at);
 }
 
 // What has happened to each place of a repeating surface follows from this. Another number is another station.
@@ -385,9 +380,7 @@ fn seeded(cell: vec2f) -> vec4f {
 }
 
 fn scramble(cell: vec2f) -> f32 {
-  var h = bitcast<vec2u>(vec2i(cell)) * vec2u(0x9e3779b1, 0x85ebca77);
-  h.x = (h.x ^ h.y ^ (h.x >> 15)) * 0xc2b2ae3d;
-  return f32((h.x ^ (h.x >> 13)) >> 8) / 16777215.;
+  return stationScramble_0(cell);
 }
 
 // Share of the sun that the clouds of 2126 let through as they drift over.
@@ -395,10 +388,7 @@ fn cloud_shade(position: vec3f) -> f32 {
   if (frame.is_future == 0) {
     return 1;
   }
-  let above = position.xz - frame.sun.xz / frame.sun.y * position.y + frame.time * vec2f(1.7, .8);
-  let at = above / 44;
-  let cover = speckle(at) * .6 + speckle(at * 2.3 + 17) * .28 + speckle(at * 5.1 + 5) * .12;
-  return 1 - .6 * smoothstep(.5, .7, cover);
+  return stationCloud_0(position, frame.sun, frame.time);
 }
 
 // Sunlight reaching `position`, looking up the station's shadow at `shaded`, off its surface.

@@ -76,13 +76,7 @@ fn glare(place: vec2f) -> vec3f {
     let angle = f32(i) * 1.257;
     visible += step(392., distance_at(texel_at(sun + vec2f(cos(angle), sin(angle)) * .004))) * .2;
   }
-  let v = (place - sun) * vec2f(frame.viewport.x / frame.viewport.y, 1);
-  let l = length(v);
-  let star = pow(abs(cos(atan2(v.y, v.x) * 5 + .325)), 68.) * exp(l * -47);
-  let ghost = length(place - .5 + (sun - .5) * .64);
-  let ring = smoothstep(.048, .072, ghost) * (1 - smoothstep(.072, .085, ghost));
-  let halo = vec3f(1, .462, .104) * (exp(l * -4.9) * .128 + exp(l * -24) * .52) + vec3f(1, .77, .47) * star * 3.4;
-  return (halo + vec3f(.002, .003, .001) * ring) * visible;
+  return stationGlare_0(place, sun, frame.viewport.x / frame.viewport.y, visible);
 }
 
 struct Developed {

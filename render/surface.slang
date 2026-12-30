@@ -6,6 +6,7 @@ float readBlocker(int2 p) { return depthMap.Load(int3(p,0)); }
 float compareShadow(float2 uv,float z) { return depthMap.SampleCmpLevelZero(depthSampler,uv,z); }
 
 #include "shadow.slang"
+#include "atmosphere.slang"
 
 float3 stationTilt(float3 n,float3 dx,float3 dy,float2 du,float2 dv,float3 slope) {
     float3 across=cross(n,dx),down=cross(dy,n);
@@ -112,6 +113,10 @@ cbuffer SurfaceView {
     float4 eyePosition;
     float4 fogColor;
     float2 depthSize;
+    float2 viewport;
+    float2 sunPlace;
+    float time;
+    float averageLogLight;
 };
 TextureCube<float4> environmentMap;
 SamplerState environmentSampler;
@@ -122,6 +127,7 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
     float4 p=float4(s.world+n*.008,1);
     float3 clip=float3(dot(sunRows[0],p),dot(sunRows[1],p),dot(sunRows[2],p));
     float visibility=stationShadow(clip,n,sunRows[0].xyz,sunRows[1].xyz,sunRows[2].xyz,depthSize,s.position.xy,-1.);
+    if(s.finish.w>=2)visibility*=stationCloud(s.world,sunDirection.xyz,time);
     float grout=stationGrout(s.uv,fwidth(s.uv));
     float4 surface=s.finish.w>0?
         stationPaving(s.albedo,s.finish.x,s.world.x,s.wear.w,grout,s.wear.x,s.wear.y,s.wear.z,float2(1,1)):
@@ -139,5 +145,28 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
     float4 mirror=stationMirror(ray,n,surface.w);
     float3 reflected=environmentMap.SampleLevel(environmentSampler,mirror.xyz,mirror.w*6).rgb;
     float3 base=surface.rgb*(.2+visibility*saturate(dot(sunDirection.xyz,n)));
-    return float4(stationWater(base,reflected,ray,n,sunDirection.xyz,visibility,s.finish.z,false,length(path),fogColor.rgb),1);
+    bool deep=s.finish.w==3;
+    if(deep){
+        float2 slope=stationSlope(s.slope.xy,s.wear.xy,s.wear.zw,true);
+        float3 bent=stationBend(ray,normalize(float3(slope.x,1,slope.y)),false);
+        float2 through=stationThrough(s.uv,s.uv+bent.xz,slope);
+        float3 bed=environmentMap.SampleLevel(environmentSampler,float3(through.x,-1,through.y),0).rgb;
+        bed=stationDrowned(s.world+bent,bed,s.wear.xyz,s.wear.x,s.wear.y,s.wear.z,s.albedo,s.slope);
+        base=stationBed(bed,s.finish.z,bent,s.wear.x,visibility,s.wear.y);
+    }
+    if(s.finish.w>=4){
+        float kind=s.finish.w-4;
+        float thickness=stationThickness(kind,s.uv,s.albedo);
+        if(kind==3)base=stationLily(base,s.wear.xy).rgb;
+        float3 transmission=stationTransmission(s.albedo,thickness);
+        base+=stationLeaf(transmission,thickness,-dot(n,sunDirection.xyz),dot(ray,sunDirection.xyz))*visibility;
+    }
+    float reach=min(length(path),39.);
+    float3 origin=float3(dot(sunRows[0],float4(eyePosition.xyz,1)),dot(sunRows[1],float4(eyePosition.xyz,1)),dot(sunRows[2],float4(eyePosition.xyz,1)));
+    float3 scale=float3(.5,-.5,1);
+    float3 stride=(clip-origin)*scale*reach/(32*max(length(path),.001));
+    float3 air=stationShafts(origin*scale+float3(.5,.5,0),stride,s.position.xy,reach,dot(ray,sunDirection.xyz),s.finish.w>=2);
+    air+=stationGlare(s.position.xy/viewport,sunPlace,viewport.x/viewport.y,visibility);
+    float exposure=stationExposure(averageLogLight,s.finish.w>=2,0);
+    return float4(exposure*(air+stationWater(base,reflected,ray,n,sunDirection.xyz,visibility,s.finish.z,deep,length(path),fogColor.rgb)),1);
 }
