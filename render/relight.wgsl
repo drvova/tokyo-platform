@@ -18,7 +18,7 @@ fn bounced(place: vec2f, away: f32) -> vec3f {
       let texel = clamp(middle + round(vec2f(f32(x), f32(y)) * stride), vec2f(), size - 1);
       let s = textureLoad(bounces, vec2u(texel), 0);
       let gap = (-seen(flip((texel + .5) / size)).z - away) / (slope * stride);
-      let weight = exp(-gap * gap - f32(x * x + y * y) * .22);
+      let weight = stationBlurWeight_0(gap, vec2f(f32(x), f32(y)));
       sum += s.rgb * weight;
       weights += weight;
     }
@@ -31,8 +31,8 @@ fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let here = textureLoad(drawn, vec2u(at.xy), 0);
   let place = flip(at.xy / frame.viewport);
   let away = distance_at(floor(at.xy));
-  let more = unpack_color(here.a) * bounced(place, away);
+  let more = bounced(place, away);
   let clear = haze((post.camera * vec4f(seen(place), 1)).xyz).clear;
   // Something always gets in.
-  return vec4f(max(here.rgb + more * clear * (1 - .9 * frame.night), here.rgb * .2), 1);
+  return vec4f(stationRelight_0(here.rgb, unpack_color(here.a), more, clear, frame.night), 1);
 }

@@ -70,7 +70,7 @@ plants_init :: proc(p: ^Plants) {
 		{format = .Float32x3, offset = u64(offset_of(Plant_Vertex, color)), shaderLocation = 3},
 	}
 	p.pipeline = create_pipeline(
-		STATION_SHADER + #load("leaves.wgsl", string) + #load("sway.wgsl", string) + #load("plants.wgsl", string),
+		STATION_SHADER + #load("leaves.wgsl", string) + #load("generated/foliage.wgsl", string) + #load("plants.wgsl", string),
 		{r.frame_layout, p.layout},
 		{{
 			stepMode       = .Vertex,
@@ -124,7 +124,7 @@ plants_add :: proc(
 	rgba: []byte,
 	size: [2]i32,
 ) {
-	SWAY :: .3 // Meters, farther than sway.wgsl bends anything.
+	SWAY :: .3 // Meters, farther than generated/foliage.wgsl bends anything.
 	chunks := cull.chop(vertices, indices, SWAY, can_turn_away = false)
 	cells, far := plants_fill(vertices, indices, chunks, rgba, size, finish.cutoff)
 	defer delete(cells)

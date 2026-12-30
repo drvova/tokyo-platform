@@ -64,7 +64,7 @@ FAR  :: 420
 
 // What every shader lit by the station starts with.
 @(private)
-STATION_SHADER :: #load("generated/environment.wgsl", string) + #load("generated/surface.wgsl", string) + #load("station.wgsl", string) + #load("eclipse.wgsl", string)
+STATION_SHADER :: #load("generated/radiance.wgsl", string) + #load("generated/environment.wgsl", string) + #load("generated/surface.wgsl", string) + #load("station.wgsl", string) + #load("eclipse.wgsl", string)
 @(private)
 RUIN_SHADER    :: #load("ruin.wgsl", string)
 

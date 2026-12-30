@@ -6,6 +6,23 @@ export function avatarRenderer(gl,link,white){
   gl.useProgram(program)
   gl.uniform1i(gl.getUniformLocation(program,'jointMap_0'),1)
   gl.uniform1i(gl.getUniformLocation(program,'stationDepth_0'),2)
+  const units=[0,5,6,7,8,9,10,11,12]
+  const names=['picture','normalMap','glowMap','shadeMap','shiftMap','rimMap','matcapMap','outlineMap','movementMap']
+  names.forEach((name,i)=>gl.uniform1i(gl.getUniformLocation(program,name+'_0'),units[i]))
+  gl.uniform1i(gl.getUniformLocation(program,'bodyDepth_0'),13)
+  const samplers=[gl.REPEAT,gl.MIRRORED_REPEAT,gl.CLAMP_TO_EDGE].map(wrap=>{
+    const sampler=gl.createSampler()
+    for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.samplerParameteri(sampler,axis,wrap)
+    gl.samplerParameteri(sampler,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+    return sampler
+  })
+  function mapsFor(maps,wrap){
+    units.forEach((unit,i)=>{
+      gl.activeTexture(gl.TEXTURE0+unit)
+      gl.bindSampler(unit,samplers[wrap])
+      gl.bindTexture(gl.TEXTURE_2D,textures[maps[i]]??white)
+    })
+  }
   function block(name,index,size){
     const slot=gl.getUniformBlockIndex(program,'block_SLANG_ParameterGroup_'+name+'_0')
     gl.uniformBlockBinding(program,slot,index)
@@ -17,13 +34,14 @@ export function avatarRenderer(gl,link,white){
       gl.bufferSubData(gl.UNIFORM_BUFFER,0,new Float32Array(values))
     }
   }
-  const camera=block('Camera',0,112),material=block('Material',1,16),sun=block('Sun',2,64)
+  const camera=block('Camera',0,112),material=block('Material',1,592),sun=block('Sun',2,1360)
   const bones=gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D,bones)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
   const buffers=[],shapes=[],parts=[],textures=[],poses=[]
-  const hardware=[]
+  const hardware=[],materials=[],drawBlock=new Float32Array(148),lighting=new Float32Array(340)
+  let uniforms
   let garment,fly,shadowProjection,opacity=0
   function clothing(data,stride){
     const vao=gl.createVertexArray()
@@ -63,7 +81,7 @@ export function avatarRenderer(gl,link,white){
       for(const shape of shapes)gl.deleteVertexArray(shape.vao)
       for(const buffer of buffers)gl.deleteBuffer(buffer)
       for(const texture of textures)gl.deleteTexture(texture)
-      shapes.length=buffers.length=textures.length=parts.length=0
+      materials.length=shapes.length=buffers.length=textures.length=parts.length=0
       for(const image of images){
         const texture=gl.createTexture()
         gl.bindTexture(gl.TEXTURE_2D,texture)
@@ -91,17 +109,35 @@ export function avatarRenderer(gl,link,white){
       gl.bindBuffer(gl.ARRAY_BUFFER,shapes[index].buffer)
       gl.bufferSubData(gl.ARRAY_BUFFER,0,vertices)
     },
-    part(shape,image,r,g,b,a,...runs){
+    material(maps,wrap,outline,twoSided,casts){materials.push({maps,wrap,outline,twoSided,casts})},
+    toons(values){uniforms=values},
+    part(shape,index,...runs){
+      gl.bindVertexArray(null)
       const indices=runs.map(data=>data.length?{buffer:upload(data,gl.ELEMENT_ARRAY_BUFFER),count:data.length/4}:null)
-      parts.push({shape,image,tint:[r,g,b,a],indices})
+      parts.push({shape,index,indices})
     },
-    begin(alpha,projection){
+    begin(alpha,projection,key,fill,feet,wake,eyes,neck){
+      this.eyes=eyes
+      this.neck=neck
+      lighting.set([...eyes,0,...neck,0],332)
+      this.feet=feet
+      this.wake=wake
+      lighting.set([...key,fill],20)
       shadowProjection=projection
       opacity=alpha
       poses.length=0
     },
     pose(side,matrices){poses[side]=matrices},
-    sun,
+    sun(day,time,summer){
+      lighting.set(day.sunBlock)
+      lighting.set([+summer,+!!poses[0],...day.sun,time],14)
+      lighting.set([...day.fog,day.density,...day.glow,day.fall],24)
+      for(let row=0;row<3;row++){
+        for(let col=0;col<4;col++)lighting[32+row*4+col]=shadowProjection[4*col+row]
+      }
+      lighting.set(day.lamps,44)
+      sun(lighting)
+    },
     cast(){
       if(!poses[0])return null
       const view=new Float32Array(28)
@@ -109,13 +145,15 @@ export function avatarRenderer(gl,link,white){
       for(let row=0;row<3;row++){
         for(let col=0;col<4;col++)view[16+row*4+col]=shadowProjection[4*col+row]
       }
-      this.draw(view,1)
+      this.draw(view,white)
       return shadowProjection
     },
-    draw(view,light){
+    draw(view,bodyDepth){
       if(!poses.length){fly=null;return}
       gl.useProgram(program)
       camera(view)
+      gl.activeTexture(gl.TEXTURE13)
+      gl.bindTexture(gl.TEXTURE_2D,bodyDepth)
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
       poses.forEach((matrices,side)=>{
         gl.activeTexture(gl.TEXTURE1)
@@ -125,12 +163,25 @@ export function avatarRenderer(gl,link,white){
         for(const part of parts){
           const run=part.indices[side]
           if(!run)continue
-          const [r,g,b,a]=part.tint
-          material([r*light,g*light,b*light,a*(side?1:opacity)])
-          gl.bindTexture(gl.TEXTURE_2D,textures[part.image]??white)
+          const {maps,wrap,outline,twoSided,casts}=materials[part.index]
+          if(view[11]&&!casts)continue
+          mapsFor(maps,wrap)
+          drawBlock.set([side?1:opacity,0,+(outline===2),0])
+          drawBlock.set(uniforms.subarray(part.index*144,part.index*144+144),4)
+          material(drawBlock)
+          if(!twoSided)gl.enable(gl.CULL_FACE)
           gl.bindVertexArray(shapes[part.shape].vao)
           gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,run.buffer)
           gl.drawElements(gl.TRIANGLES,run.count,gl.UNSIGNED_INT,0)
+          if(outline&&!view[11]){
+            gl.enable(gl.CULL_FACE)
+            gl.cullFace(gl.FRONT)
+            drawBlock[1]=1
+            material(drawBlock)
+            gl.drawElements(gl.TRIANGLES,run.count,gl.UNSIGNED_INT,0)
+            gl.cullFace(gl.BACK)
+          }
+          gl.disable(gl.CULL_FACE)
         }
       })
       if(fly&&!view[11]){
@@ -139,8 +190,12 @@ export function avatarRenderer(gl,link,white){
         function drawMesh(mesh,mode){
           view[7]=mode
           camera([...view,...fly])
-          material([light,light,light,1])
-          gl.bindTexture(gl.TEXTURE_2D,textures[mesh.image]??white)
+          mapsFor([mesh.image],0)
+          drawBlock.fill(0)
+          drawBlock.set([1,0,0,0,1,1,1,1,.7,.7,.7,.8])
+          drawBlock[30]=1
+          for(let i=40;i<148;i+=12)drawBlock[i]=drawBlock[i+5]=drawBlock[i+10]=1
+          material(drawBlock)
           gl.bindVertexArray(mesh.vao)
           gl.drawArrays(gl.TRIANGLES,0,mesh.count)
         }
@@ -150,6 +205,8 @@ export function avatarRenderer(gl,link,white){
         gl.vertexAttrib2f(3,0,0)
         fly=null
       }
+      for(const unit of units)gl.bindSampler(unit,null)
+      gl.activeTexture(gl.TEXTURE0)
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
     }
   }

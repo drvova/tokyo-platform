@@ -25,7 +25,7 @@ fn solid(@location(0) position: vec3f, instance: Instance) -> @builtin(position)
 
 @vertex
 fn cut_out(@location(0) position: vec3f, instance: Instance, @location(5) uv: vec2f) -> Cut_Out {
-  return Cut_Out(project(select(position, flutter(position, uv.y, 0), outline.sways != 0), instance), uv);
+  return Cut_Out(project(select(position, stationFlutter_0(position, uv.y, 0), outline.sways != 0), instance), uv);
 }
 
 @fragment

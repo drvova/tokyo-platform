@@ -228,6 +228,8 @@ frame :: proc(now: f64) {
 		show(ui.display(t.time, t.age, t.future, goods))
 		if s.webgl {
 			walk(dt)
+			render.walk_to({f32(o.x), f32(o.y), f32(o.z)}, f32(dt))
+			render.set_eclipse(f32(t.seconds), f32(t.night), f32(t.disk), f32(t.impact_z))
 			render.webgl_pose({o.camera_x, o.camera_y + o.shake_y, o.camera_z},
 			                  o.camera_yaw + o.shake_yaw, o.camera_pitch + o.shake_pitch, o.camera_roll + o.shake_roll, t.age)
 			web.call(web.global, "drawWebGL", o.camera_x, o.camera_y + o.shake_y, o.camera_z,

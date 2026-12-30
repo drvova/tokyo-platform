@@ -1,7 +1,9 @@
 // All screen coordinates here start at the lower left. The scene projection has
 // clip.z = 1.0001 * distance - .08, with the default WebGL depth range.
 in vec2 uv;
-out vec4 pixel;
+layout(location=0) out vec4 pixel;
+layout(location=1) out vec4 info;
+uniform float density,fall;
 uniform highp sampler2D sceneDepth;
 uniform sampler2D dry,mirror,puddles,erosion,banks,waves,shafts,meter,bloom;
 uniform mat4 sunMatrix;
@@ -9,7 +11,8 @@ uniform mat3 camera;
 uniform vec3 sun,eye,fogColor;
 uniform vec2 scale,levels;
 uniform float time,light,night,elapsed;
-uniform bool summer;
+uniform highp sampler3D cubes;
+uniform vec3 power,eyes,neck;
 uniform int stage;
 uniform highp sampler2D occlusion,currentFrame,history;
 uniform vec2 jitter,previousScale;
@@ -51,11 +54,55 @@ float caustic(vec2 at){
 vec3 viewPoint(vec2 place){
   return vec3((place*2.-1.-jitter)/scale,-1)*distanceAt(place);
 }
-vec2 openness(){
+// Trace nearby detail on screen before widening the ray through the station volume.
+vec3 follow(vec3 p,vec3 start,vec3 dir,float offset){
+  vec3 toward=dir*camera;
+  toward.z*=-1.;
+  for(int i=0;i<9;i++){
+    float share=(float(i)+offset)/9.;
+    vec3 q=p+toward*(.9*share*share+.012);
+    if(q.z>-.06)break;
+    vec2 at=.5+.5*(q.xy*scale/(-q.z)+jitter);
+    if(any(greaterThanEqual(abs(at-.5),vec2(.5))))break;
+    float behind=-q.z-distanceAt(at);
+    if(behind>.006&&behind<.05+.3*share)return min(vec3(3),decode(textureLod(dry,at,0.).rgb));
+  }
+  vec4 met=vec4(0);
+  vec3 glow=vec3(0);
+  float middle=0.,t=.25*(.7+offset*.6);
+  for(int i=0;i<9;i++){
+    float width=max(.25,t*.42);
+    vec3 at=(start+dir*t-vec3(-8,-1,-56))/vec3(16,6,112);
+    if(any(greaterThanEqual(abs(at-.5),vec3(.5))))break;
+    float level=min(3.,log2(width*4.));
+    at=stationVolume_0(at,level);
+    vec4 hit=textureLod(cubes,at,level)*(1.-met.a);
+    glow+=textureLod(cubes,at+vec3(.5,0,0),level).rgb*(1.-met.a)*8.;
+    middle+=hit.a*t;
+    met+=hit;
+    if(met.a>.96)break;
+    t+=width;
+  }
+  float gain=summer?1.28:1.;
+  vec3 result=gain*glow+(1.-met.a)*bakedLight(start+dir*t,dir);
+  if(met.a>.02){
+    vec3 there=start+dir*max(middle/met.a-.25,0.);
+    vec3 face=stationEntered_0(dir);
+    vec3 sunlight=power*max(dot(face,sun),0.)*visible(there)*gain*(1.-night)/3.14159;
+    result+=met.rgb*(bakedLight(there,face)+sunlight);
+  }
+  return result;
+}
+vec3 unpackBounce(vec3 encoded){
+  vec3 delta=encoded-128./255.;
+  return delta/max(.49-abs(delta),vec3(.01));
+}
+vec4 openness(){
+  info=vec4(1,1,0,1);
   vec2 size=vec2(textureSize(sceneDepth,0));
   vec2 stepUV=1./size;
   vec3 p=viewPoint(uv);
-  if(-p.z>40.)return vec2(1);
+  if(-p.z>40.)return vec4(vec3(128./255.),1);
   vec3 normal=stationFacing_0(p-viewPoint(uv-vec2(stepUV.x,0)),viewPoint(uv+vec2(stepUV.x,0))-p,
                              viewPoint(uv+vec2(0,stepUV.y))-p,p-viewPoint(uv-vec2(0,stepUV.y)));
   float turn=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.283;
@@ -66,25 +113,59 @@ vec2 openness(){
     blocked+=stationBlock_0(normal,viewPoint(uv+offset*stepUV)-p);
     d=stationTurn_0(d);
   }
-  return vec2(stationOpen_0(blocked,0.),-p.z/40.);
+  vec3 position=eye+camera*vec3(p.xy,-p.z);
+  vec3 bounce=vec3(0);
+  float age=0.;
+  if(abs(position.x)<7.6&&abs(position.z)<55.5&&position.y>-.95&&position.y<4.8){
+    vec3 n=normalize(camera*vec3(normal.xy,-normal.z));
+    vec2 seed=vec2(turn/6.283,fract(52.9829189*fract(dot(gl_FragCoord.yx+vec2(47,17),vec2(.06711056,.00583715)))));
+    vec3 prior=vec3(0);
+    if(!firstFrame){
+      vec3 before=(position-previousEye)*previousCamera;
+      vec2 at=.5+.5*before.xy*previousScale/max(.01,before.z);
+      if(before.z>.01&&all(lessThan(abs(at-.5),vec2(.5)))){
+        vec3 known=texelFetch(shafts,ivec2(at*vec2(textureSize(shafts,0))),0).rgb;
+        if(abs(known.g*known.g*40.-before.z)<.04+before.z*.06){
+          age=min(7.,round(known.b*7.)+1.);
+          prior=unpackBounce(textureLod(occlusion,at,0.).rgb);
+        }
+      }
+    }
+    int rays=age<2.?6:2;
+    for(int i=0;i<rays;i++){
+      float number=mod(floor(time*60.),64.)*6.+float(i);
+      vec3 dir=stationBounceRay_0(n,seed,number);
+      vec2 pair=fract(seed+number*vec2(.7548777,.5698403));
+      bounce+=follow(p+normal*(.004-p.z*.002),position+n*.375,dir,fract(pair.x*7.13+pair.y));
+    }
+    bounce=mix(prior,bounce/float(rays)-bakedLight(position,n),1./(1.+age*2.2));
+  }
+  info=vec4(stationOpen_0(blocked,stationSoften_0(position,eyes,neck,.85,.78)),sqrt(-p.z/40.),age/7.,1);
+  return vec4(128./255.+.49*bounce/(1.+abs(bounce)),1);
 }
 vec3 dryAt(vec2 place){
   vec3 color=decode(textureLod(dry,place,0.).rgb);
   float away=distanceAt(place);
   if(away>40.)return color;
   vec2 size=vec2(textureSize(occlusion,0));
-  vec2 coord=place*size-.5;
-  vec2 weights=fract(coord);
-  float sum=0.,total=0.;
-  for(int i=0;i<4;i++){
-    vec2 corner=vec2(i&1,i>>1);
-    vec2 sampleAO=textureLod(occlusion,(floor(coord)+corner+.5)/size,0.).rg;
-    vec2 w=mix(1.-weights,weights,corner);
-    float weight=w.x*w.y/(.15+abs(away-sampleAO.y*40.));
-    sum+=sampleAO.x*weight;
+  vec2 middle=floor(place*size);
+  float age=round(textureLod(shafts,(middle+.5)/size,0.).b*7.);
+  float stride=1.+(7.-age)*.3;
+  float slope=max(fwidth(away)*2.,away*.012);
+  vec3 sum=vec3(0);
+  float total=0.;
+  for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){
+    vec2 at=(clamp(middle+round(vec2(x,y)*stride),vec2(0),size-1.)+.5)/size;
+    float gap=(distanceAt(at)-away)/(slope*stride);
+    float weight=stationBlurWeight_0(gap,vec2(x,y));
+    sum+=unpackBounce(textureLod(occlusion,at,0.).rgb)*weight;
     total+=weight;
   }
-  return stationOccluded_0(color,sum/max(total,.00001),false);
+  vec3 clear=stationAir_0(sight(place)*away,eye.y,sun,density,fall).xyz;
+  // Unit four holds the diffuse attachment until the history pass.
+  vec3 albedo=textureLod(currentFrame,place,0.).rgb;
+  color=stationRelight_0(color,albedo,sum/max(total,.001),clear,night);
+  return stationOccluded_0(color,textureLod(shafts,place,0.).r,true);
 }
 
 // Five bilinear taps reconstruct the previous frame at a subpixel position.
@@ -230,7 +311,7 @@ void main(){
     return;
   }
   if(stage==4){
-    pixel=vec4(openness(),0,1);
+    pixel=openness();
     gl_FragDepth=1.;
     return;
   }

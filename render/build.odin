@@ -52,10 +52,10 @@ build :: proc(train_nose: f32, obstacle: proc(model.Obstacle), webgl := false) -
 		steps = build_meshes(b, .Station, webgl)
 	case .Station_Light:
 		lamps_place(model.lamps[:])
+		bounces_fill(&r.bounces, .Present, webgl)
 		if !webgl {
 			glass_place(&r.glass, model.looking_glasses[:])
 			shadows_draw(&r.shadows, .Present)
-			bounces_fill(&r.bounces, .Present)
 			reflect_station(.Present, train_nose)
 		}
 		for o in model.obstacles {
@@ -66,9 +66,9 @@ build :: proc(train_nose: f32, obstacle: proc(model.Obstacle), webgl := false) -
 	case .Ruin_Meshes:
 		steps = build_meshes(b, .Ruins, webgl)
 	case .Ruin_Light:
+		bounces_fill(&r.bounces, .Future, webgl)
 		if !webgl {
 			shadows_draw(&r.shadows, .Future)
-			bounces_fill(&r.bounces, .Future)
 			reflect_station(.Future, train_nose)
 		}
 		b.scene = {}
@@ -118,6 +118,9 @@ build_meshes :: proc(b: ^Builder, body: Body, webgl: bool) -> int {
 		add_studs(studs[:], body, webgl)
 	}
 	mesh := model.combine(b.batches[b.step])
+	if body != .Train {
+		bounces_add(&r.bounces, mesh, .Future if body == .Ruins else .Present)
+	}
 	if webgl {
 		webgl_mesh(mesh, body)
 		model.delete_mesh(mesh)
@@ -125,9 +128,6 @@ build_meshes :: proc(b: ^Builder, body: Body, webgl: bool) -> int {
 	}
 	if body != .Train && !mesh.material.transparent && mesh.material.look != .River_Grass {
 		cast_shadow(mesh)
-	}
-	if body != .Train {
-		bounces_add(&r.bounces, mesh, .Future if body == .Ruins else .Present)
 	}
 	add_mesh(b, &mesh, body)
 	model.delete_mesh(mesh)

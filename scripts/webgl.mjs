@@ -61,8 +61,13 @@ try{
   await page.keyboard.press('t')
   await page.waitForFunction(()=>view.age===1)
   await checkScene()
+  // Odd dimensions also exercise half-resolution history and multiple color attachments.
+  const oldWidth=await page.evaluate(()=>document.querySelector('canvas').width)
+  await page.setViewportSize({width:761,height:509})
+  await page.waitForFunction(width=>document.querySelector('canvas').width!==width,oldWidth)
+  await checkScene()
   assert.deepEqual(errors,[])
-  console.log('Firefox WebGL 2 passed movement and rendering in both years.')
+  console.log('Firefox WebGL 2 passed movement, rendering in both years and resizing.')
 }finally{
   await browser?.close()
   await server.close()

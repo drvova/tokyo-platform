@@ -93,6 +93,10 @@ webgl_ranges :: proc(view: cull.View, chunks: []cull.Chunk) -> []f32 {
 
 webgl_init :: proc(ready: proc(), failed: proc()) {
 	r.avatar.webgl = true
+	r.bounces.enabled = true
+	r.feet, r.wake = FAR_BELOW, FAR_BELOW
+	capture := CAPTURE_EYE
+	web.call(web.global, "stationRadiance", slice.to_bytes(dfg[:]), f64(DFG_SIZE), capture[:], f64(REFLECTION_SIZE), f64(REFLECTION_LEVELS))
 	banks, erosion, scuffs := bank_texels(), art.erosion(), art.scuffs()
 	defer delete(banks)
 	defer delete(erosion)
@@ -189,11 +193,19 @@ webgl_avatar :: proc(a: ^Avatar, images: web.Value) {
 		a.surfaces[i].weights = make([]f64, len(shape.morphs))
 		web.call(gl, "shape", slice.reinterpret([]byte, shape.vertices), slice.reinterpret([]byte, shape.skinning))
 	}
+	for material in m.materials {
+		maps: [len(material.maps)]f32
+		for image, slot in material.maps {
+			maps[int(slot)] = f32(image)
+		}
+		if material.is_unlit {
+			maps[2] = maps[0]
+		}
+		web.call(gl, "material", maps[:], f64(material.wrap), f64(material.outline), material.is_two_sided,
+		         material.veil != .Sheer || material.cutoff > 0)
+	}
 	for part in m.parts {
-		material := m.materials[part.material]
-		c := material.rest.tints[.Color]
-		web.call(gl, "part", f64(part.shape), f64(material.maps[.Color]), c.x, c.y, c.z,
-		         material.rest.opacity if material.veil != .None else 1.0,
+		web.call(gl, "part", f64(part.shape), f64(part.material),
 		         slice.reinterpret([]byte, part.indices),
 		         slice.reinterpret([]byte, arm_triangles(m, part, .Left)),
 		         slice.reinterpret([]byte, arm_triangles(m, part, .Right)))
@@ -211,10 +223,16 @@ webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age: f64) {
 	gl := web.get(web.global, "avatarGL")
 	frame := avatar_frame(a^, .Future if age >= .5 else .Present, f32(age))
 	projection := [1]matrix[4, 4]f32{frame.avatar_projection}
-	web.call(gl, "begin", f64(a.pose.opacity), slice.reinterpret([]f32, projection[:]))
+	web.call(gl, "begin", f64(a.pose.opacity), slice.reinterpret([]f32, projection[:]),
+	         frame.avatar_key[:], f64(frame.avatar_fill), r.feet[:], r.wake[:], frame.eyes[:], frame.neck[:])
 	if a.model == nil {
 		return
 	}
+	numbers := make([]Toon, len(a.model.materials), context.temp_allocator)
+	for m, i in a.model.materials {
+		numbers[i] = toon_numbers(m)
+	}
+	web.call(gl, "toons", slice.reinterpret([]f32, numbers))
 	if sleeves_seen(a) {
 		sleeves_move(a, view_matrix(linalg.array_cast(eye, f32), f32(yaw), f32(pitch), f32(roll)))
 	} else if a.pose.opacity > 0 && !a.is_sleeves {

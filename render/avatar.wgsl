@@ -36,10 +36,6 @@ struct Toon {
 @group(2) @binding(9) var movement_map: texture_2d<f32>; // How far `scroll` and `turn` apply.
 @group(2) @binding(10) var texels: sampler;
 
-// Bounce from the sky and from the platform.
-const SKY = vec3f(.70838, .81485, 1);
-const GROUND = vec3f(.7913, .5972, .46208);
-
 struct Vertex {
   @location(0) position: vec3f,
   @location(1) normal: vec3f,
@@ -57,11 +53,7 @@ struct Varyings {
 
 fn moved(uv: vec2f) -> vec2f {
   let share = textureSampleLevel(movement_map, texels, uv_in(8, uv), 0).r;
-  let angle = toon.turn * share;
-  let c = cos(angle);
-  let s = sin(angle);
-  let p = uv - .5;
-  return vec2f(p.x * c + p.y * s, p.y * c - p.x * s) + .5 + toon.scroll * share;
+  return stationScroll_0(uv, toon.scroll, toon.turn, share);
 }
 
 fn uv_in(map: i32, uv: vec2f) -> vec2f {
@@ -108,26 +100,16 @@ fn silhouette_mask(in: Varyings) {
 
 fn shaded(position: vec3f, normal: vec3f, uv: vec2f, base: vec3f, open: f32) -> vec3f {
   let to_eye = normalize(frame.eye - position);
-  let feather = 1 - toon.toony;
   let edge = toon.shift + textureSample(shift_map, texels, uv_in(4, uv)).r * toon.shift_strength;
-  let lit = saturate((dot(normal, frame.sun) + edge + feather) / (2 * feather));
   let shade = toon.shade_color * textureSample(shade_map, texels, uv_in(3, uv)).rgb;
-  let key = frame.avatar_key * open / PI;
-  let daylight = mix(GROUND, SKY, normal.y * .5 + .5) * frame.avatar_fill / PI;
-  let fill = daylight * (1 - .6 * concourse(position)) + lamplight(position, normal, .5) * .6;
-
-  // The matcap is a picture of a sphere, looked up by where the normal points on screen.
   let view = mat3x3f(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz);
-  let v = view * to_eye;
-  let n = view * normal;
-  let across = normalize(vec3f(v.z, 0, -v.x));
-  let ball = vec2f(dot(across, n), dot(cross(v, across), n)) * .495 + .5;
-  let sphere = textureSample(matcap_map, texels, uv_in(6, vec2f(ball.x, 1 - ball.y))).rgb * toon.matcap;
-  let rim = pow(saturate(1 - dot(normal, to_eye) + toon.rim_lift), toon.rim_power) * toon.rim;
-  let shine = (rim + sphere) * textureSample(rim_map, texels, uv_in(5, uv)).rgb;
-
+  let ball = stationBall_0(view * to_eye, view * normal);
+  let sphere = textureSample(matcap_map, texels, uv_in(6, ball)).rgb * toon.matcap;
+  let rim = textureSample(rim_map, texels, uv_in(5, uv)).rgb;
   let glow = toon.glow * textureSample(glow_map, texels, uv_in(2, uv)).rgb;
-  return key * mix(shade, base, lit) + fill * base + shine * mix(vec3f(1), key, toon.rim_lit) + glow;
+  return stationToon_0(base, shade, normal, to_eye, frame.sun, frame.avatar_key * open,
+    frame.avatar_fill, concourse(position), lamplight(position, normal, .5), edge, toon.toony,
+    sphere, toon.rim, toon.rim_lift, toon.rim_power, toon.rim_lit, rim, glow);
 }
 
 // Share of the sun that reaches the avatar past the station and itself.

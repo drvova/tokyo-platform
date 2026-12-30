@@ -1,6 +1,7 @@
 package render
 
 import "../model"
+import "../web"
 import "core:math/linalg"
 import "core:slice"
 import "vendor:wgpu"
@@ -115,14 +116,18 @@ bounces_add :: proc(b: ^Bounces, mesh: model.Mesh, era: Era) {
 
 // Hand all that was added over to the GPU.
 @(private)
-bounces_fill :: proc(b: ^Bounces, era: Era) {
+bounces_fill :: proc(b: ^Bounces, era: Era, webgl: bool) {
 	if b.grids[era].cells == nil {
 		return
 	}
 	images := voxels.images(b.grids[era], LEVELS)
 	size := [3]u32{u32(COUNT.x) * 2, u32(COUNT.y), u32(COUNT.z)}
 	for image, level in images {
-		write_texture(b.cubes[era], u32(level), slice.to_bytes(image), size.x * 4, size.y, {size.x, size.y, size.z})
+		if webgl {
+			web.call(web.global, "stationCubes", f64(era), f64(level), f64(LEVELS), f64(size.x), f64(size.y), f64(size.z), slice.to_bytes(image))
+		} else {
+			write_texture(b.cubes[era], u32(level), slice.to_bytes(image), size.x * 4, size.y, {size.x, size.y, size.z})
+		}
 		size /= 2
 		delete(image)
 	}

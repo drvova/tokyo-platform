@@ -53,7 +53,7 @@ shadows_init :: proc(s: ^Shadows) {
 	}
 	s.cut_out_layout = bind_group_layout({uniform_entry(0), texture_entry(1, ._2D), sampler_entry(2)})
 
-	module := shader_module(#load("instance.wgsl", string) + #load("sway.wgsl", string) + #load("shadow.wgsl", string))
+	module := shader_module(#load("instance.wgsl", string) + #load("generated/foliage.wgsl", string) + #load("shadow.wgsl", string))
 	defer wgpu.ShaderModuleRelease(module)
 	position := wgpu.VertexAttribute{format = .Float32x3, shaderLocation = 0}
 	uv := wgpu.VertexAttribute{format = .Float32x2, shaderLocation = 5}

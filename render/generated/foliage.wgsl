@@ -1,0 +1,88 @@
+fn stationRustle_0( p_0 : vec3<f32>,  v_0 : f32,  time_0 : f32) -> vec3<f32>
+{
+    var _S1 : f32 = p_0.x;
+    var _S2 : f32 = p_0.z;
+    var gust_0 : f32 = sin(_S1 * 0.18999999761581421f + _S2 * 0.12999999523162842f + time_0 * 0.89999997615814209f);
+    var _S3 : f32 = v_0 * (sin(_S1 * 2.0999999046325684f + p_0.y * 1.7000000476837158f + time_0 * 3.0999999046325684f) + sin(_S2 * 2.9000000953674316f - time_0 * 4.3000001907348633f));
+    return p_0 + vec3<f32>(gust_0 * 0.079999998211860657f + _S3 * 0.029999999329447746f, _S3 * 0.017999999225139618f, gust_0 * 0.05000000074505806f);
+}
+
+fn stationStream_0( p_1 : vec3<f32>,  v_1 : f32,  time_1 : f32) -> vec3<f32>
+{
+    var phase_0 : f32 = p_1.z * 2.0999999046325684f + time_1 * 1.6599999666213989f + p_1.x * 0.70999997854232788f;
+    return p_1 + vec3<f32>((v_1 * v_1)) * vec3<f32>(0.032000001519918442f * sin(phase_0), 0.0f, 0.046000000089406967f * cos(phase_0 * 0.75f));
+}
+
+fn stationFlutter_0( p_2 : vec3<f32>,  v_2 : f32,  time_2 : f32) -> vec3<f32>
+{
+    var _S4 : f32 = p_2.x;
+    var _S5 : f32 = p_2.z;
+    var wave_0 : f32 = sin(_S4 * 2.4800000190734863f + _S5 * 1.7599999904632568f + time_2 * 2.2999999523162842f);
+    return p_2 + vec3<f32>(fract(v_2 * 2.0f)) * vec3<f32>(wave_0 * 0.014000000432133675f + sin(_S5 * 4.6100001335144043f - time_2 * 4.0999999046325684f) * 0.0080000003799796104f, wave_0 * 0.0060000000521540642f, 0.012000000104308128f * cos(_S4 + _S5 + time_2 * 2.0f));
+}
+
+fn stationPush_0( p_3 : vec3<f32>,  v_3 : f32,  feet_0 : vec3<f32>) -> vec3<f32>
+{
+    var away_0 : vec3<f32> = p_3 - feet_0;
+    var _S6 : vec2<f32> = away_0.xz;
+    var apart_0 : f32 = length(_S6);
+    var _S7 : bool;
+    if((apart_0 > 0.51999998092651367f))
+    {
+        _S7 = true;
+    }
+    else
+    {
+        _S7 = ((away_0.y) < -0.10000000149011612f);
+    }
+    if(_S7)
+    {
+        _S7 = true;
+    }
+    else
+    {
+        _S7 = ((away_0.y) > 1.1000000238418579f);
+    }
+    if(_S7)
+    {
+        return vec3<f32>(vec3<i32>(i32(0)));
+    }
+    var proximity_0 : f32 = 1.0f - apart_0 / 0.51999998092651367f;
+    var _S8 : f32 = away_0.y;
+    var push_0 : f32 = fract(v_3 * 2.0f) * proximity_0 * (2.0f - proximity_0) * (1.0f - smoothstep(0.60000002384185791f, 1.1000000238418579f, _S8));
+    var aside_0 : vec2<f32> = _S6 / vec2<f32>(max(apart_0, 0.019999999552965164f)) * vec2<f32>(0.25999999046325684f) * vec2<f32>(push_0);
+    return vec3<f32>(aside_0.x, - max(_S8, 0.0f) * 0.55000001192092896f * push_0, aside_0.y);
+}
+
+fn stationPlant_0( p_4 : vec3<f32>,  v_4 : f32,  time_3 : f32,  kind_0 : f32,  feet_1 : vec3<f32>,  wake_0 : vec3<f32>) -> vec3<f32>
+{
+    if(kind_0 == 4.0f)
+    {
+        return stationRustle_0(p_4, v_4, time_3);
+    }
+    if(kind_0 == 2.0f)
+    {
+        return stationStream_0(p_4, v_4, time_3);
+    }
+    var world_0 : vec3<f32> = stationFlutter_0(p_4, v_4, time_3);
+    var world_1 : vec3<f32>;
+    if(kind_0 == 0.0f)
+    {
+        var now_0 : vec3<f32> = stationPush_0(p_4, v_4, feet_1);
+        var before_0 : vec3<f32> = stationPush_0(p_4, v_4, wake_0) * vec3<f32>(0.69999998807907104f);
+        if(((dot(now_0, now_0)) > (dot(before_0, before_0))))
+        {
+            world_1 = now_0;
+        }
+        else
+        {
+            world_1 = before_0;
+        }
+        world_1 = world_0 + world_1;
+    }
+    else
+    {
+        world_1 = world_0;
+    }
+    return world_1;
+}

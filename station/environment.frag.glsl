@@ -7,9 +7,9 @@ uniform highp sampler2DArray scans;
 uniform vec3 offset;
 flat in float scan;
 flat in int distant;
-uniform sampler3D probes;
+uniform highp samplerCube reflectionCube;
 uniform sampler2D normalMap,roughMap,asphalt,marks;
-uniform sampler2D erosion,banks,mud,rust;
+uniform sampler2D erosion,banks,dfgTable;
 uniform float wear;
 uniform highp sampler2D avatarDepth;
 uniform bool castsShadow,painted;
@@ -17,7 +17,7 @@ uniform mat4 avatarProjection;
 uniform mat4 sunMatrix;
 uniform vec3 sun, power, eye, fogColor, glow;
 uniform float density, fall, night;
-uniform bool summer, skyPass;
+uniform bool skyPass;
 uniform vec4 tint;
 in vec3 finish;
 uniform vec2 viewport;
@@ -26,24 +26,22 @@ uniform bool reflectionPass;
 uniform float plant,cutoff,time,strength;
 uniform bool crown,steel,measured;
 uniform float clipHeight;
-uniform sampler2D panorama,moss;
+uniform sampler2D panorama;
+uniform highp sampler2DArray terrain;
+vec4 terrainSample(vec2 at,float layer){
+  return texture(terrain,vec3(at.x,1.-at.y,layer));
+}
+vec3 reflected(vec3 dir,float lod){
+  vec3 c=textureLod(reflectionCube,dir,lod).rgb;
+  return c/max(1.-c,vec3(.005));
+}
 uniform vec4 lamps[72];
-out vec4 pixel;
+layout(location=0) out vec4 pixel;
+layout(location=1) out vec4 diffuse;
 
-vec3 probeLight(vec3 p, vec3 n){
-  float outside=smoothstep(6.4,8.,abs(p.x))+smoothstep(51.,56.,abs(p.z))
-    +smoothstep(3.9,5.,p.y)+smoothstep(.3,1.8,-p.y);
-  vec3 sky=mix(vec3(.125,.098,.082),vec3(.48,.57,.73),n.y*.5+.5);
+vec3 probeLight(vec3 p,vec3 n){
   float inside=stationInside_0(p);
-  sky=mix(sky,summer?vec3(.07,.1,.094):vec3(.185,.18,.165),inside);
-  vec3 cell=clamp((p+n*.185-vec3(-7.75,-.75,-55.75))/.5,vec3(0),vec3(31,11,223));
-  vec3 at=(cell+.5)/vec3(32,12,224);
-  vec3 face=vec3(1,3,5)-step(vec3(0),n);
-  vec3 w=n*n;
-  vec3 bounce=textureLod(probes,vec3((at.x+face.x)/6.,at.yz),0.).rgb*w.x
-    +textureLod(probes,vec3((at.x+face.y)/6.,at.yz),0.).rgb*w.y
-    +textureLod(probes,vec3((at.x+face.z)/6.,at.yz),0.).rgb*w.z;
-  vec3 result=mix(bounce,sky,min(1.,outside))*(summer?1.28:1.);
+  vec3 result=bakedLight(p,n);
   if(inside>0.){
     for(int i=0;i<72;i+=3){
       vec4 start=lamps[i],end=lamps[i+1];
@@ -155,6 +153,7 @@ float scanned(inout vec3 color,inout vec3 n,inout float roughness){
 }
 
 void main(){
+  diffuse=vec4(0,0,0,1);
   if(skyPass){
     pixel=vec4(encode(skyColor(normalize(direction))),1);
     return;
@@ -234,10 +233,10 @@ void main(){
       float detail=texture(erosion,world.xz*.851).r;
       float grain=pow(texture(asphalt,world.xz*.7).r,2.2);
       float seam=texture(erosion,world.xz*.151).g;
-      vec3 earth=pow(texture(mud,world.xz*.77).rgb,vec3(2.2));
+      vec3 earth=pow(terrainSample(world.xz*.77,0.).rgb,vec3(2.2));
       vec4 cover=stationGrowth_0(world.x,margin,stain,detail,grain,.5);
       vec3 velvet=vec3(.098,.233,.019)*(.26+detail*.85+grain*2.24);
-      vec3 sprigs=pow(texture(moss,world.xz*.39).rgb,vec3(2.2))*vec3(1.08,1.77,.94);
+      vec3 sprigs=pow(terrainSample(world.xz*.39,1.).rgb,vec3(2.2))*vec3(1.08,1.77,.94);
       vec3 soil=mix(mix(sprigs,velvet,.43),earth*vec3(1.25,1.2,1.1),cover.z)*(1.-cover.w*.45);
       color=mix(color*1.27*(.57+detail),soil,cover.x*(1.-cover.y*.81))*(1.-seam*.81);
       float relief=(grain*.002+detail*.0014+cover.x*(.006+.007*cover.z)+dot(color,vec3(.3,.62,.08))*.006-seam*.011)*(1.-cover.y*.7);
@@ -255,9 +254,9 @@ void main(){
     float seam=texture(erosion,at*.151).g;
     float grain=pow(texture(asphalt,at*.7).r,2.2);
     vec4 decay=stationDecay_0(detail,stain,runs,grain,metal,world.y,facing.y,wear);
-    vec3 oxide=pow(texture(rust,at*vec2(.445,.42)).rgb,vec3(2.2));
+    vec3 oxide=pow(terrainSample(at*vec2(.445,.42),2.).rgb,vec3(2.2));
     vec3 velvet=vec3(.098,.233,.019)*(.26+detail.r*.85+grain*2.24);
-    vec3 sprigs=pow(texture(moss,at*.39).rgb,vec3(2.2))*vec3(1.08,1.77,.94);
+    vec3 sprigs=pow(terrainSample(at*.39,1.).rgb,vec3(2.2))*vec3(1.08,1.77,.94);
     vec3 green=mix(sprigs,velvet,.43);
     vec3 worn=stationRuin_0(color,decay,detail.r,grain,seam,decay.y*.94,oxide,green,wear);
     float bed=smoothstep(.002,.03,min(abs(world.x)-4.25,8.35-abs(world.x)))*step(world.y,-1.07);
@@ -271,15 +270,19 @@ void main(){
   if(summer)sunlit*=stationCloud_0(world,sun,time);
   vec3 incoming=power*sunlit*reliefLight;
   vec3 f0=mix(vec3(.04),color,metal);
-  vec3 direct=stationDirect_0(n,-normalize(path),sun,incoming,color*(1.-metal),f0,clamp(roughness,.12,1.),vec2(.8,.05));
-  vec3 bounce=color*probeLight(world,n)*(1.-.45*metal);
+  vec3 ray=normalize(path);
+  roughness=stationRough_0(roughness,max(abs(dFdx(geometric)),abs(dFdy(geometric))),dFdx(n),dFdy(n));
+  vec2 dfg=textureLod(dfgTable,vec2(roughness,max(dot(-ray,n),0.)),0.).rg;
+  diffuse=vec4(color*(1.-metal),1);
+  vec3 direct=stationDirect_0(n,-ray,sun,incoming,diffuse.rgb,f0,roughness,dfg);
+  vec4 spec=stationMirror_0(ray,n,roughness);
+  vec3 mirrored=reflect(ray,n);
+  vec3 shine=reflected(spec.xyz,spec.w*5.);
+  const vec3 luma=vec3(.2126,.7152,.0722);
+  float open=stationSpecularOpen_0(dot(bakedLight(world,mirrored),luma),dot(reflected(mirrored,5.),luma),roughness);
+  vec3 bounce=stationIndirect_0(color,metal,dfg,probeLight(world,n),shine,dot(mirrored,geometric),stationInside_0(world),open);
   vec3 lit=direct+bounce+color*finish.z;
   if(steel)lit=direct+bounce*st.x+color*st.y*vec3(.88,.97,1)*1.5;
-  vec3 ray=normalize(path);
-  vec4 spec=stationMirror_0(ray,n,roughness);
-  vec3 ambient=mix(skyColor(spec.xyz),probeLight(world,n),spec.w);
-  float grazing=pow(1.-clamp(dot(-ray,n),0.,1.),5.);
-  lit+=ambient*mix(f0,vec3(1),grazing)*(1.-.85*spec.w)*(1.-stationInside_0(world))*.45;
   if(painted&&!summer&&finish.z==0.){
     float coat=stationCoating_0(metal,finish.x);
     if(coat>0.){
@@ -287,7 +290,7 @@ void main(){
       float nv=clamp(dot(geometric,-ray),0.,1.);
       float nl=max(dot(geometric,sun),0.);
       vec2 layer=stationCoat_0(coat,nv,dot(-ray,halfWay));
-      vec3 shine=skyColor(reflect(ray,geometric))*(1.-.8*stationInside_0(world));
+      vec3 shine=reflected(reflect(ray,geometric),1.8)*(1.-.8*stationInside_0(world));
       lit=mix(lit,shine,layer.x)+incoming*nl*layer.y*stationLobe_0(.2,nl,nv,max(dot(geometric,halfWay),0.));
     }
   }

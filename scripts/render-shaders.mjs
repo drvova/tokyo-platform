@@ -40,8 +40,8 @@ for(const stage of ['Vertex','Fragment']){
   native(compile)
 }
 
-function kernels(name,required){
-  const compile=compiler(name,name+'Fragment')
+function kernels(name,required,stage='Fragment'){
+  const compile=compiler(name,name+stage)
   for(const target of ['glsl','wgsl']){
     const source=readFileSync(compile(target),'utf8').replaceAll('\r','').replace(/^#line .*\n/gm,'')
     const functions=source.match(/^(?:fn|vec[234]|float) (?:station\w+|saturate|readBlocker|compareShadow)_\d+\([^\n]*\n\{[\s\S]*?^\}/gm)
@@ -60,3 +60,5 @@ function kernels(name,required){
 kernels('environment',['Air','Lobe','Direct','Inside','Falloff','Sky','Agx','Grade','Panorama'])
 kernels('surface',['Shadow','Spiral','Paint','Paving','Grout','Decay','Ruin','Growth','Tilt','Mirror','Water','Shafts','Thickness','Lily','Transmission','Leaf','Slope','Bend','Through','Bed','Glare','Drowned','Scramble','Noise','Cloud','Exposure','Relief','Wear','Depth','Scan','Emboss','TileSlope','Crown','Steel','Coat','Coating'])
 kernels('resolve',['Facing','Ray','Turn','Block','Open','Occluded','Compress','Expand','Cubic','Motion','Temporal','Crisp'])
+kernels('foliage',['Flutter','Push','Stream','Rustle','Plant'],'Vertex')
+kernels('radiance',['Soften','Volume','FilterLevel','BlurWeight','Rough','Multiple','SpecularOpen','Indirect','GGX','Weight','BounceRay','Entered','Relight','Scroll','Ball','Toon'])

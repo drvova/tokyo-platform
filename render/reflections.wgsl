@@ -56,24 +56,16 @@ fn sample_lobe(in: Varyings) -> @location(0) vec4f {
   let alpha = roughness * roughness;
   let a2 = alpha * alpha;
   let size = f32(textureDimensions(environment).x);
-  let bias = log2(size) + .5 * log2(6 / (f32(SAMPLES) * a2)) + .5;
-  let up = select(vec3f(1, 0, 0), vec3f(0, 0, 1), abs(n.z) < .999);
-  let tangent = normalize(cross(up, n));
-  let bitangent = cross(n, tangent);
   var light = vec3f();
   var total = 0.;
   for (var i = 0u; i < SAMPLES; i += 1) {
     let x = f32(i) / f32(SAMPLES);
-    let q = 1 / (1 - x + a2 * x);
-    let nl = (1 - x - a2 * x) * q;
-    if (nl <= 0) {
-      continue;
-    }
     let phi = f32(reverseBits(i)) * 2.3283064365386963e-10 * 2 * PI;
-    let sine = 2 * alpha * sqrt(x * (1 - x)) * q;
-    let direction = n * nl + (tangent * cos(phi) + bitangent * sin(phi)) * sine;
-    light += light_from(direction, max(log2(a2 * q) + bias, 0)) * nl;
-    total += nl;
+    let ray = stationGGX_0(n, x, phi, a2);
+    if (ray.w > 0) {
+      light += light_from(ray.xyz, stationFilterLevel_0(x, a2, size, f32(SAMPLES))) * ray.w;
+      total += ray.w;
+    }
   }
   return vec4f(light / total, 1);
 }
@@ -98,8 +90,7 @@ fn integrate_lobe(in: Varyings) -> @location(0) vec4f {
         let facing = dot(n, direction);
         direction *= select(1., -1., facing < 0);
         let nl = abs(facing) * nearness;
-        let d = a2 + 1 + (a2 - 1) * nl;
-        let weight = nl * nearness * nearness * nearness / (d * d);
+        let weight = stationWeight_0(nl, nearness, a2);
         light += light_from(direction, level) * weight;
         total += weight;
       }

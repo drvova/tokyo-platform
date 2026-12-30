@@ -294,9 +294,7 @@ fn avatar_shadow(position: vec3f) -> f32 {
 // How far to lift the avatar's own shade, which would pile up in the narrow gaps
 // around the eyes and under the chin.
 fn soften(position: vec3f, around_eyes: f32, at_throat: f32) -> f32 {
-  let eyes = 1 - smoothstep(.055, .145, distance(position, frame.eyes));
-  let throat = 1 - smoothstep(.052, .089, distance(position, frame.neck));
-  return max(eyes * around_eyes, throat * at_throat);
+  return stationSoften_0(position, frame.eyes, frame.neck, around_eyes, at_throat);
 }
 
 // Soft shadow of the passing train: how much of the sunbeam its box covers. The
@@ -339,7 +337,7 @@ fn seen_shine(position: vec3f, toward: vec3f, roughness: f32) -> f32 {
   let whole = f32(textureNumLevels(reflections) - 1);
   let there = dot(textureSampleLevel(reflections, clamped, vec3f(-toward.x, toward.yz), whole).rgb, BRIGHTNESS);
   let here = dot(probe_light(position, toward), BRIGHTNESS);
-  return mix(1., clamp(here / max(there, .001), .15, 1.), rough);
+  return stationSpecularOpen_0(here, there, roughness);
 }
 
 struct Surface {
@@ -350,20 +348,6 @@ struct Surface {
   roughness: f32,
   metalness: f32,
   emission: vec3f,
-}
-
-// Light reflected once, and light bounced again between facets, by a surface
-// lit evenly from all sides. After Fdez-Aguera.
-struct Scattering {
-  single: vec3f,
-  multiple: vec3f,
-}
-
-fn scatter(f0: vec3f, dfg: vec2f) -> Scattering {
-  let escaped = 1 - (dfg.x + dfg.y);
-  let single = f0 * dfg.x + dfg.y;
-  let average = f0 + (1 - f0) * .047619;
-  return Scattering(single, single * average / (1 - escaped * average) * escaped);
 }
 
 // Smooth noise from 0 to 1, with a value for each whole number.
@@ -461,12 +445,7 @@ fn reflected(s: Surface, arriving: vec3f) -> Lit {
 fn reflected_with(s: Surface, arriving: vec3f, shine: f32) -> Lit {
   let bend = (frame.view * vec4f(s.geometry_normal, 0)).xyz;
   let curvature = max(abs(dpdx(bend)), abs(dpdy(bend)));
-  let rounded = min(max(s.roughness, .045) + max(curvature.x, max(curvature.y, curvature.z)), 1.);
-  // Bumps finer than a pixel spread its highlight instead of sparkling. After Tokuyoshi and Kaplanyan.
-  let across = dpdx(s.normal);
-  let along = dpdy(s.normal);
-  let spread = min(.5 * (dot(across, across) + dot(along, along)), .18);
-  let roughness = sqrt(sqrt(min(pow(rounded, 4.) + spread, 1.)));
+  let roughness = stationRough_0(s.roughness, curvature, dpdx(s.normal), dpdy(s.normal));
   let diffuse = s.color * (1 - s.metalness);
   let f0 = mix(vec3f(DIELECTRIC), s.color, s.metalness);
 
@@ -476,17 +455,11 @@ fn reflected_with(s: Surface, arriving: vec3f, shine: f32) -> Lit {
 
   let direct = stationDirect_0(s.normal, to_eye, frame.sun, arriving * relief_light, diffuse, f0, roughness, dfg);
 
-  let dielectric = scatter(vec3f(DIELECTRIC), dfg);
-  let metal = scatter(s.color, dfg);
-  // What a bump would mirror from inside the surface is dark.
   let mirrored = reflect(-to_eye, s.normal);
-  let above = saturate(1 + 1.3 * dot(mirrored, s.geometry_normal));
-  let open = above * above * (1 - .8 * concourse(s.position)) * seen_shine(s.position, mirrored, roughness);
   let gain = select(1., 1.28, frame.is_future != 0);
   let lit = gain * probe_light(s.position, s.normal) + lamplight(s.position, s.normal, 0);
-  let indirect = lit * (diffuse * (1 - dielectric.single - dielectric.multiple)
-    + mix(dielectric.multiple, metal.multiple, s.metalness))
-    + shine * open * reflected_light(to_eye, s.normal, roughness) * mix(dielectric.single, metal.single, s.metalness)
+  let indirect = stationIndirect_0(s.color, s.metalness, dfg, lit, reflected_light(to_eye, s.normal, roughness),
+    dot(mirrored, s.geometry_normal), concourse(s.position), shine * seen_shine(s.position, mirrored, roughness))
     + lampshine(s, to_eye, f0, roughness);
   return Lit(direct, indirect);
 }

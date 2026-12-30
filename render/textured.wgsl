@@ -48,7 +48,7 @@ fn vertex(@location(0) position: vec3f, @location(1) normal: vec4f, @location(2)
 fn rustling(@location(0) position: vec3f, @location(1) normal: vec4f, @location(2) uv: vec2f,
             @location(3) glow: f32) -> Varyings {
   let world = position + placement.origin;
-  return Varyings(project(rustle(world, uv.y, frame.time)), world, normal.xyz, uv, glow);
+  return Varyings(project(stationRustle_0(world, uv.y, frame.time)), world, normal.xyz, uv, glow);
 }
 
 // The flap that a drink or a hand moves hangs from `frame.flap`, along the platform.

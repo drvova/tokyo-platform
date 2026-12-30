@@ -33,10 +33,9 @@ fn cube_at(position: vec3f, level: f32) -> Cube {
     return Cube();
   }
   // Two volumes stand side by side, and must not run into each other.
-  let edge = .5 * exp2(ceil(level)) / CUBES_COUNT.x;
-  let x = clamp(at.x, edge, 1 - edge) * .5;
-  return Cube(textureSampleLevel(cubes, clamped, vec3f(x, at.yz), level),
-    textureSampleLevel(cubes, clamped, vec3f(x + .5, at.yz), level).rgb * MOST_GLOW);
+  let uv = stationVolume_0(at, level);
+  return Cube(textureSampleLevel(cubes, clamped, uv, level),
+    textureSampleLevel(cubes, clamped, uv + vec3f(.5, 0, 0), level).rgb * MOST_GLOW);
 }
 
 // How much brighter than baked station.wgsl has the probes. What is traced must be as well, or
@@ -56,16 +55,6 @@ fn light_on(position: vec3f, normal: vec3f, color: vec3f, pixel: vec2f) -> vec3f
   return color * gain() * (sun + probe_light(position, normal));
 }
 
-// The side of a box that a ray along `direction` comes in through.
-fn entered(direction: vec3f) -> vec3f {
-  let size = abs(direction);
-  if (size.x > size.y && size.x > size.z) {
-    return vec3f(-sign(direction.x), 0, 0);
-  }
-  return select(vec3f(0, 0, -sign(direction.z)), vec3f(0, -sign(direction.y), 0), size.y > size.z);
-}
-
-// Follow the screen from `p` in view space. Alpha is whether anything was met.
 fn follow_screen(p: vec3f, direction: vec3f, offset: f32) -> vec4f {
   for (var i = 0; i < SCREEN_STEPS; i++) {
     let share = (f32(i) + offset) / f32(SCREEN_STEPS);
@@ -109,7 +98,7 @@ fn follow_cubes(start: vec3f, direction: vec3f, offset: f32, pixel: vec2f) -> ve
   var reach = t;
   if (met.a > .02) {
     let there = start + direction * max(middle / met.a - CUBE, 0);
-    light += light_on(there, entered(direction), met.rgb, pixel);
+    light += light_on(there, stationEntered_0(direction), met.rgb, pixel);
   }
   // The train is no part of the cubes, as it moves.
   if (frame.is_future == 0) {
@@ -119,7 +108,7 @@ fn follow_cubes(start: vec3f, direction: vec3f, offset: f32, pixel: vec2f) -> ve
     let leave = min(max(a.x, b.x), min(max(a.y, b.y), max(a.z, b.z)));
     if (enter > .05 && leave > enter && enter < reach) {
       let there = start + direction * (enter - .05);
-      light += light_on(there, entered(direction), vec3f(.42), pixel) * (1 - met.a);
+      light += light_on(there, stationEntered_0(direction), vec3f(.42), pixel) * (1 - met.a);
       return light;
     }
   }
@@ -140,9 +129,6 @@ fn gather(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let pixel = vec2f(at.x, size.y - at.y);
   let normal = facing(place, p);
   let normal_out = normalize((post.camera * vec4f(normal, 0)).xyz);
-  let across = normalize(cross(normal_out, select(vec3f(0, 1, 0), vec3f(1, 0, 0), abs(normal_out.y) > .7)));
-  let along = cross(normal_out, across);
-
   // What is known about this place already.
   let before = previous_clip(p);
   let then = before.xy / max(before.w, .0001) * .5 + .5;
@@ -168,9 +154,7 @@ fn gather(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let number = tick * 6 + f32(i);
     let one = fract(first + number * .7548777);
     let other = fract(second + number * .5698403);
-    let radius = sqrt(one);
-    let turn = other * 2 * PI;
-    let direction = across * (radius * cos(turn)) + along * (radius * sin(turn)) + normal_out * sqrt(1 - one);
+    let direction = stationBounceRay_0(normal_out, vec2f(first, second), number);
     let toward = (vec4f(direction, 0) * post.camera).xyz;
     let offset = fract(one * 7.13 + other);
     let near = follow_screen(p + normal * (.004 + away * .002), toward, offset);

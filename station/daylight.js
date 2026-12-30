@@ -1,7 +1,10 @@
+import foliage from '../render/generated/foliage.glsl?raw'
 // Depth and probes are constant for each era. Reuse one shadow target across crossings.
 export function daylight(gl,link,program,u,batches){
   const years=[],skies=[],lamps=new Float32Array(72*4)
   const depthProgram=link(gl,`#version 300 es
+    ${foliage}
+    uniform bool sway;
     layout(location=0) in vec3 position;
     layout(location=3) in vec2 uv;
     layout(location=5) in mat4 instance;
@@ -10,7 +13,8 @@ export function daylight(gl,link,program,u,batches){
     uniform mat4 sunMatrix;
     void main(){
       st=uv;
-      vec4 q=sunMatrix*(studs?instance*vec4(position,1):vec4(position,1));
+      vec3 p=sway?stationFlutter_0(position,uv.y,0.):position;
+      vec4 q=sunMatrix*(studs?instance*vec4(position,1):vec4(p,1));
       gl_Position=vec4(q.xy,1.-2.*q.z,1.);
     }`,`#version 300 es
     precision highp float;
@@ -18,6 +22,7 @@ export function daylight(gl,link,program,u,batches){
     uniform sampler2D picture;
     uniform float cutoff;
     void main(){if(cutoff>0.&&texture(picture,st).a<=cutoff)discard;}`)
+  const sway=gl.getUniformLocation(depthProgram,'sway')
   const studs=gl.getUniformLocation(depthProgram,'studs')
   const threshold=gl.getUniformLocation(depthProgram,'cutoff')
   const matrix=gl.getUniformLocation(depthProgram,'sunMatrix')
@@ -83,6 +88,7 @@ export function daylight(gl,link,program,u,batches){
       for(const batch of batches){
         if(batch.train||batch.ruins!==summer||!batch.casts)continue
         if(!batch.twoSided)gl.enable(gl.CULL_FACE)
+        gl.uniform1i(sway,+(batch.plant>=0))
         gl.uniform1f(threshold,batch.cutoff)
         gl.bindTexture(gl.TEXTURE_2D,batch.texture)
         gl.bindVertexArray(batch.vao)
@@ -115,6 +121,7 @@ export function daylight(gl,link,program,u,batches){
     const fog=d.fog.map((v,i)=>v+(d.nightFog[i]-v)*night)
     gl.uniform3fv(u.fogColor,fog)
     gl.uniform3fv(u.glow,d.glow.map(v=>v*(1-night)))
-    return {sky:skies[+summer],sunBlock:d.sunBlock,projection:d.projection,sun:d.sun,fog}
+    return {sky:skies[+summer],sunBlock:d.sunBlock,projection:d.projection,sun:d.sun,fog,lamps,probes:d.probes,power:d.power,
+      density:d.density+(d.nightDensity-d.density)*night,glow:d.glow.map(v=>v*(1-night)),fall:d.fall}
   }
 }
