@@ -4,7 +4,7 @@ Walk through Tokyo’s Kōenji Station at sunset in 2026 or in the summer of 212
 
 This is an [Odin](https://odin-lang.org) and WebGPU port of [norio/tokyo-platform](https://github.com/norio/tokyo-platform), which was made with TypeScript and Three.js.
 
-If WebGPU or its adapter is unavailable, the game automatically uses WebGL 2. Append `?webgl=1` to force this mode. On desktop, **V** switches between first and third person. The VRM loader, animation rig and hand poses are shared. WebGL uses simplified lighting and materials. Held drinks, PLY imports, water reflections and GPU statistics require WebGPU.
+If WebGPU or its adapter is unavailable, the game automatically uses WebGL 2. Append `?webgl=1` to force this mode. On desktop, **V** switches between first and third person. The VRM loader, animation rig and hand poses are shared. Both views use the same daylight settings, baked light probes and sky panoramas. WebGL uses a smaller panorama, a half-resolution water reflection and simplified materials. WebGPU adds automatic exposure, bloom, screen-space occlusion and detailed surface relief. Held drinks, PLY imports and GPU statistics require WebGPU.
 
 [Play the demo](https://drvova.github.io/tokyo-platform/) · [Start in 2126](https://drvova.github.io/tokyo-platform/?year=2126)
 
@@ -123,8 +123,10 @@ All of them read the same bytes: a buffer of `shapes.Splat`, `shapes.Vertex` or 
 
 [MIT License](LICENSE) · [Asset credits](CREDITS.md)
 
-## Avatar shaders
+## Shared shaders
 
-The checked-in browser shaders come from `render/avatar.slang`. Run `npm run avatar:shaders` with Slang 2026.24.2 and DXC on PATH to regenerate them. WebGPU uses the generated skinning kernel with the station's WGSL projection, MToon materials and shadows. WebGL 2 uses the generated GLSL ES vertex and fragment pair, with joint columns in a floating-point texture. The shader build also writes standalone WGSL, SPIR-V, Metal source and DXIL stages under `.cache/avatar/`. Native renderer integration is outside this shader build.
+The checked-in browser shaders come from `render/avatar.slang` and `render/environment.slang`. Run `npm run render:shaders` with Slang 2026.24.2 and DXC on PATH to regenerate them. WebGPU uses the generated skinning kernel with the station's WGSL projection, MToon materials and shadows. WebGL 2 uses the generated GLSL ES vertex and fragment pair, with joint columns in a floating-point texture. The shader build also writes standalone WGSL, SPIR-V, Metal source and DXIL stages under `.cache/avatar/` and `.cache/environment/`. Native renderer integration is outside this shader build.
+
+The environment kernels cover sky projection and radiance, atmospheric scattering, direct light, lamp attenuation and AgX color grading. The browser renderers bind their own shadow maps and materials. To refresh the two 512 × 256 RGBE panoramas from the original Radiance files, run `node scripts/webgl-skies.mjs`.
 
 After building Wasm, run `node node_modules/playwright-core/cli.js install firefox` and `npm run webgl:test` to exercise the WebGL fallback with WebGPU disabled.

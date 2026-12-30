@@ -157,12 +157,7 @@ fn perturb_normal(normal: vec3f, position: vec3f, uv: vec2f, sampled: vec2f, str
 // How far a point is into the concourse and the foot of its stairs, out of the daylight.
 // Matches stairs/ and model/concourse.odin.
 fn concourse(position: vec3f) -> f32 {
-  const BEHIND_SHOP = 5.7; // The kiosk is cut into the left wall.
-  let is_there = position.x < 3.8 && position.x > -BEHIND_SHOP && position.z < -12 && position.z > -38.5
-    && position.y < -.7;
-  let on_stairs = smoothstep(1.2, 3., -position.y);
-  let roofed = max(1 - smoothstep(-21., -19.4, position.z), step(1.1, abs(position.x))) * step(position.y, -1.7);
-  return select(0., max(on_stairs, roofed), is_there);
+  return stationInside_0(position);
 }
 
 // What it gives off. In 2126 only the daylight of a green summer is left.
@@ -176,10 +171,7 @@ fn lamp_color(lamp: Lamp) -> vec3f {
 // Light left at `offset` from a lamp. It falls with the square of the distance, and the
 // rest of it fades out at the lamp's reach.
 fn falloff(lamp: Lamp, offset: vec3f) -> f32 {
-  let d2 = dot(offset, offset);
-  let share = d2 / (lamp.reach * lamp.reach);
-  let window = saturate(1 - share * share);
-  return window * window / max(d2, .02);
+  return stationFalloff_0(lamp.reach, offset);
 }
 
 // From `position` to the nearest point of a lamp.
@@ -383,11 +375,7 @@ fn train_shadow(position: vec3f) -> f32 {
 
 // GGX distribution times Smith visibility.
 fn specular_lobe(roughness: f32, nl: f32, nv: f32, nh: f32) -> f32 {
-  let alpha = roughness * roughness;
-  let a2 = alpha * alpha;
-  let visibility = .5 / max(nl * sqrt(a2 + (1 - a2) * nv * nv) + nv * sqrt(a2 + (1 - a2) * nl * nl), 1e-6);
-  let d = 1 - nh * nh * (1 - a2);
-  return visibility * a2 / (d * d * PI);
+  return stationLobe_0(roughness, nl, nv, nh);
 }
 
 // The station seen in a surface, blurred by its roughness. Rough surfaces lean
@@ -493,16 +481,8 @@ struct Haze {
 // Aerial perspective: haze that thins out with height and lets red through before blue. It
 // scatters sunlight forwards, after Henyey and Greenstein.
 fn haze(position: vec3f) -> Haze {
-  const FORWARDS = .62;
-  const BY_COLOR = vec3f(.84, 1, 1.22);
-  let path = position - frame.eye;
-  let away = length(path);
-  let rise = path.y * frame.fog_fall;
-  let along = select(1., (1 - exp(-rise)) / rise, abs(rise) > .001) * exp(-max(frame.eye.y, -2.) * frame.fog_fall);
-  let depth = frame.fog_density * away;
-  let ahead = dot(path, frame.sun) / max(away, .001);
-  let phase = pow((1 - FORWARDS) * (1 - FORWARDS) / (1 + FORWARDS * FORWARDS - 2 * FORWARDS * ahead), 1.5);
-  return Haze(exp(-depth * depth * along * BY_COLOR), frame.fog_color + frame.fog_glow * phase);
+  let air = stationAir_0(position - frame.eye, frame.eye.y, frame.sun, frame.fog_density, frame.fog_fall);
+  return Haze(air.xyz, frame.fog_color + frame.fog_glow * air.w);
 }
 
 fn add_fog(color: vec3f, position: vec3f) -> vec3f {
@@ -565,15 +545,7 @@ fn reflected_with(s: Surface, arriving: vec3f, shine: f32) -> Lit {
   let nv = saturate(dot(s.normal, to_eye));
   let dfg = textureSampleLevel(dfg_table, clamped, vec2f(roughness, nv), 0).xy;
 
-  let nl = saturate(dot(s.normal, frame.sun));
-  let half_way = normalize(frame.sun + to_eye);
-  let vh = saturate(dot(to_eye, half_way));
-  let grazing = exp2((-5.55473 * vh - 6.98316) * vh);
-  let transmitted = 1 - mix(DIELECTRIC, 1., grazing);
-  let sun = nl * arriving * relief_light;
-  let lobe = specular_lobe(roughness, nl, nv, saturate(dot(s.normal, half_way)));
-  let repeated = 1 + f0 * (1 / (dfg.x + dfg.y) - 1);
-  let direct = sun * (diffuse / PI * transmitted + mix(f0, vec3f(1), grazing) * lobe * repeated);
+  let direct = stationDirect_0(s.normal, to_eye, frame.sun, arriving * relief_light, diffuse, f0, roughness, dfg);
 
   let dielectric = scatter(vec3f(DIELECTRIC), dfg);
   let metal = scatter(s.color, dfg);

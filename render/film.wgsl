@@ -8,20 +8,13 @@
 
 // How each year is graded.
 struct Grade {
-  exposure: f32,
   bloom: f32,
   shafts: f32,
   glare: vec3f,
-  vignette: f32,
-  saturation: f32,
-  shadows: vec3f, // Tints, by brightness.
-  highlights: vec3f,
-  lift: vec3f, // Added to the darkest tones.
   grain: f32,
 }
-const DAWN = Grade(1.82, .105, 1, vec3f(1), .204, .868, vec3f(1), vec3f(1), vec3f(.0015, .006, .012), .025);
-const SUMMER = Grade(1.95, .063, .82, vec3f(.71, 1.26, 2.1), .109, 1.086, vec3f(.78, .996, 1.17),
-  vec3f(1.014, 1.005, .978), vec3f(.0075, .018, .025), .016);
+const DAWN = Grade(.105, 1, vec3f(1), .025);
+const SUMMER = Grade(.063, .82, vec3f(.71, 1.26, 2.1), .016);
 
 fn scene_at(place: vec2f) -> vec3f {
   return textureSampleLevel(scene, clamped, flip(place), 0).rgb;
@@ -92,23 +85,6 @@ fn glare(place: vec2f) -> vec3f {
   return (halo + vec3f(.002, .003, .001) * ring) * visible;
 }
 
-// The AgX display transform by Troy Sobotka, as fitted by Benjamin Wrensch: what is bright pales
-// towards white like on film, rather than turning yellow or cyan as each channel clips by itself.
-fn agx(light: vec3f) -> vec3f {
-  const INSET = mat3x3f(.842479062, .0423282423, .0423756549, .0784336, .878468636, .0784336, .0792237451, .0791661275, .879142974);
-  const OUTSET = mat3x3f(1.19687901, -.0528968518, -.0529716355, -.0980208811, 1.15190313, -.0980434501, -.0990297441, -.0989611768, 1.15107367);
-  const DARKEST = -12.47393; // In stops.
-  const BRIGHTEST = 4.026069;
-  let x = saturate((log2(max(INSET * light, vec3f(1e-10))) - DARKEST) / (BRIGHTEST - DARKEST));
-  let x2 = x * x;
-  let x4 = x2 * x2;
-  let curve = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + .4298 * x2 + .1191 * x - .00232;
-  // More contrast and color, as a print has.
-  let print = pow(saturate(curve), vec3f(1.36));
-  let luma = dot(print, vec3f(.2126, .7152, .0722));
-  return pow(saturate(OUTSET * max(mix(vec3f(luma), print, 1.3), vec3f())), vec3f(2.2));
-}
-
 struct Developed {
   color: vec3f,
   place: vec2f, // Where the lens took it from.
@@ -167,14 +143,9 @@ fn develop(at: vec2f, metered: f32) -> Developed {
   color += (1 - hole * .94)
     * (glow * (grade.bloom + frame.night * .046) + air * mix(vec3f(grade.shafts), vec3f(.42, .17, .074) * frame.disk, frame.night));
   color += (1 - frame.night) * glare(place) * grade.glare + vec3f(.19, .154, .102) * flash;
-  color *= (1 - grade.vignette * edge) * metered;
-
-  var tone = agx(color * grade.exposure);
-  let luma = dot(tone, vec3f(.23, .69, .08));
-  tone = mix(vec3f(luma), tone, grade.saturation) * mix(grade.shadows, grade.highlights, smoothstep(.03, .55, luma));
-  tone += grade.lift * (1 - smoothstep(0., .32, luma));
+  let graded = stationGrade_0(color * metered, edge, frame.is_future != 0);
   let grain = pixel_noise(vec2f(at.x, frame.viewport.y - at.y) + fract(post.time * 13) * 243) - .5;
-  return Developed(max(tone, vec3f()), place, grain * (grade.grain - luma * .012));
+  return Developed(graded.rgb, place, grain * (grade.grain - graded.w * .012));
 }
 
 struct Exposed {

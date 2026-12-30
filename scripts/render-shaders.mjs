@@ -4,14 +4,24 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 
 const out='render/generated'
 mkdirSync(out,{recursive:true})
-mkdirSync('.cache/avatar',{recursive:true})
-for(const stage of ['Vertex','Fragment']){
-  const entry='avatar'+stage
-  function compile(target,...args){
-    const file='.cache/avatar/'+entry+'.'+target
-    execFileSync('slangc',['render/avatar.slang','-entry',entry,'-target',target,...args,'-o',file],{stdio:'inherit'})
+function compiler(name,entry){
+  mkdirSync('.cache/'+name,{recursive:true})
+  return (target,...args)=>{
+    const file='.cache/'+name+'/'+entry+'.'+target
+    execFileSync('slangc',['render/'+name+'.slang','-entry',entry,'-target',target,...args,'-o',file],{stdio:'inherit'})
     return file
   }
+}
+
+function native(compile){
+  compile('spirv')
+  compile('metal')
+  compile('dxil','-profile','sm_6_0')
+}
+
+for(const stage of ['Vertex','Fragment']){
+  const entry='avatar'+stage
+  const compile=compiler('avatar',entry)
   // WebGL 2 links varyings by name and assigns resource bindings at runtime.
   const glsl=readFileSync(compile('glsl','-DWEBGL'),'utf8').replaceAll('\r','')
     .replace(/^#version .*/, '#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;')
@@ -27,7 +37,16 @@ for(const stage of ['Vertex','Fragment']){
     if(!storage||!kernel)throw Error('Unexpected Slang WGSL skinning layout')
     writeFileSync(out+'/skinning.wgsl',storage[0]+'\n'+kernel[0]+'\n')
   }
-  compile('spirv')
-  compile('metal')
-  compile('dxil','-profile','sm_6_0')
+  native(compile)
 }
+
+const environment=compiler('environment','environmentFragment')
+for(const target of ['glsl','wgsl']){
+  const source=readFileSync(environment(target),'utf8').replaceAll('\r','').replace(/^#line .*\n/gm,'')
+  const functions=source.match(/^(?:fn|vec[234]|float) (?:station\w+|saturate)_\d+\([^\n]*\n\{[\s\S]*?^\}/gm)
+  for(const name of ['Air','Lobe','Direct','Inside','Falloff','Sky','Agx','Grade','Panorama']){
+    if(!functions?.some(fn=>fn.includes(' station'+name+'_0(')))throw Error('Missing lighting function '+name)
+  }
+  writeFileSync(out+'/environment.'+target,functions.join('\n\n')+'\n')
+}
+native(environment)

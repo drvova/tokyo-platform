@@ -5,7 +5,8 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "avatar:shaders": "node scripts/avatar-shaders.mjs",
+    "avatar:shaders": "npm run render:shaders",
+    "render:shaders": "node scripts/render-shaders.mjs",
     "webgl:test": "node scripts/webgl.mjs",
     "shaders": "odin run shapes/shaders -vet -strict-style -out:shapes/shaders/shaders -- shapes/kernels.odin shapes/generated",
     "prestation": "npm run shaders",

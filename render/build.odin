@@ -49,8 +49,8 @@ build :: proc(train_nose: f32, obstacle: proc(model.Obstacle), webgl := false) -
 	case .Station_Meshes:
 		steps = build_meshes(b, .Station, webgl)
 	case .Station_Light:
+		lamps_place(model.lamps[:])
 		if !webgl {
-			lamps_place(model.lamps[:])
 			glass_place(&r.glass, model.looking_glasses[:])
 			shadows_draw(&r.shadows, .Present)
 			bounces_fill(&r.bounces, .Present)

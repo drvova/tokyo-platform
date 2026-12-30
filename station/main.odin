@@ -89,9 +89,8 @@ start_webgl :: proc() {
 		fail(.Lost)
 	})
 	s.webgl = true
-	render.webgl_init()
 	set_class(s.body, "webgl", true)
-	prepare()
+	render.webgl_init(prepare, proc() {fail(.Mistake)})
 }
 
 // A phone or tablet, going by its pointer or its name.

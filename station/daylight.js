@@ -1,0 +1,109 @@
+// Depth and probes are constant for each era. Reuse one shadow target across crossings.
+export function daylight(gl,link,program,u,batches){
+  const years=[],skies=[],lamps=new Float32Array(72*4)
+  const depthProgram=link(gl,`#version 300 es
+    layout(location=0) in vec3 position;
+    layout(location=3) in vec2 uv;
+    out vec2 st;
+    uniform mat4 sunMatrix;
+    void main(){
+      st=uv;
+      vec4 q=sunMatrix*vec4(position,1);
+      gl_Position=vec4(q.xy,1.-2.*q.z,1.);
+    }`,`#version 300 es
+    precision highp float;
+    in vec2 st;
+    uniform sampler2D picture;
+    uniform float cutoff;
+    void main(){if(cutoff>0.&&texture(picture,st).a<=cutoff)discard;}`)
+  const threshold=gl.getUniformLocation(depthProgram,'cutoff')
+  const matrix=gl.getUniformLocation(depthProgram,'sunMatrix')
+  const size=Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE))
+  const shadow=gl.createTexture(),target=gl.createFramebuffer()
+  gl.bindTexture(gl.TEXTURE_2D,shadow)
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,size,size)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
+  gl.bindFramebuffer(gl.FRAMEBUFFER,target)
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadow,0)
+  gl.drawBuffers([gl.NONE])
+  gl.readBuffer(gl.NONE)
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Station shadow map unavailable')
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+  gl.uniform1i(u.shadow,2)
+  gl.uniform1i(u.panorama,4)
+  window.stationSky=(era,file)=>{
+    const rgbe=new Uint8Array(file),rgb=new Float32Array(rgbe.length)
+    for(let i=0;i<rgbe.length;i+=4){
+      const gain=2**(rgbe[i+3]-128)/255
+      for(let j=0;j<3;j++)rgb[i+j]=rgbe[i+j]*gain
+    }
+    const sky=skies[era]=gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D,sky)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,512,256,0,gl.RGBA,gl.FLOAT,rgb)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
+  }
+  gl.uniform1i(u.probes,3)
+  window.stationLamp=(i,from,reach,to,day,color)=>lamps.set([...from,reach,...to,+day,...color,0],12*i)
+  window.stationLight=(era,file,projection,sun,power,fog,density,glow,fall,nightFog,nightDensity)=>{
+    const probes=gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_3D,probes)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
+    gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA16F,192,12,224,0,gl.RGBA,gl.HALF_FLOAT,new Uint16Array(file))
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
+    gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
+    years[era]={probes,projection,sun,power,fog,density,glow,fall,nightFog,nightDensity}
+  }
+  let current
+  return (summer,night)=>{
+    const d=years[+summer]
+    if(current!==d){
+      current=d
+      gl.useProgram(depthProgram)
+      gl.uniformMatrix4fv(matrix,false,d.projection)
+      gl.bindFramebuffer(gl.FRAMEBUFFER,target)
+      gl.viewport(0,0,size,size)
+      gl.clear(gl.DEPTH_BUFFER_BIT)
+      gl.enable(gl.POLYGON_OFFSET_FILL)
+      gl.polygonOffset(1,1)
+      gl.cullFace(gl.FRONT)
+      for(const batch of batches){
+        if(batch.train||batch.ruins!==summer||batch.tint[3]<1||batch.decal)continue
+        if(!batch.twoSided)gl.enable(gl.CULL_FACE)
+        gl.uniform1f(threshold,batch.cutoff)
+        gl.bindTexture(gl.TEXTURE_2D,batch.texture)
+        gl.bindVertexArray(batch.vao)
+        gl.drawElements(gl.TRIANGLES,batch.count,gl.UNSIGNED_INT,0)
+        gl.disable(gl.CULL_FACE)
+      }
+      gl.cullFace(gl.BACK)
+      gl.disable(gl.POLYGON_OFFSET_FILL)
+      gl.polygonOffset(-1,-1)
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+      gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)
+      gl.useProgram(program)
+      gl.uniformMatrix4fv(u.sunMatrix,false,d.projection)
+      gl.uniform3fv(u.sun,d.sun)
+      gl.uniform3fv(u.power,d.power)
+      gl.uniform1f(u.fall,d.fall)
+      gl.uniform1i(u.summer,+summer)
+      gl.uniform4fv(u.lamps,lamps)
+      gl.activeTexture(gl.TEXTURE2)
+      gl.bindTexture(gl.TEXTURE_2D,shadow)
+      gl.activeTexture(gl.TEXTURE3)
+      gl.bindTexture(gl.TEXTURE_3D,d.probes)
+      gl.activeTexture(gl.TEXTURE4)
+      gl.bindTexture(gl.TEXTURE_2D,skies[+summer])
+      gl.activeTexture(gl.TEXTURE0)
+    }
+    gl.uniform1f(u.night,night)
+    gl.uniform1f(u.density,d.density+(d.nightDensity-d.density)*night)
+    gl.uniform3fv(u.fogColor,d.fog.map((v,i)=>v+(d.nightFog[i]-v)*night))
+    gl.uniform3fv(u.glow,d.glow.map(v=>v*(1-night)))
+  }
+}

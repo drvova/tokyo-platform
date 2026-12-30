@@ -21,15 +21,19 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 		texture = art.element(picture.id)
 	}
 	colors := mesh.colors
+	finishes: [][3]f32
 	defer if mesh.painted {
 		delete(colors)
+		delete(finishes)
 	}
 	if mesh.painted {
 		colors = make([][3]f32, len(mesh.positions))
+		finishes = make([][3]f32, len(mesh.positions))
 		at := 0
 		for run in mesh.runs {
 			c := model.linear(run.paint.color)
-			for &color in colors[at:][:run.vertices] {
+			for &color, i in colors[at:][:run.vertices] {
+				finishes[at + i] = {f32(run.paint.roughness), f32(run.paint.metalness), f32(run.paint.glow)}
 				color = {f32(c.r), f32(c.g), f32(c.b)}
 			}
 			at += run.vertices
@@ -43,14 +47,59 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 	         f64(uintptr(raw_data(mesh.positions))), f64(len(mesh.positions)),
 	         f64(uintptr(raw_data(mesh.normals))), f64(uintptr(raw_data(colors))),
 	         f64(uintptr(raw_data(mesh.uvs))), f64(uintptr(raw_data(mesh.indices))), f64(len(mesh.indices)),
-	         texture, string(file), tint.r, tint.g, tint.b, m.opacity if m.transparent else 1.0, m.decal)
+	         texture, string(file), tint.r, tint.g, tint.b, m.opacity if m.transparent else 1.0, m.decal, m.roughness, m.metalness, m.glow,
+	         f64(uintptr(raw_data(finishes))), m.cutoff, m.look == .Floor, m.look == .Edge, m.two_sided)
 }
 
-webgl_init :: proc() {
+webgl_init :: proc(ready: proc(), failed: proc()) {
 	r.avatar.webgl = true
+	pools := flooded_pools()
+	defer delete(pools)
+	web.call(web.global, "stationPools", slice.reinterpret([]f32, pools), f64(TRACK_LEVEL), f64(HALL_LEVEL))
 	gl := web.get(web.global, "avatarGL")
 	web.call(gl, "flyMesh", #load("fly.bin", []byte))
 	web.call(gl, "flyMesh", #load("zipper.bin", []byte))
+	@(static) pending: int
+	@(static) on_ready, on_failure: proc()
+	pending, on_ready, on_failure = 2 * len(Era), ready, failed
+	for daylight, era in daylights {
+		name := "textures/sunrise.rgbe" if era == .Present else "textures/summer.rgbe"
+		web.load(name, rawptr(uintptr(era)), proc(data: rawptr, file: web.Value) {
+			if web.get_number(file, "byteLength") != 512 * 256 * 4 {
+				on_failure()
+				return
+			}
+			web.call(web.global, "stationSky", f64(uintptr(data)), file)
+			pending -= 1
+			if pending == 0 {
+				on_ready()
+			}
+		}, proc(_: rawptr, error: web.Value) {
+			web.warn("Cannot load sky", error)
+			on_failure()
+		})
+		web.load(asset_names[daylight.probes], rawptr(uintptr(era)), proc(data: rawptr, file: web.Value) {
+			era := Era(uintptr(data))
+			d := daylights[era]
+			sun := linalg.normalize(d.direction)
+			projection := [1]matrix[4, 4]f32{sun_projection_matrix(era)}
+			night := NIGHT_FOG_COLOR
+			if int(web.get_number(file, "byteLength")) != int(PROBES.width * PROBES.height * PROBES.depthOrArrayLayers * 8) {
+				on_failure()
+				return
+			}
+			web.call(web.global, "stationLight", f64(era), file, slice.reinterpret([]f32, projection[:]),
+			         sun[:], d.power[:], d.fog_color[:], f64(d.fog_density), d.fog_glow[:], f64(1 / d.fog_height),
+			         night[:], NIGHT_FOG_DENSITY)
+			pending -= 1
+			if pending == 0 {
+				on_ready()
+			}
+		}, proc(_: rawptr, error: web.Value) {
+			web.warn("Cannot load station lighting", error)
+			on_failure()
+		})
+	}
 }
 
 webgl_fit :: proc(fit: screen.Fit) {

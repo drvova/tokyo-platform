@@ -64,7 +64,7 @@ FAR  :: 420
 
 // What every shader lit by the station starts with.
 @(private)
-STATION_SHADER :: #load("station.wgsl", string) + #load("eclipse.wgsl", string)
+STATION_SHADER :: #load("generated/environment.wgsl", string) + #load("station.wgsl", string) + #load("eclipse.wgsl", string)
 @(private)
 RUIN_SHADER    :: #load("ruin.wgsl", string)
 
@@ -165,6 +165,12 @@ lamps_place :: proc(placed: []model.Lamp) {
 			is_day = b32(lamp.is_day),
 			color  = linalg.to_f32(lamp.color),
 		}
+	}
+	if r.avatar.webgl {
+		for lamp, i in placed {
+			web.call(web.global, "stationLamp", f64(i), lamps[i].from[:], lamp.reach, lamps[i].to[:], lamp.is_day, lamps[i].color[:])
+		}
+		return
 	}
 	wgpu.QueueWriteBuffer(r.queue, r.lamps, 0, &lamps, size_of(lamps))
 }
