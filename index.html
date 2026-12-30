@@ -66,7 +66,10 @@
     .ready.help #mode,.ready.help #centerFace:enabled{pointer-events:auto}
     #centerFace:disabled{color:#ffffff80}
     #mode{padding:6px 10px;background:#ffce91;color:#22170e;border-radius:4px;font-weight:600}
+    .webgl .tpsOnly{display:none}
+    .webgl:not(.fps) #mode::after{content:"TPS → FPS"}
     #mode:hover{background:#ffe1bc}
+    .webgl #toggleStats,.webgl .zoomHint{display:none}
     body:not(.fps) .fpsOnly,.fps .zoomHint,.fps .tpsOnly,.streaming .tpsOnly,
     body:not(.streaming) .onAir,body.streaming .walkOnly,
     .streaming #returnHint,.streaming:not(.help) :is(#date,#reflections,#perf,#avatarStatus),#retryCamera[hidden]{display:none}
@@ -153,7 +156,7 @@
       </div>
     </div>
     <!-- Replace the status. They have to work without WebAssembly. -->
-    <template id="webgpuFailure"><span lang="ja">WebGPU を起動できません。WebGPU 対応ブラウザとハードウェア アクセラレーションを有効にしてください。</span><span lang="en">WebGPU could not start. Use a WebGPU-capable browser with hardware acceleration enabled.</span></template>
+    <template id="webgpuFailure"><span lang="ja">WebGPU と WebGL 2 を起動できません。ハードウェア アクセラレーションを有効にしてください。</span><span lang="en">Neither WebGPU nor WebGL 2 could start. Enable hardware acceleration or try another browser.</span></template>
     <template id="lostFailure"><span lang="ja">描画の準備中に GPU との接続が切れました。ページを再読み込みしてください。</span><span lang="en">The graphics context was lost during startup. Reload the page to try again.</span></template>
     <template id="loadFailure"><span lang="ja">駅のデータを読み込めませんでした。ページを再読み込みしてください。</span><span lang="en">Could not load the station. Reload the page to try again.</span></template>
   </div>

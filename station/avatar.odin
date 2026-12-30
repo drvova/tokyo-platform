@@ -56,7 +56,7 @@ on_drop :: proc(_: rawptr, event: web.Value) {
 		file = web.at(web.get(transfer, "files"), 0)
 	}
 	name := strings.to_lower(web.get_text(file, "name"), context.temp_allocator) if file != nil else ""
-	if strings.has_suffix(name, ".ply") {
+	if !s.webgl && strings.has_suffix(name, ".ply") {
 		shape_load(file)
 		return
 	}

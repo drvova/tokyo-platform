@@ -15,6 +15,7 @@ import "webcam"
 // the face is morphed here. Skinning and shading happen in avatar.wgsl.
 @(private)
 Avatar :: struct {
+	webgl:                                                bool,
 	pose:                                                 Avatar_Pose,
 	using current:                                        Avatar_File,
 	next:                                                 Avatar_File, // Until the browser has decoded its pictures.
@@ -213,7 +214,7 @@ AVATAR_SHADOW_NEAR, AVATAR_SHADOW_FAR :: .1, 14
 AVATAR_MIDDLE :: [3]f32{0, .85, 0}
 
 @(private)
-AVATAR_SHADER :: STATION_SHADER + #load("avatar.wgsl", string)
+AVATAR_SHADER :: STATION_SHADER + #load("generated/skinning.wgsl", string) + #load("avatar.wgsl", string)
 
 @(private)
 avatar_init :: proc(a: ^Avatar) {
@@ -382,18 +383,22 @@ avatar_show :: proc(images: web.Value) {
 	avatar_clear(a)
 	a.current, a.next = a.next, {}
 	m := a.model
+	puppet.puppet_init(&a.puppet, m)
+	a.pose.joints = make([]vrm.Joint, m.joint_count)
+	if a.webgl {
+		webgl_avatar(a, images)
+		return
+	}
 	a.pictures = make([]Texture_Id, len(m.pictures))
 	for &picture, i in a.pictures {
 		image := web.at(images, i)
 		width, height := u32(web.get_number(image, "width")), u32(web.get_number(image, "height"))
 		picture = create_picture(image, .Top, width, height, m.pictures[i].srgb, m.pictures[i].mipmapped)
 	}
-	puppet.puppet_init(&a.puppet, m)
 
 	size := u64(m.joint_count) * size_of(vrm.Joint)
 	a.joints = wgpu.DeviceCreateBuffer(r.device, &{usage = {.Storage, .CopyDst}, size = size})
 	a.joint_bindings = bind_group(a.joint_layout, {{buffer = a.joints, size = size}})
-	a.pose.joints = make([]vrm.Joint, m.joint_count)
 	for &sleeve in a.sleeves {
 		sleeve.joints = wgpu.DeviceCreateBuffer(r.device, &{usage = {.Storage, .CopyDst}, size = size})
 		sleeve.bindings = bind_group(a.joint_layout, {{buffer = sleeve.joints, size = size}})
@@ -455,14 +460,16 @@ move_avatar :: proc(motion: puppet.Motion, opacity: f32, is_cut: bool, blend: f6
 
 	joints := a.pose.joints
 	vrm.write_joints(a.model, joints)
-	wgpu.QueueWriteBuffer(r.queue, a.joints, 0, raw_data(joints), uint(len(joints) * size_of(vrm.Joint)))
+	if !a.webgl {
+		wgpu.QueueWriteBuffer(r.queue, a.joints, 0, raw_data(joints), uint(len(joints) * size_of(vrm.Joint)))
+	}
 	for toon, i in a.toons {
 		numbers := toon_numbers(a.model.materials[i])
 		wgpu.QueueWriteBuffer(r.queue, toon.uniform, 0, &numbers, size_of(Toon))
 	}
 	for &surface, i in a.surfaces {
 		shape := a.model.shapes[i]
-		avatar_morph(&surface, shape, a.model.weights[shape.weights])
+		avatar_morph(&surface, i, shape, a.model.weights[shape.weights])
 	}
 }
 
@@ -500,6 +507,10 @@ sleeves_move :: proc(a: ^Avatar, view: matrix[4, 4]f32) {
 				}
 			}
 		}
+		if a.webgl {
+			web.call(web.get(web.global, "avatarGL"), "pose", f64(int(side) + 1), slice.reinterpret([]f32, joints))
+			continue
+		}
 		wgpu.QueueWriteBuffer(r.queue, sleeve.joints, 0, raw_data(joints), uint(slice.size(joints)))
 	}
 }
@@ -531,6 +542,16 @@ avatar_close :: proc(file: ^Avatar_File) {
 @(private)
 avatar_clear :: proc(a: ^Avatar) {
 	if a.model == nil {
+		return
+	}
+	if a.webgl {
+		for surface in a.surfaces {
+			delete(surface.weights)
+		}
+		delete(a.surfaces)
+		delete(a.pose.joints)
+		a.sleeves, a.pose = {}, {}
+		avatar_close(&a.current)
 		return
 	}
 	release :: proc(buffer: wgpu.Buffer) {
@@ -713,7 +734,7 @@ arm_triangles :: proc(m: ^vrm.Model, part: vrm.Part, side: vrm.Side) -> []u32 {
 }
 
 @(private)
-avatar_morph :: proc(surface: ^Avatar_Surface, shape: vrm.Shape, weights: []f64) {
+avatar_morph :: proc(surface: ^Avatar_Surface, index: int, shape: vrm.Shape, weights: []f64) {
 	if slice.equal(surface.weights, weights) {
 		return
 	}
@@ -728,6 +749,10 @@ avatar_morph :: proc(surface: ^Avatar_Surface, shape: vrm.Shape, weights: []f64)
 			vertex.position += offset.position * f32(weight)
 			vertex.normal += offset.normal * f32(weight)
 		}
+	}
+	if r.avatar.webgl {
+		web.call(web.get(web.global, "avatarGL"), "morph", f64(index), slice.reinterpret([]byte, vertices))
+		return
 	}
 	wgpu.QueueWriteBuffer(r.queue, surface.vertices, 0, raw_data(vertices), uint(slice.size(vertices)))
 }

@@ -33,48 +33,54 @@ Stage :: enum {
 
 // Continue building. Returns the share that is done, which is everything at one. `obstacle`
 // hears about each solid that nobody can walk through.
-build :: proc(train_nose: f32, obstacle: proc(model.Obstacle)) -> f32 {
+build :: proc(train_nose: f32, obstacle: proc(model.Obstacle), webgl := false) -> f32 {
 	b := &r.builder
 	steps := 1
 	switch b.stage {
 	case .Station:
 		if b.step == 0 {
 			model.painter = art.PAINTER
-			if .Memory in r.limits {
+			if webgl || .Memory in r.limits {
 				model.atlas_size = 4096
 			}
 			b.pictures = make(map[model.Picture_Id]Texture_Id, runtime.arena_allocator(&b.arena))
 		}
 		steps = build_scene(b, model.station[:])
 	case .Station_Meshes:
-		steps = build_meshes(b, .Station)
+		steps = build_meshes(b, .Station, webgl)
 	case .Station_Light:
-		lamps_place(model.lamps[:])
-		glass_place(&r.glass, model.looking_glasses[:])
-		shadows_draw(&r.shadows, .Present)
-		bounces_fill(&r.bounces, .Present)
-		reflect_station(.Present, train_nose)
+		if !webgl {
+			lamps_place(model.lamps[:])
+			glass_place(&r.glass, model.looking_glasses[:])
+			shadows_draw(&r.shadows, .Present)
+			bounces_fill(&r.bounces, .Present)
+			reflect_station(.Present, train_nose)
+		}
 		for o in model.obstacles {
 			obstacle(o)
 		}
 	case .Ruins:
 		steps = build_scene(b, model.ruins[:])
 	case .Ruin_Meshes:
-		steps = build_meshes(b, .Ruins)
+		steps = build_meshes(b, .Ruins, webgl)
 	case .Ruin_Light:
-		shadows_draw(&r.shadows, .Future)
-		bounces_fill(&r.bounces, .Future)
-		reflect_station(.Future, train_nose)
+		if !webgl {
+			shadows_draw(&r.shadows, .Future)
+			bounces_fill(&r.bounces, .Future)
+			reflect_station(.Future, train_nose)
+		}
 		b.scene = {}
 	case .Train:
 		steps = build_scene(b, model.train[:])
 	case .Train_Meshes:
-		steps = build_meshes(b, .Train)
+		steps = build_meshes(b, .Train, webgl)
 	case .Debris:
-		seed: model.Random
-		ticket, size := art.paint(.Return_Ticket, &seed)
-		debris_print(&r.debris, create_picture(art.element(ticket), .Bottom, u32(size.x), u32(size.y), srgb = true, mipmapped = true))
-		stock_drinks(b)
+		if !webgl {
+			seed: model.Random
+			ticket, size := art.paint(.Return_Ticket, &seed)
+			debris_print(&r.debris, create_picture(art.element(ticket), .Bottom, u32(size.x), u32(size.y), srgb = true, mipmapped = true))
+			stock_drinks(b)
+		}
 		// The GPU has its copies.
 		art.forget()
 		model.forget()
@@ -102,14 +108,21 @@ build_scene :: proc(b: ^Builder, steps: []model.Step) -> int {
 
 // Hands one mesh after another to the GPU.
 @(private="file")
-build_meshes :: proc(b: ^Builder, body: Body) -> int {
+build_meshes :: proc(b: ^Builder, body: Body, webgl: bool) -> int {
 	if b.step == 0 {
 		context.allocator = runtime.arena_allocator(&b.arena)
 		batches, studs := model.gather(b.scene.root)
 		b.batches = batches[:]
-		add_studs(studs[:], body)
+		if !webgl {
+			add_studs(studs[:], body)
+		}
 	}
 	mesh := model.combine(b.batches[b.step])
+	if webgl {
+		webgl_mesh(mesh, body)
+		model.delete_mesh(mesh)
+		return len(b.batches)
+	}
 	if body != .Train && !mesh.material.transparent && mesh.material.look != .River_Grass {
 		cast_shadow(mesh)
 	}

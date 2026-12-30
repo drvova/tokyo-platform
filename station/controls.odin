@@ -374,10 +374,13 @@ next_mode :: proc() {
 		drop_pointers()
 	}
 	sim.world_next_mode(&s.world)
+	if s.webgl && o.stream {
+		sim.world_next_mode(&s.world)
+	}
 	set_class(s.body, "fps", o.first_person)
 	set_class(s.body, "streaming", o.stream)
 	help(!is_locked() || o.stream)
-	if enters_third_person {
+	if enters_third_person || s.webgl {
 		return
 	}
 	if o.stream {
@@ -399,7 +402,7 @@ walk :: proc(dt: f64) {
 	sim.world_update(w, dt, t.time)
 	if o.footfall {
 		wet: f32
-		if t.age > .5 {
+		if !s.webgl && t.age > .5 {
 			wet = render.footstep(f32(o.foot_x), f32(o.y), f32(o.foot_z), f32(t.time))
 		}
 		PAVING_EDGE :: 2.95
@@ -414,37 +417,39 @@ walk :: proc(dt: f64) {
 		case .Gulped:  audio.gulp()
 		}
 	}
+	audio.pour(o.water.tap, o.water.flush, o.water.trickle)
+	if o.zipped {
+		audio.zip()
+	}
+	audio.update(o.x, o.z, o.view_yaw, t.nose, t.seconds, t.age, t.night)
+	audio.knock_drink(o.knocks.drink, o.carried.?.drink in vending.CANS if o.carried != nil else false)
+	audio.knock_flap(o.knocks.flap)
 	carried: Maybe(render.Carried)
 	if c, ok := o.carried.?; ok {
 		carried = render.Carried{c.drink, c.left, c.turned, c.uncapped, c.lifted, c.torn, c.at, c.turn, c.loose, !o.hands.stands}
 	}
-	render.carry_drink(carried)
-	kept: [vending.MOST_KEPT]render.Kept
-	for k, i in o.kept {
-		kept[i] = {k.drink, k.left, {.Present = k.then.at, .Future = k.late.at}, {.Present = k.then.turn, .Future = k.late.turn}}
+	if !s.webgl {
+		render.carry_drink(carried)
+		kept: [vending.MOST_KEPT]render.Kept
+		for k, i in o.kept {
+			kept[i] = {k.drink, k.left, {.Present = k.then.at, .Future = k.late.at}, {.Present = k.then.turn, .Future = k.late.turn}}
+		}
+		render.keep_drinks(kept[:len(o.kept)])
+		button: Maybe(render.Button)
+		if b, ok := o.button.?; ok {
+			button = render.Button{b.at, b.out, b.is_wide, b.pressed, b.lit, b.is_refused}
+		}
+		render.light_button(button)
+		flap := o.flap.? or_else {}
+		render.swing_flap(flap.at, flap.out, flap.angle)
+		render.run_water(o.flows)
 	}
-	render.keep_drinks(kept[:len(o.kept)])
-	button: Maybe(render.Button)
-	if b, ok := o.button.?; ok {
-		button = render.Button{b.at, b.out, b.is_wide, b.pressed, b.lit, b.is_refused}
-	}
-	render.light_button(button)
-	flap := o.flap.? or_else {}
-	render.swing_flap(flap.at, flap.out, flap.angle)
-	audio.knock_drink(o.knocks.drink, carried.?.drink in vending.CANS if carried != nil else false)
-	audio.knock_flap(o.knocks.flap)
-	render.run_water(o.flows)
 	fly := puppet.Fly{
 		reach = o.fly_reach,
 		travel = .155 * o.unzip,
 		grip = o.grip,
 	}
 	render.move_fly({o.x, o.y, o.z}, o.facing, o.water.trickle, fly)
-	audio.pour(o.water.tap, o.water.flush, o.water.trickle)
-	if o.zipped {
-		audio.zip()
-	}
-	audio.update(o.x, o.z, o.view_yaw, t.nose, t.seconds, t.age, t.night)
 	if !s.is_phone {
 		camera_update()
 	}

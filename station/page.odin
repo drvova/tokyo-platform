@@ -87,7 +87,7 @@ show_progress :: proc(percent: f64) {
 
 @(private)
 show :: proc(shows: ui.Shows) {
-	web.set(s.reflections, "hidden", .Reflections not_in shows)
+	web.set(s.reflections, "hidden", s.webgl || .Reflections not_in shows)
 	web.set(s.way_back, "hidden", .Way_Back not_in shows)
 	set_class(s.return_hint, "show", .Return_Hint in shows)
 	set_class(s.body, "travel", .Date in shows)
@@ -170,6 +170,9 @@ perf_init :: proc() {
 
 @(private)
 toggle_perf :: proc() {
+	if s.webgl {
+		return
+	}
 	show_perf(!s.shows_perf)
 }
 

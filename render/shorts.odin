@@ -1,6 +1,8 @@
 package render
 
 import "core:math"
+import "core:slice"
+import "../web"
 import "vendor:wgpu"
 import "vrm"
 
@@ -88,7 +90,11 @@ fit_shorts :: proc(f: ^Fly, m: ^vrm.Model) {
 			}
 		}
 		if len(output) > 0 {
-			f.shorts = copy_buffer({.Vertex}, output[:])
+			if r.avatar.webgl {
+				web.call(web.get(web.global, "avatarGL"), "garment", slice.reinterpret([]byte, output[:]), f64(m.materials[part.material].maps[.Color]))
+			} else {
+				f.shorts = copy_buffer({.Vertex}, output[:])
+			}
 			f.material = part.material
 		}
 		return

@@ -9,6 +9,7 @@ package station
 import "../art"
 import "../model"
 import "../render"
+import "../render/screen"
 import "../sim"
 import "../ui"
 import "../web"
@@ -21,6 +22,7 @@ Station :: struct {
 	shape_request:  int, // How many PLY files have been dropped.
 	camera:         Camera,
 	is_phone:       bool,
+	webgl:          bool,
 	is_building:    bool, // Or done with that.
 	is_built:       bool,
 	is_ready:       bool, // For the visitor.
@@ -47,8 +49,8 @@ main :: proc() {
 	sim.world_init(&s.world)
 	page_init()
 
-	if web.get(web.get(web.global, "navigator"), "gpu") == nil {
-		fail(.Unavailable)
+	if !web.get_bool(web.global, "hasWebGPU") {
+		start_webgl()
 		return
 	}
 	limits: render.Limits
@@ -64,12 +66,32 @@ main :: proc() {
 		},
 		ready    = prepare,
 		failed   = proc(failure: render.Failure, message: string) {
+			if failure == .Unavailable && !s.is_building {
+				web.call(web.get(web.global, "console"), "warn", message)
+				start_webgl()
+				return
+			}
 			web.call(web.get(web.global, "console"), "error", message)
 			if !s.is_ready && (failure != .Mistake || !s.is_building) {
 				fail(failure)
 			}
 		},
 	})
+}
+
+@(private="file")
+start_webgl :: proc() {
+	if !web.ask_bool(web.global, "startWebGL", s.canvas) {
+		fail(.Unavailable)
+		return
+	}
+	web.listen(s.canvas, "webglcontextlost", proc(_: rawptr, _: web.Value) {
+		fail(.Lost)
+	})
+	s.webgl = true
+	render.webgl_init()
+	set_class(s.body, "webgl", true)
+	prepare()
 }
 
 // A phone or tablet, going by its pointer or its name.
@@ -86,7 +108,9 @@ is_touched :: proc() -> bool {
 @(private="file")
 prepare :: proc() {
 	s.is_building = true
-	avatar_init()
+	if !s.webgl {
+		avatar_init()
+	}
 	art.load_photos(nil, proc(_: rawptr, _: web.Value) {
 		build()
 	}, proc(_: rawptr, error: web.Value) {
@@ -102,7 +126,7 @@ build :: proc() {
 	share := render.build(f32(s.world.timeline.nose), proc(o: model.Obstacle) {
 		added := append(&s.world.obstacles, sim.Obstacle{o.x, o.z, o.half_width, o.half_depth, o.height, o.base})
 		assert(added == 1, "Too many obstacles")
-	})
+	}, s.webgl)
 	show_progress(38 + 48 * f64(share))
 	if share < 1 {
 		web.wait(0, proc(_: rawptr, _: web.Value) {
@@ -111,6 +135,11 @@ build :: proc() {
 		return
 	}
 	s.is_built = true
+	if s.webgl {
+		// Release the scene builder before decoding VRM images on smaller devices.
+		avatar_init()
+		return
+	}
 	rehearse()
 }
 
@@ -121,10 +150,17 @@ rehearse :: proc() {
 	if !s.is_built || !s.avatar.has_loaded {
 		return
 	}
-	perf_init()
+	if !s.webgl {
+		perf_init()
+	}
 	controls_init()
 	if s.starts_later {
 		sim.timeline_travel(&s.world.timeline)
+	}
+	if s.webgl {
+		s.world.timeline.age = 1 if s.starts_later else 0
+		open()
+		return
 	}
 	fit_window()
 	s.world.timeline.age = .5
@@ -166,12 +202,22 @@ fit_window :: proc() {
 	} else {
 		width, height = web.get_number(web.global, "innerWidth"), web.get_number(web.global, "innerHeight")
 	}
+	if s.webgl {
+		fit := screen.fit({width, height}, web.get_number(web.global, "devicePixelRatio"), 0, true)
+		s.fov = fit.fov
+		render.webgl_fit(fit)
+		web.call(web.global, "resizeWebGL", f64(fit.size.x), f64(fit.size.y), s.fov)
+		return
+	}
 	s.fov = render.fit_window(width, height, web.get_number(web.global, "devicePixelRatio"), chosen_ratio())
 }
 
 // `now` is in milliseconds.
 @(private="file")
 frame :: proc(now: f64) {
+	if s.is_lost {
+		return
+	}
 	if !web.get_bool(web.get(web.global, "document"), "hidden") {
 		dt := sim.world_advance(&s.world, now)
 		t := &s.world.timeline
@@ -181,9 +227,18 @@ frame :: proc(now: f64) {
 			goods.drink = o.carried.?.drink
 		}
 		show(ui.display(t.time, t.age, t.future, goods))
-		render.perf_begin(now)
-		draw(dt)
-		render.perf_end(now, used_memory(), t.age >= .5)
+		if s.webgl {
+			walk(dt)
+			render.webgl_pose({o.camera_x, o.camera_y + o.shake_y, o.camera_z},
+			                  o.camera_yaw + o.shake_yaw, o.camera_pitch + o.shake_pitch, o.camera_roll + o.shake_roll)
+			web.call(web.global, "drawWebGL", o.camera_x, o.camera_y + o.shake_y, o.camera_z,
+			         o.camera_yaw + o.shake_yaw, o.camera_pitch + o.shake_pitch, o.camera_roll + o.shake_roll,
+			         model.TRAIN_X, t.nose, t.age, t.night)
+		} else {
+			render.perf_begin(now)
+			draw(dt)
+			render.perf_end(now, used_memory(), t.age >= .5)
+		}
 	}
 	web.call(web.global, "requestAnimationFrame", web.listener(proc(_: rawptr, now: web.Value) {
 		frame(web.number(now))

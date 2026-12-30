@@ -1,6 +1,7 @@
 package render
 
 import "core:math"
+import "../web"
 import "puppet"
 import "vendor:wgpu"
 
@@ -50,6 +51,10 @@ move_fly :: proc(feet: [3]f64, yaw, flow: f64, fly: puppet.Fly) {
 			f32(feet.x), f32(feet.y + puppet.WAIST), f32(feet.z), f32(fly.travel),
 			f32(s), f32(c), f32(flow), f32(fly.grip),
 			f32(tab.y), f32(tab.z), 1 if f.shorts != nil else 0, 0,
+		}
+		if r.avatar.webgl {
+			web.call(web.get(web.global, "avatarGL"), "flyPose", pose[:])
+			return
 		}
 		wgpu.QueueWriteBuffer(r.queue, f.pose, 0, &pose, size_of(pose))
 	}

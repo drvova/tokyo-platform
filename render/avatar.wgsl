@@ -24,7 +24,6 @@ struct Toon {
   is_outline_on_screen: u32, // Whether its width is a share of the view, rather than in meters.
   uvs: array<mat3x3f, 9>, // For each map, in order.
 }
-@group(1) @binding(0) var<storage, read> joints: array<mat4x4f>; // To world space.
 @group(2) @binding(0) var<uniform> toon: Toon;
 @group(2) @binding(1) var color_map: texture_2d<f32>;
 @group(2) @binding(2) var normal_map: texture_2d<f32>;
@@ -70,10 +69,9 @@ fn uv_in(map: i32, uv: vec2f) -> vec2f {
 }
 
 fn pose(v: Vertex) -> Varyings {
-  let skin = joints[v.joints.x] * v.weights.x + joints[v.joints.y] * v.weights.y
-    + joints[v.joints.z] * v.weights.z + joints[v.joints.w] * v.weights.w;
-  let position = (skin * vec4f(v.position, 1)).xyz;
-  return Varyings(project(position), position, normalize((skin * vec4f(v.normal, 0)).xyz), v.uv);
+  let position = transformVRM_0(v.joints, v.weights, vec4f(v.position, 1));
+  let normal = transformVRM_0(v.joints, v.weights, vec4f(v.normal, 0));
+  return Varyings(project(position), position, normalize(normal), v.uv);
 }
 
 @vertex
