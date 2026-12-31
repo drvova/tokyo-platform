@@ -113,7 +113,7 @@ pavings_init :: proc(p: ^Pavings) {
 		{format = .Float32x2, offset = u64(offset_of(Paving_Vertex, uv)), shaderLocation = 2},
 	}
 	p.pipeline = create_pipeline(
-		STATION_SHADER + RUIN_SHADER + #load("paving.wgsl", string),
+		STATION_SHADER + RUIN_SHADER + #load("generated/relief.wgsl", string) + #load("paving.wgsl", string),
 		{r.frame_layout, p.layout},
 		{{
 			stepMode       = .Vertex,

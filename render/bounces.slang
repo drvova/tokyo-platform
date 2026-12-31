@@ -65,9 +65,20 @@ float3 stationFollow(float3 p,float3 toward,float3 start,float3 dir,float3 face,
     return light*boost;
 }
 
+// Eight ages per log-distance bin fit exactly in the half-float history alpha.
+float stationRemember(float away,float age) {
+    return floor(log2(1+min(away,90.)*8)*24)*8+age;
+}
+float2 stationRecall(float code) {
+    float bin=floor(code/8);
+    return float2((exp2((bin+.5)/24)-1)/8,code-bin*8);
+}
+
 [shader("fragment")]
 float4 bouncesFragment(float3 p:TEXCOORD0,float3 toward:TEXCOORD1,float3 start:TEXCOORD2,
                        float3 dir:TEXCOORD3,float3 face:TEXCOORD4,float offset:TEXCOORD5,
-                       float2 trainRange:TEXCOORD6):SV_Target {
-    return float4(stationFollow(p,toward,start,dir,face,offset,projection,trainRange,gain),1);
+                       float2 trainRange:TEXCOORD6,float2 history:TEXCOORD7):SV_Target {
+    float2 known=stationRecall(history.x);
+    float age=abs(known.x-history.y)<.04+history.y*.06?min(known.y+1,7.):0;
+    return float4(stationFollow(p,toward,start,dir,face,offset,projection,trainRange,gain),stationRemember(-p.z,age));
 }

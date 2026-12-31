@@ -51,7 +51,7 @@ paint_init :: proc(paint: ^Paint) {
 		},
 		instance_layout(),
 	}
-	SHADER :: STATION_SHADER + RUIN_SHADER + #load("instance.wgsl", string) + #load("scans.wgsl", string) + #load("paint.wgsl", string)
+	SHADER :: STATION_SHADER + RUIN_SHADER + #load("generated/relief.wgsl", string) + #load("instance.wgsl", string) + #load("scans.wgsl", string) + #load("paint.wgsl", string)
 	layouts := [?]wgpu.BindGroupLayout{r.frame_layout, paint.layout}
 	for &pipeline, two_sided in paint.pipelines {
 		pipeline = create_pipeline(SHADER, layouts[:], buffers[:1], SCENE_FORMAT, true, cull = .None if two_sided == 1 else .Back)

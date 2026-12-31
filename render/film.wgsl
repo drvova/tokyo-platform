@@ -21,14 +21,7 @@ fn filmDepth_0(place: vec2f) -> f32 {
 // Glare, a star and a faint ghost while the sun is in the picture and unobstructed.
 fn glare(place: vec2f) -> vec3f {
   let sun = post.sun_place.xy;
-  if (post.sun_place.z < .01 || max(abs(sun.x - .5), abs(sun.y - .5)) > .49) {
-    return vec3f();
-  }
-  var visible = 0.;
-  for (var i = 0; i < 5; i++) {
-    let angle = f32(i) * 1.257;
-    visible += step(392., distance_at(texel_at(sun + vec2f(cos(angle), sin(angle)) * .004))) * .2;
-  }
+  let visible = stationSunVisibility_0(sun, post.sun_place.z);
   return stationGlare_0(place, sun, frame.viewport.x / frame.viewport.y, visible);
 }
 
@@ -60,8 +53,8 @@ fn develop(at: vec2f, metered: f32) -> Developed {
   let ray = normalize((post.camera * vec4f(p, 0)).xyz);
   color += stationFilmLight_0(glow, air, glare(place), frame.is_future != 0, frame.night, frame.disk, flash, ray, frame.sun);
   let graded = stationGrade_0(color * metered, edge, frame.is_future != 0);
-  let grain = pixel_noise(vec2f(at.x, frame.viewport.y - at.y) + fract(post.time * 13) * 243) - .5;
-  return Developed(graded.rgb, place, grain * (select(.025, .016, frame.is_future != 0) - graded.w * .012));
+  let grain = stationGrain_0(vec2f(at.x, frame.viewport.y - at.y), post.time, frame.is_future != 0, graded.w);
+  return Developed(graded.rgb, place, grain);
 }
 
 struct Exposed {

@@ -43,7 +43,7 @@ fn gather(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let position = (post.camera * vec4f(p, 1)).xyz;
   // Only the station has probes and cubes.
   if (away > 90 || abs(position.x) > 7.6 || abs(position.z) > 55.5 || position.y > 4.8 || position.y < -.95) {
-    return vec4f(0, 0, 0, remember(away, 0));
+    return vec4f(0, 0, 0, stationRemember_0(away, 0));
   }
   let pixel = vec2f(at.x, size.y - at.y);
   let normal = facing(place, p);
@@ -55,7 +55,7 @@ fn gather(@builtin(position) at: vec4f) -> @location(0) vec4f {
   var age = 0u;
   if (post.is_first == 0 && before.w > .01 && all(then > vec2f()) && all(then < vec2f(1))) {
     let source = flip(then);
-    let known = remembered(textureLoad(history, vec2u(source * size), 0).a);
+    let known = stationRecall_0(textureLoad(history, vec2u(source * size), 0).a);
     if (abs(known.x - before.w) < .04 + before.w * .06) {
       past = textureSampleLevel(history, clamped, source, 0).rgb;
       age = min(u32(known.y) + 1, OLDEST);
@@ -86,5 +86,5 @@ fn gather(@builtin(position) at: vec4f) -> @location(0) vec4f {
       stationEntered_0(direction), offset, 1 / post.half_extent, interval, gain);
   }
   let more = sum / f32(rays) - gain * probe_light(position, normal_out);
-  return vec4f(mix(past, more, 1 / (1 + f32(age) * 2.2)), remember(away, age));
+  return vec4f(mix(past, more, 1 / (1 + f32(age) * 2.2)), stationRemember_0(away, f32(age)));
 }

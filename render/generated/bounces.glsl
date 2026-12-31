@@ -4,6 +4,13 @@ float bouncesSaturate_0(float x_0)
     return clamp(x_0, 0.0, 1.0);
 }
 
+vec2 stationRecall_0(float code_0)
+{
+
+    float bin_0 = floor(code_0 / 8.0);
+    return vec2(((exp2(((bin_0 + 0.5) / 24.0))) - 1.0) / 8.0, code_0 - bin_0 * 8.0);
+}
+
 vec3 stationVolume_0(vec3 at_0, float level_0)
 {
 
@@ -197,4 +204,10 @@ vec3 stationFollow_0(vec3 p_2, vec3 toward_0, vec3 start_0, vec3 dir_0, vec3 fac
 
 
     return light_0 * boost_0;
+}
+
+float stationRemember_0(float away_0, float age_0)
+{
+
+    return floor(log2(1.0 + min(away_0, 90.0) * 8.0) * 24.0) * 8.0 + age_0;
 }

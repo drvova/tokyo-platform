@@ -72,3 +72,52 @@ fn stationGlow_0( uv_5 : vec2<f32>) -> vec3<f32>
 {
     return glowRead_0(uv_5, 0.0f) * vec3<f32>(0.25f) + glowRead_0(uv_5, 1.0f) * vec3<f32>(0.23000000417232513f) + glowRead_0(uv_5, 2.0f) * vec3<f32>(0.2199999988079071f) + glowRead_0(uv_5, 3.0f) * vec3<f32>(0.30000001192092896f) + glowRead_0(uv_5, 4.0f) * vec3<f32>(0.34999999403953552f);
 }
+
+fn stationSunVisibility_0( uv_6 : vec2<f32>,  forward_0 : f32) -> f32
+{
+    var _S12 : bool;
+    if((forward_0 < 0.0099999997764825821f))
+    {
+        _S12 = true;
+    }
+    else
+    {
+        _S12 = (any((((abs(uv_6 - vec2<f32>(0.5f))) > vec2<f32>(0.49000000953674316f)))));
+    }
+    if(_S12)
+    {
+        return 0.0f;
+    }
+    var i_1 : i32 = i32(0);
+    var visible_0 : f32 = 0.0f;
+    loop
+    {
+        if((i_1 < i32(5)))
+        {
+        }
+        else
+        {
+            break;
+        }
+        var angle_0 : f32 = f32(i_1) * 1.2569999694824219f;
+        var visible_1 : f32 = visible_0 + step(392.0f, filmDepth_0(uv_6 + vec2<f32>(cos(angle_0), sin(angle_0)) * vec2<f32>(0.0040000001899898052f))) * 0.20000000298023224f;
+        i_1 = i_1 + i32(1);
+        visible_0 = visible_1;
+    }
+    return visible_0;
+}
+
+fn stationGrain_0( pixel_0 : vec2<f32>,  time_1 : f32,  summer_1 : bool,  luma_0 : f32) -> f32
+{
+    var noise_0 : f32 = fract(52.982917785644531f * fract(dot(pixel_0 + vec2<f32>((fract(time_1 * 13.0f) * 243.0f)), vec2<f32>(0.067110560834407806f, 0.0058371499180793762f)))) - 0.5f;
+    var _S13 : f32;
+    if(summer_1)
+    {
+        _S13 = 0.016000000759959221f;
+    }
+    else
+    {
+        _S13 = 0.02500000037252903f;
+    }
+    return noise_0 * (_S13 - luma_0 * 0.012000000104308128f);
+}

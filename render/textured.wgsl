@@ -76,11 +76,8 @@ fn plain(uv: vec2f) -> Place {
 
 // The picture that a screen shows now. The next one pushes it out to the left. In 2126 nothing moves.
 fn slide(uv: vec2f) -> Place {
-  const SHOWN = 6.; // Seconds.
-  const PUSH = .7;
-  let turn = select(frame.time / SHOWN, 0., frame.is_future != 0);
-  let gone = floor(turn) + smoothstep(1 - PUSH / SHOWN, 1., fract(turn));
-  return Place(vec2f(fract((uv.x + gone) / finish.slides), uv.y), vec2f(1 / finish.slides, 1), 1, 1);
+  let slide_uv = stationSlide_0(uv, finish.slides, frame.time, frame.is_future != 0);
+  return Place(slide_uv.xy, vec2f(slide_uv.z, 1), 1, 1);
 }
 
 // The part of a map with depth that belongs at `uv`. No two parts of a surface get the same. Of tiles,
@@ -222,12 +219,8 @@ fn glass(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f
   let opacity = base.a * finish.opacity;
   // A clear pane mirrors as much as any other. Only what is in it fades with its opacity.
   let to_eye = normalize(frame.eye - s.position);
-  let polish = 1 - smoothstep(.2, .32, s.roughness);
-  let face = DIELECTRIC + (1 - DIELECTRIC) * pow(1 - saturate(dot(s.normal, to_eye)), 5.);
-  let fresnel = polish * 2 * face / (1 + face); // Off its front and its back, and all that goes between them.
   let mirrored = reflected_light(to_eye, s.normal, s.roughness) * (1 - .8 * concourse(s.position));
-  let covered = opacity + fresnel * (1 - opacity);
-  return vec4f((lit * opacity + mirrored * fresnel * (1 - opacity)) / max(covered, 1e-4), covered);
+  return stationGlass_0(lit, mirrored, opacity, s.roughness, dot(s.normal, to_eye));
 }
 
 @fragment

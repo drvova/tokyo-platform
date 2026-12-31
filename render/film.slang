@@ -59,14 +59,34 @@ float3 stationGlow(float2 uv) {
         +glowRead(uv,3)*.3+glowRead(uv,4)*.35;
 }
 
+float stationSunVisibility(float2 uv,float forward) {
+    if(forward<.01||any(abs(uv-.5)>.49))return 0;
+    float visible=0;
+    for(int i=0;i<5;i++){
+        float angle=float(i)*1.257;
+        visible+=step(392.,filmDepth(uv+float2(cos(angle),sin(angle))*.004))*.2;
+    }
+    return visible;
+}
+float stationGrain(float2 pixel,float time,bool summer,float luma) {
+    float2 at=pixel+frac(time*13)*243;
+    float noise=frac(52.9829189*frac(dot(at,float2(.06711056,.00583715))))-.5;
+    return noise*((summer?.016:.025)-luma*.012);
+}
+
 cbuffer FilmFrame {
+    float3 sunPlace;
+    float time;
+    bool summer;
     float2 size;
     float2 source;
     float walking;
     float elapsed;
 };
 [shader("fragment")]
-float4 filmFragment(float2 lens:TEXCOORD0,float4 effect:TEXCOORD1,float3 before:TEXCOORD2):SV_Target {
+float4 filmFragment(float2 lens:TEXCOORD0,float4 effect:TEXCOORD1,float3 before:TEXCOORD2,float3 glare:TEXCOORD3,float luma:TEXCOORD4):SV_Target {
     float3 color=stationFocus(lens,source,effect,walking,size);
-    return float4(stationShutter(effect.xy,color,filmDepth(effect.xy),before,elapsed,size)+stationGlow(effect.xy),1);
+    color=stationShutter(effect.xy,color,filmDepth(effect.xy),before,elapsed,size)+stationGlow(effect.xy);
+    color+=glare*stationSunVisibility(sunPlace.xy,sunPlace.z);
+    return float4(color,stationGrain((lens*.5+.5)*size,time,summer,luma));
 }

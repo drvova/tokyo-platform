@@ -29,19 +29,30 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 	}
 	colors := mesh.colors
 	finishes: [][3]f32
+	painted := mesh.painted || m.colored_vertices
 	defer if mesh.painted {
 		delete(colors)
+	}
+	defer if finishes != nil {
 		delete(finishes)
 	}
 	if mesh.painted {
-		colors = make([][3]f32, len(mesh.positions))
+		// Apply the same paint quantization as the WebGPU vertex buffer.
+		vertices := paint_vertices(mesh)
+		defer delete(vertices)
+		colors = make([][3]f32, len(vertices))
+		finishes = make([][3]f32, len(vertices))
+		for v, i in vertices {
+			colors[i] = linalg.array_cast(v.color_roughness.xyz, f32) / 65535
+			finishes[i] = {f32(v.color_roughness.w) / 65535, f32(v.normal_metalness.w) / 32767, v.glow}
+		}
+	} else if m.glow_map != nil && len(mesh.runs) > 0 && m.look != .Facade {
+		// Signs in a single atlas can have different emission strengths.
 		finishes = make([][3]f32, len(mesh.positions))
 		at := 0
 		for run in mesh.runs {
-			c := model.linear(run.paint.color)
-			for &color, i in colors[at:][:run.vertices] {
-				finishes[at + i] = {f32(run.paint.roughness), f32(run.paint.metalness), f32(run.paint.glow) if run.paint.glow > 0 else -f32(run.scan)}
-				color = {f32(c.r), f32(c.g), f32(c.b)}
+			for &finish in finishes[at:][:run.vertices] {
+				finish = {f32(m.roughness), f32(m.metalness), f32(run.paint.glow)}
 			}
 			at += run.vertices
 		}
@@ -72,7 +83,7 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 	         texture, string(file), tint.r, tint.g, tint.b, m.opacity if m.transparent else 1.0, m.decal, m.roughness, m.metalness, m.glow if m.glow > 0 else -f64(m.scan),
 	         f64(uintptr(raw_data(finishes))), m.cutoff, m.look == .Floor, m.look == .Edge, m.two_sided,
 	         f64(material_wear(m, body)), !m.transparent && m.look != .River_Grass, foliage,
-	         string(normal), m.relief, m.look == .Steel, m.look == .Crown && !plant, f64(anisotropy), srgb, repeats)
+	         string(normal), m.relief, m.look == .Steel, m.look == .Crown && !plant, f64(anisotropy), srgb, repeats, painted, f64(m.slides), m.transparent)
 }
 
 @(private)
@@ -124,8 +135,8 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 	pending, on_ready, on_failure = 2 * len(Era) + 2, ready, failed
 	web.call(web.global, "stationProjection", slice.reinterpret([]f32, jitters[:]), f64(NEAR), f64(FAR))
 	if web.ask_bool(web.global, "stationBPTC") {
-		// Each pair shares an array texture and its native mip chain.
-		maps := [?]Asset{.Asphalt, .Mud, .Moss, .Rust}
+		// Two terrain arrays followed by the platform and edge color/normal pairs.
+		@(static, rodata) maps := [?]Asset{.Asphalt, .Mud, .Moss, .Rust, .Concrete, .Concrete_Normal, .Worn_Concrete, .Worn_Concrete_Normal}
 		pending += len(maps)
 		for asset, layer in maps {
 			web.load(asset_names[asset], rawptr(uintptr(layer)), proc(data: rawptr, file: web.Value) {
@@ -138,7 +149,11 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 					return
 				}
 				defer ktx2.destroy(source)
-				if source.format != .BC7_sRGB || source.layers != 1 {
+				index := int(uintptr(data))
+				is_normal := maps[index] == .Concrete_Normal || maps[index] == .Worn_Concrete_Normal
+				expected := ktx2.Format.BC5_Unorm if is_normal else ktx2.Format.BC7_sRGB
+				if source.format != expected || source.layers != 1 {
+					web.warn("Unexpected terrain format", file)
 					on_failure()
 					return
 				}

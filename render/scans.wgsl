@@ -3,7 +3,6 @@
 const SCAN_SPAN = 1.4; // Meters until it repeats.
 const SCAN_TEXEL = 1 / 384.;
 const SCAN_FINER = 4.3; // How much smaller the other scan of the layer lies in the first. It never lines up.
-const SCAN_STEPS = 10;
 // The first of `Sculpt` in model/scans.odin. In 2126 the fifth and sixth take the place of the two before.
 const SCAN_SCULPTED = 105u;
 
@@ -18,14 +17,8 @@ struct Variation {
 
 // `at` is in meters on the body that the surface moves with. `kind` tells materials apart.
 fn varied(at: vec3f, kind: f32) -> Variation {
-  // Aslant, so that no wall or floor lies along the lines where this stays the same.
-  let place = vec2f(at.x + at.y * .37, at.z - at.y * .61) + kind * vec2f(17.3, 5.9) + SEED;
-  let patches = speckle(place * .8) * 7;
-  let patch_id = floor(patches);
-  let first = seeded(vec2f(patch_id, kind));
-  let second = seeded(vec2f(patch_id + 1, kind));
-  // The depth has to change slowly, or stains would show where the parts meet.
-  return Variation(first.xy, second.xy, smoothstep(.35, .65, fract(patches)), .975 + .425 * sin(patches * 1.7 + kind));
+  let v = stationVariation_0(at, kind, SEED);
+  return Variation(seeded(vec2f(v.x, kind)).xy, seeded(vec2f(v.x + 1, kind)).xy, v.y, v.z);
 }
 
 fn scan_at(uv: vec2f, varies: Variation, layer: u32, channel: u32, dx: vec2f, dy: vec2f) -> f32 {
@@ -40,17 +33,9 @@ fn scan_at(uv: vec2f, varies: Variation, layer: u32, channel: u32, dx: vec2f, dy
   return mix(first, second, varies.share);
 }
 
-// How much of the sun is hidden from a sculpt at `uv` with this `height`. `rise` is how far the
-// sun's ray goes along the surface while it climbs from the lowest to the highest.
-fn sunk(uv: vec2f, height: f32, rise: vec2f, varies: Variation, layer: u32, channel: u32, dx: vec2f, dy: vec2f) -> f32 {
-  const STEPS = 6;
-  var most = 0.;
-  for (var k = 1; k <= STEPS; k++) {
-    let climb = (1 - height) * (f32(k) - .5) / f32(STEPS);
-    let there = scan_at(uv + rise * climb, varies, layer, channel, dx, dy);
-    most = max(most, there - height - climb);
-  }
-  return smoothstep(.02, .12, most);
+fn reliefRead_0(uv: vec2f, dx: vec2f, dy: vec2f, selector: vec3f, shifts: vec4f) -> f32 {
+  let varies = Variation(shifts.xy, shifts.zw, selector.z, 1);
+  return scan_at(uv, varies, u32(selector.x), u32(selector.y), dx, dy);
 }
 
 // `kind` is a scan that counts from one, and zero is none. `at` is where the
@@ -80,28 +65,12 @@ fn scanned(s: Surface, at: vec3f, kind: u32, full_strength: f32, varies: Variati
   let relief = stationRelief_0(f32(scan));
   let depth = stationDepth_0(strength, near, relief, s.metalness);
   let to_eye = normalize(frame.eye - s.position);
-  // Where the surface is seen from the side, it would smear.
-  let rise = max(dot(to_eye, s.geometry_normal), .3);
-  if (depth > .0004) {
-    let whole = -vec2f(dot(to_eye, right), dot(to_eye, up)) / rise * depth / SCAN_SPAN;
-    let start = uv;
-    var share = 0.;
-    var above = 1 - scan_at(start, varies, layer, channel, dx, dy);
-    for (var k = 1; k <= SCAN_STEPS; k++) {
-      let next = f32(k) / f32(SCAN_STEPS);
-      let below = 1 - scan_at(start + whole * next, varies, layer, channel, dx, dy) - next;
-      if (below <= 0) {
-        share = next - 1 / f32(SCAN_STEPS) * below / min(below - above, -.0001);
-        break;
-      }
-      above = below;
-    }
-    uv = start + whole * share;
-    if (is_sculpted) {
-      let to_sun = vec2f(dot(frame.sun, right), dot(frame.sun, up));
-      relief_light = 1 - near * sunk(uv, 1 - share, to_sun / max(dot(frame.sun, s.geometry_normal), .1) * depth / SCAN_SPAN, varies, layer, channel, dx, dy);
-    }
-  }
+  let hit = stationScanDepth_0(uv, dx, dy,
+    vec3f(dot(to_eye, right), dot(to_eye, up), dot(to_eye, s.geometry_normal)),
+    vec3f(dot(frame.sun, right), dot(frame.sun, up), dot(frame.sun, s.geometry_normal)),
+    depth, near, is_sculpted, vec3f(f32(layer), f32(channel), varies.share), vec4f(varies.first, varies.second));
+  uv = hit.xy;
+  relief_light = hit.z;
 
   let texel = vec2f(SCAN_TEXEL, 0);
   let here = scan_at(uv, varies, layer, channel, dx, dy);

@@ -2,10 +2,11 @@ import {radianceGL} from './radiance-gl.js'
 import radiance from '../render/generated/radiance.glsl?raw'
 import foliage from '../render/generated/foliage.glsl?raw'
 import probes from './probes.glsl?raw'
-import {detailsGL} from './detail-gl.js'
+import {detailsGL,unpackBC5} from './detail-gl.js'
 import bloomShader from '../render/generated/bloom.glsl?raw'
 import singularity from '../render/generated/singularity.glsl?raw'
 import watertrace from '../render/generated/watertrace.glsl?raw'
+import reliefShader from '../render/generated/relief.glsl?raw'
 import bounces from '../render/generated/bounces.glsl?raw'
 import meterShader from '../render/generated/meter.glsl?raw'
 import film from '../render/generated/film.glsl?raw'
@@ -70,7 +71,11 @@ precision highp float;
 precision highp int;
 uniform highp sampler2D shadow;
 // Slang and WebGPU use reversed depth. Interpolate depth comparisons, never raw depth.
-float readBlocker_0(ivec2 at){return 1.-texelFetch(shadow,at,0).r;}
+// Round in top-left coordinates before converting to the WebGL texture origin.
+float readBlocker_0(ivec2 at){
+  at.y=textureSize(shadow,0).y-1-at.y;
+  return 1.-texelFetch(shadow,at,0).r;
+}
 float compareShadow_0(vec2 uv,float z){
   ivec2 extent=textureSize(shadow,0);
   vec2 p=clamp(uv*vec2(extent)-.5,vec2(0),vec2(extent-1));
@@ -125,6 +130,10 @@ export function startWebGL(canvas,memory){
   const hdr=!!gl.getExtension('EXT_color_buffer_float')
   const colorFormat=hdr?gl.RGBA16F:gl.RGBA8
   const colorType=hdr?gl.HALF_FLOAT:gl.UNSIGNED_BYTE
+  // Match the packed temporal history and bloom targets in post.odin.
+  const postFormat=hdr?gl.R11F_G11F_B10F:gl.RGBA8
+  const postChannels=hdr?gl.RGB:gl.RGBA
+  const postType=hdr?gl.UNSIGNED_INT_10F_11F_11F_REV:gl.UNSIGNED_BYTE
   const post=link(gl,screen,shared+resolve+`
     vec3 glowRead_0(vec2 uv,float level);
     vec3 filmRead_0(vec2 uv);
@@ -145,16 +154,16 @@ export function startWebGL(canvas,memory){
     vec4 eddy_0(vec2 at){return textureLod(picture,at/256.,0.);}
     float cloudSample_0(vec2 at){return texture(picture,at/256.).r;}
   `
-  const program=link(gl,vertex,shared+skyNoise+singularity+surface)
+  const program=link(gl,vertex,shared+skyNoise+singularity+surface+reliefShader)
   gl.useProgram(program)
   const u={}
-  for(const name of ['eye','offset','studs','scans','tiles','jitter','right','up','forward','scale','tint','skyPass','sunMatrix','sun','power','fogColor','glow','density','fall','summer','night','lamps','shadow','probes','panorama','tile','plant','steel','crown','strength','measured','cutoff','time','viewport','terrain','feet','wake','clipHeight','reflectionPass','linearFrames','mirrorStrength','trainNose','isTrain','eclipse','groundMaps','compressedTerrain','marks','normalMap','roughMap','painted','erosion','banks','dfgTable','avatarDepth','castsShadow','avatarProjection','wear','reflectionCube']){
+  for(const name of ['eye','offset','studs','scans','tiles','jitter','right','up','forward','scale','tint','skyPass','sunMatrix','sun','power','fogColor','glow','density','fall','summer','night','lamps','shadow','probes','panorama','tile','plant','steel','crown','strength','measured','slides','transparent','cutoff','time','viewport','terrain','feet','wake','clipHeight','reflectionPass','linearFrames','mirrorStrength','trainNose','isTrain','eclipse','groundMaps','compressedTerrain','marks','normalMap','roughMap','painted','erosion','banks','dfgTable','avatarDepth','castsShadow','avatarProjection','wear','reflectionCube']){
     u[name]=gl.getUniformLocation(program,name)
   }
   gl.enable(gl.DEPTH_TEST)
   gl.enable(gl.BLEND)
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
-  gl.polygonOffset(-1,-1)
+  gl.polygonOffset(0,-4)
   const sources=import.meta.glob('../texture-sources/surfaces/*_diff_*.jpg',{eager:true,import:'default'})
   const surfaces=new Map()
   for(const [path,url] of Object.entries(sources)){
@@ -225,7 +234,7 @@ export function startWebGL(canvas,memory){
     return id
   }
   // Typed views must never survive a call back into Wasm (the heap can grow).
-  window.uploadWebGL=(train,ruins,pos,n,normals,colors,uv,indices,count,image,file,r,g,b,a,decal,roughness,metalness,glow,finishes,cutoff,floor,edge,twoSided,wear,casts,plant,normalFile,relief,steel,crown,anisotropy,srgb,repeats)=>{
+  window.uploadWebGL=(train,ruins,pos,n,normals,colors,uv,indices,count,image,file,r,g,b,a,decal,roughness,metalness,glow,finishes,cutoff,floor,edge,twoSided,wear,casts,plant,normalFile,relief,steel,crown,anisotropy,srgb,repeats,painted,slides,transparent)=>{
     const vao=gl.createVertexArray()
     gl.bindVertexArray(vao)
     function upload(target,data){
@@ -248,9 +257,10 @@ export function startWebGL(canvas,memory){
     upload(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(memory.buffer,indices,count))
     const normal=surfaces.get(normalFile)??surfaces.get(file+'_nor_gl')
     const rough=surfaces.get(file+'_rough')
-    batches.push({vao,train,ruins,count,leaves:detailsRenderer.take(),texture:texture(image,srgb,anisotropy,repeats),tint:[r,g,b,a],finish:[roughness,metalness,glow],
-      normal:texture(normal),rough:texture(rough),strength:normal?relief:0,measured:!!rough,steel,crown,
-      wear,casts,plant,painted:!!finishes,cutoff,twoSided,tile:floor?1:edge?2:0,decal})
+    const slab=bptc&&(floor||edge)?(floor?0:2):-1
+    batches.push({vao,train,ruins,count,leaves:detailsRenderer.take(),texture:slab>=0?paving[slab]:texture(image,srgb,anisotropy,repeats),tint:[r,g,b,a],finish:[roughness,metalness,glow],
+      normal:slab>=0?paving[slab+1]:texture(normal),rough:slab>=0?white:texture(rough),strength:normal?relief:0,measured:!!rough,steel,crown,
+      wear,casts,plant,painted,slides,transparent,cutoff,twoSided,tile:floor?1:edge?2:0,decal})
   }
   const eddies=gl.createTexture()
   window.stationEddies=(data,size)=>{
@@ -277,18 +287,42 @@ export function startWebGL(canvas,memory){
   }
   const illuminateSurfaces=radianceGL(gl,link,screen,program,u,hdr)
   // Asphalt and mud are 1K, moss and rust 2K. The alpha channel stores surface height.
+  const paving=bptc?Array.from({length:4},()=>gl.createTexture()):[]
   const terrain=[gl.createTexture(),gl.createTexture()]
+  function filterSurface(target){
+    gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+    if(anisotropic)gl.texParameterf(target,anisotropic.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(maxAnisotropy,8))
+  }
   gl.uniform1i(u.terrain,5)
   gl.uniform1i(u.groundMaps,7)
   const array=gl.TEXTURE_2D_ARRAY
   if(bptc){
     const format=bptc.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT
+    const rgtc=gl.getExtension('EXT_texture_compression_rgtc')
     const allocated=new Set()
     window.stationTerrain=(index,level,count,width,height,blocks)=>{
+      if(index>=4){
+        const target=gl.TEXTURE_2D,normal=index%2===1
+        const storage=normal?(rgtc?.COMPRESSED_RED_GREEN_RGTC2_EXT??gl.RG8):format
+        gl.bindTexture(target,paving[index-4])
+        if(level===0){
+          gl.texStorage2D(target,count,storage,width,height)
+          filterSurface(target)
+        }
+        if(storage===gl.RG8){
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)
+          gl.texSubImage2D(target,level,0,0,width,height,gl.RG,gl.UNSIGNED_BYTE,unpackBC5(blocks,width,height))
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT,4)
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
+        }else gl.compressedTexSubImage2D(target,level,0,0,width,height,storage,blocks)
+        return
+      }
       const map=terrain[index>>1]
       gl.bindTexture(array,map)
       if(!allocated.has(map)){
         gl.texStorage3D(array,count,format,width,height,2)
+        filterSurface(array)
         allocated.add(map)
       }
       gl.compressedTexSubImage3D(array,level,0,0,index%2,width,height,1,format,blocks)
@@ -297,6 +331,7 @@ export function startWebGL(canvas,memory){
     for(const map of terrain){
       gl.bindTexture(array,map)
       gl.texStorage3D(array,11,gl.SRGB8_ALPHA8,1024,1024,2)
+      filterSurface(array)
     }
     const loaded=[0,0]
     for(const [index,name] of ['asphalt_02','brown_mud_03','concrete_moss','rusty_metal_04'].entries()){
@@ -361,13 +396,16 @@ export function startWebGL(canvas,memory){
   const diffuse=gl.createTexture()
   const dry=gl.createTexture(),sceneDepth=gl.createTexture(),shafts=gl.createTexture()
   const sceneTarget=gl.createFramebuffer(),shaftTarget=gl.createFramebuffer()
-  function target(buffer,color,width,height,z,second,linear=false){
+  function target(buffer,color,width,height,z,second,format=colorFormat,auxiliary=gl.RGBA8){
     gl.bindFramebuffer(gl.FRAMEBUFFER,buffer)
     for(const map of [color,z,second].filter(Boolean)){
-      const isDepth=map===z,hdrTarget=linear&&map===color
+      const isDepth=map===z
+      const internal=isDepth?gl.DEPTH_COMPONENT24:map===second?auxiliary:format
+      const packed=internal===gl.R11F_G11F_B10F
+      const channels=isDepth?gl.DEPTH_COMPONENT:packed?gl.RGB:internal===gl.RG16F?gl.RG:gl.RGBA
+      const type=isDepth?gl.UNSIGNED_INT:packed?postType:internal===gl.RGBA8?gl.UNSIGNED_BYTE:gl.HALF_FLOAT
       gl.bindTexture(gl.TEXTURE_2D,map)
-      gl.texImage2D(gl.TEXTURE_2D,0,isDepth?gl.DEPTH_COMPONENT24:hdrTarget?colorFormat:gl.RGBA8,width,height,0,
-        isDepth?gl.DEPTH_COMPONENT:gl.RGBA,isDepth?gl.UNSIGNED_INT:hdrTarget?colorType:gl.UNSIGNED_BYTE,null)
+      gl.texImage2D(gl.TEXTURE_2D,0,internal,width,height,0,channels,type,null)
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,isDepth?gl.NEAREST:gl.LINEAR)
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,isDepth?gl.NEAREST:gl.LINEAR)
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
@@ -377,14 +415,14 @@ export function startWebGL(canvas,memory){
     if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Scene target unavailable')
   }
   const indirect=Array.from({length:2},()=>({target:gl.createFramebuffer(),light:gl.createTexture(),info:gl.createTexture()}))
-  const currentFrame=gl.createTexture(),currentTarget=gl.createFramebuffer()
+  const currentFrame=gl.createTexture(),currentTarget=gl.createFramebuffer(),waterTarget=gl.createFramebuffer()
   const history=[gl.createTexture(),gl.createTexture()]
   const historyTargets=[gl.createFramebuffer(),gl.createFramebuffer()]
   let previous=null,frameIndex=0
   const bloom=gl.createTexture(),bloomScratch=gl.createTexture(),bloomTarget=gl.createFramebuffer()
   let bloomLevels
   const meter=gl.createTexture(),meterTarget=gl.createFramebuffer()
-  target(meterTarget,meter,1,1,null,null,true)
+  target(meterTarget,meter,1,1,null,null)
   gl.clearBufferfv(gl.COLOR,0,new Float32Array(hdr?[1,1,1,1]:[.5,.5,.5,1]))
   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
   let sx,vertical,mw,mh,pw,ph,lastTime,jitters
@@ -401,21 +439,25 @@ export function startWebGL(canvas,memory){
     canvas.width=width
     canvas.height=height
     previous=null
-    for(let i=0;i<2;i++)target(historyTargets[i],history[i],width,height,null,null,true)
-    target(currentTarget,currentFrame,width,height,null,null,true)
-    for(const pass of indirect)target(pass.target,pass.light,Math.ceil(width/2),Math.ceil(height/2),null,pass.info,true)
-    target(sceneTarget,dry,width,height,sceneDepth,diffuse,true)
-    target(shaftTarget,shafts,Math.ceil(width/4),Math.ceil(height/4),null,null,true)
+    for(let i=0;i<2;i++)target(historyTargets[i],history[i],width,height,null,null,postFormat)
+    target(currentTarget,currentFrame,width,height,null,null)
+    for(const pass of indirect)target(pass.target,pass.light,Math.ceil(width/2),Math.ceil(height/2),null,pass.info,colorFormat,hdr?gl.RG16F:gl.RGBA8)
+    target(sceneTarget,dry,width,height,sceneDepth,diffuse)
+    // Reuse the scene color after relighting. Water reads the original depth, so it
+    // needs a framebuffer without the depth attachment.
+    gl.bindFramebuffer(gl.FRAMEBUFFER,waterTarget)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,dry,0)
+    target(shaftTarget,shafts,Math.ceil(width/4),Math.ceil(height/4),null,null)
     mw=Math.ceil(width*trackScale)
     mh=Math.ceil(height*trackScale)
     pw=Math.ceil(width*puddleScale)
     ph=Math.ceil(height*puddleScale)
     const bw=Math.max(1,width>>1),bh=Math.max(1,height>>1)
-    target(bloomTarget,bloomScratch,bw,bh,null,null,true)
+    target(bloomTarget,bloomScratch,bw,bh,null,null,postFormat)
     gl.bindTexture(gl.TEXTURE_2D,bloom)
     bloomLevels=Math.min(5,1+Math.floor(Math.log2(Math.max(bw,bh))))
     for(let i=0;i<bloomLevels;i++){
-      gl.texImage2D(gl.TEXTURE_2D,i,colorFormat,Math.max(1,bw>>i),Math.max(1,bh>>i),0,gl.RGBA,colorType,null)
+      gl.texImage2D(gl.TEXTURE_2D,i,postFormat,Math.max(1,bw>>i),Math.max(1,bh>>i),0,postChannels,postType,null)
     }
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAX_LEVEL,bloomLevels-1)
     // The whole mip chain must be initialized before its first shader read.
@@ -523,13 +565,16 @@ export function startWebGL(canvas,memory){
       gl.drawArrays(gl.TRIANGLES,0,3)
       gl.uniform1i(u.skyPass,0)
       gl.enable(gl.DEPTH_TEST)
+      gl.depthFunc(gl.LEQUAL)
       for(const transparent of [false,true]){
         if(reflected&&transparent)break
         gl.depthMask(!transparent)
         for(const batch of batches){
-          if(batch.ruins!==(age>=.5)||(batch.tint[3]<1)!==transparent)continue
+          if(batch.ruins!==(age>=.5)||!!batch.transparent!==transparent)continue
           if(face&&batch.train)continue
           gl.uniform1i(u.isTrain,+!!batch.train)
+          if(batch.twoSided||batch.plant>=0)gl.disable(gl.CULL_FACE)
+          else gl.enable(gl.CULL_FACE)
           if(batch.decal)gl.enable(gl.POLYGON_OFFSET_FILL)
           gl.uniform3f(u.offset,batch.train?track:0,0,batch.train?nose:0)
           gl.uniform4fv(u.tint,batch.tint)
@@ -538,7 +583,9 @@ export function startWebGL(canvas,memory){
           gl.uniform1i(u.tile,batch.tile)
           gl.uniform1i(u.painted,batch.painted?1:0)
           gl.uniform1f(u.plant,batch.plant)
-          gl.uniform1f(u.cutoff,batch.plant>=0?batch.cutoff:.35)
+          gl.uniform1f(u.slides,batch.slides??0)
+          gl.uniform1i(u.transparent,+transparent)
+          gl.uniform1f(u.cutoff,batch.cutoff)
           gl.uniform1f(u.strength,batch.strength??0)
           gl.uniform1i(u.measured,batch.measured?1:0)
           gl.uniform1i(u.crown,batch.crown?1:0)
@@ -558,6 +605,7 @@ export function startWebGL(canvas,memory){
           if(batch.decal)gl.disable(gl.POLYGON_OFFSET_FILL)
         }
       }
+      gl.disable(gl.CULL_FACE)
       gl.depthMask(true)
     }
     const reflectionCube=illuminateSurfaces(+(age>=.5),scene)
@@ -655,25 +703,22 @@ export function startWebGL(canvas,memory){
     gl.viewport(0,0,Math.ceil(canvas.width/2),Math.ceil(canvas.height/2))
     gl.uniform1i(c.stage,4)
     gl.drawArrays(gl.TRIANGLES,0,3)
-    // The next history image is free until TAA. Reuse it for the fully lit scene
-    // so refraction and screen-space reflections both sample indirect lighting.
-    gl.bindFramebuffer(gl.FRAMEBUFFER,age>=.5?historyTargets[next]:currentTarget)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,currentTarget)
     bindIndirect(indirect[next])
     gl.viewport(0,0,canvas.width,canvas.height)
     gl.uniform1i(c.stage,5)
     gl.drawArrays(gl.TRIANGLES,0,3)
     if(age>=.5){
-      gl.bindFramebuffer(gl.FRAMEBUFFER,currentTarget)
+      gl.bindFramebuffer(gl.FRAMEBUFFER,waterTarget)
       gl.activeTexture(gl.TEXTURE0)
-      gl.bindTexture(gl.TEXTURE_2D,history[next])
+      gl.bindTexture(gl.TEXTURE_2D,currentFrame)
       gl.uniform1i(c.stage,7)
       gl.drawArrays(gl.TRIANGLES,0,3)
-      gl.bindTexture(gl.TEXTURE_2D,dry)
     }
     gl.enable(gl.BLEND)
     gl.bindFramebuffer(gl.FRAMEBUFFER,meterTarget)
     gl.activeTexture(gl.TEXTURE4)
-    gl.bindTexture(gl.TEXTURE_2D,currentFrame)
+    gl.bindTexture(gl.TEXTURE_2D,age>=.5?dry:currentFrame)
     gl.viewport(0,0,1,1)
     gl.uniform1i(c.stage,1)
     gl.drawArrays(gl.TRIANGLES,0,3)

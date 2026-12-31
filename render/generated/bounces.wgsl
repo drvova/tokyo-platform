@@ -1,3 +1,9 @@
+fn stationRecall_0( code_0 : f32) -> vec2<f32>
+{
+    var bin_0 : f32 = floor(code_0 / 8.0f);
+    return vec2<f32>((exp2((bin_0 + 0.5f) / 24.0f) - 1.0f) / 8.0f, code_0 - bin_0 * 8.0f);
+}
+
 fn stationVolume_0( at_0 : vec3<f32>,  level_0 : f32) -> vec3<f32>
 {
     var edge_0 : f32 = exp2(ceil(level_0)) / 128.0f;
@@ -126,4 +132,9 @@ fn stationFollow_0( p_2 : vec3<f32>,  toward_0 : vec3<f32>,  start_0 : vec3<f32>
         light_0 = light_0 + vec3<f32>((1.0f - _S14)) * bounceSky_0(start_0 + dir_0 * vec3<f32>(t_0), dir_0);
     }
     return light_0 * vec3<f32>(boost_0);
+}
+
+fn stationRemember_0( away_0 : f32,  age_0 : f32) -> f32
+{
+    return floor(log2(1.0f + min(away_0, 90.0f) * 8.0f) * 24.0f) * 8.0f + age_0;
 }

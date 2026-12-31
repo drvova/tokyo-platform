@@ -13,10 +13,8 @@ struct Finish {
 @group(1) @binding(3) var abrasions: texture_2d<f32>;
 @group(1) @binding(4) var tiles: texture_2d<f32>; // Sculpted: the height, and how open to the sky.
 
-const TILE_DEPTH = .012; // Metres from the lowest to the highest, by scripts/relief.js.
 const TILE_SIDE = 4.; // Tiles along each side of their picture.
 const TILE_TEXEL = 1. / 512; // Of one tile.
-const TILE_STEPS = 12;
 
 fn tile_random(cell: vec2f) -> f32 {
   return fract(fract(dot(cell, vec2f(.06711, .5306))) * 52.982);
@@ -33,6 +31,10 @@ fn tile_at(grid: vec2f, dx: vec2f, dy: vec2f) -> vec2f {
   let inside = (grid - cell - .5) * turn + .5;
   return textureSampleGrad(tiles, repeating, (corner + inside) / TILE_SIDE, dx * turn / TILE_SIDE, dy * turn / TILE_SIDE).rg
     * vec2f(mix(.94, 1., own.w), 1);
+}
+
+fn reliefRead_0(uv: vec2f, dx: vec2f, dy: vec2f, selector: vec3f, shifts: vec4f) -> f32 {
+  return tile_at(uv, dx, dy).x;
 }
 
 struct Varyings {
@@ -54,35 +56,10 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let grid_dy = dpdy(flat_ground) / finish.tile;
   let uv_dx = dpdx(in.uv);
   let uv_dy = dpdy(in.uv);
-  let pixel = min(length(dpdx(flat_ground)), length(dpdy(flat_ground)));
-  let near = select(1 - smoothstep(.002, .009, pixel), 0., is_reflection());
-
-  // From nearby the view goes on into the joints and what has broken, and so does the sun.
-  var ground = flat_ground;
-  if (near > 0) {
-    let to_eye = normalize(frame.eye - in.position);
-    let whole = -to_eye.xz / max(to_eye.y, .25) * TILE_DEPTH * near;
-    var share = 1.;
-    var above = 1 - tile_at(ground / finish.tile, grid_dx, grid_dy).x;
-    for (var k = 1; k <= TILE_STEPS; k++) {
-      let next = f32(k) / f32(TILE_STEPS);
-      let below = 1 - tile_at((ground + whole * next) / finish.tile, grid_dx, grid_dy).x - next;
-      if (below <= 0) {
-        share = next - 1 / f32(TILE_STEPS) * below / min(below - above, -.0001);
-        break;
-      }
-      above = below;
-    }
-    ground += whole * share;
-    const SUN_STEPS = 8;
-    let rise = frame.sun.xz / max(frame.sun.y, .1) * TILE_DEPTH;
-    var most = 0.;
-    for (var k = 1; k <= SUN_STEPS; k++) {
-      let climb = share * (f32(k) - .5) / f32(SUN_STEPS);
-      most = max(most, tile_at((ground + rise * climb) / finish.tile, grid_dx, grid_dy).x - (1 - share) - climb);
-    }
-    relief_light = 1 - near * smoothstep(.02, .12, most);
-  }
+  let hit = stationTileDepth_0(flat_ground, finish.tile, grid_dx, grid_dy,
+    normalize(frame.eye - in.position), frame.sun, is_reflection());
+  let ground = hit.xy;
+  relief_light = hit.z;
   let grid = ground / finish.tile;
   let sculpt = tile_at(grid, grid_dx, grid_dy);
   let moved = (ground - flat_ground) / finish.span;

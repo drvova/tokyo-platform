@@ -267,7 +267,7 @@ take_indices :: proc(mesh: ^model.Mesh) -> []u32 {
 	return indices
 }
 
-@(private="file", require_results)
+@(private, require_results)
 paint_vertices :: proc(mesh: model.Mesh) -> []Paint_Vertex {
 	vertices := make([]Paint_Vertex, len(mesh.positions))
 	for &v, i in vertices {

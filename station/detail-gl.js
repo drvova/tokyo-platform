@@ -1,6 +1,6 @@
 // BC5 stores two independent 4x4 blocks of interpolated bytes. WebGL 2 has no
 // core BC5 array format, so expand each layer once while Wasm owns the source.
-function unpack(blocks,width,height){
+export function unpackBC5(blocks,width,height){
   const pixels=new Uint8Array(width*height*2)
   const palette=new Uint8Array(8)
   let at=0
@@ -14,7 +14,9 @@ function unpack(blocks,width,height){
     for(let row=0;row<4;row+=2){
       let bits=blocks[at++]|(blocks[at++]<<8)|(blocks[at++]<<16)
       for(let i=0;i<8;i++,bits>>>=3){
-        const index=(y+row+(i>>2))*width+x+(i&3)
+        const px=x+(i&3),py=y+row+(i>>2)
+        if(px>=width||py>=height)continue
+        const index=py*width+px
         pixels[index*2+c]=palette[bits&7]
       }
     }
@@ -31,10 +33,10 @@ export function detailsGL(gl,batches,white){
     if(array){
       gl.texStorage3D(target,6,gl.RG8,w,h,layers)
       for(let i=0;i<layers;i++){
-        const data=unpack(blocks.subarray(i*w*h,(i+1)*w*h),w,h)
+        const data=unpackBC5(blocks.subarray(i*w*h,(i+1)*w*h),w,h)
         gl.texSubImage3D(target,0,0,0,i,w,h,1,gl.RG,gl.UNSIGNED_BYTE,data)
       }
-    }else gl.texImage2D(target,0,gl.RG8,w,h,0,gl.RG,gl.UNSIGNED_BYTE,unpack(blocks,w,h))
+    }else gl.texImage2D(target,0,gl.RG8,w,h,0,gl.RG,gl.UNSIGNED_BYTE,unpackBC5(blocks,w,h))
     gl.generateMipmap(target)
     gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)

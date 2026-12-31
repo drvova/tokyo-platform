@@ -51,7 +51,7 @@ vec3 frameLight(vec3 sampleColor){
 float visible(vec3 p){
   vec3 q=(sunMatrix*vec4(p,1.)).xyz;
   float open=summer?stationCloud_0(p,sun,time):stationTrainShadow_0(p,sun,train.y);
-  return compareShadow_0(q.xy*.5+.5,q.z)*open;
+  return compareShadow_0(q.xy*vec2(.5,-.5)+.5,q.z+.000013)*open;
 }
 vec3 viewPoint(vec2 place){
   return vec3((place*2.-1.)/scale,-1)*distanceAt(place);
@@ -73,12 +73,21 @@ vec3 unpackBounce(vec3 encoded){
   vec3 delta=encoded-128./255.;
   return delta/max(.49-abs(delta),vec3(.01));
 }
+float stationRemember_0(float away,float age);
+vec2 stationRecall_0(float code);
+vec2 historyAt(ivec2 at){
+  if(linearFrames)return stationRecall_0(texelFetch(occlusion,at,0).a);
+  vec2 data=texelFetch(shafts,at,0).gb;
+  return vec2(data.x*data.x*40.,round(data.y*7.));
+}
 vec4 openness(){
   info=vec4(1,1,0,1);
   vec2 size=vec2(textureSize(sceneDepth,0));
   vec2 stepUV=1./size;
   vec3 p=viewPoint(uv);
-  if(-p.z>40.)return vec4(vec3(linearFrames?0.:128./255.),1);
+  if(linearFrames)info.g=-p.z;
+  if(-p.z>90.||(!linearFrames&&-p.z>40.))
+    return linearFrames?vec4(0,0,0,stationRemember_0(-p.z,0.)):vec4(vec3(128./255.),1);
   vec3 normal=stationFacing_0(p-viewPoint(uv-vec2(stepUV.x,0)),viewPoint(uv+vec2(stepUV.x,0))-p,
                              viewPoint(uv+vec2(0,stepUV.y))-p,p-viewPoint(uv-vec2(0,stepUV.y)));
   float turn=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.283;
@@ -100,9 +109,9 @@ vec4 openness(){
       vec3 before=(position-previousEye)*previousCamera;
       vec2 at=.5+.5*before.xy*previousScale/max(.01,before.z);
       if(before.z>.01&&all(lessThan(abs(at-.5),vec2(.5)))){
-        vec3 known=texelFetch(shafts,ivec2(at*vec2(textureSize(shafts,0))),0).rgb;
-        if(abs(known.g*known.g*40.-before.z)<.04+before.z*.06){
-          age=min(7.,round(known.b*7.)+1.);
+        vec2 known=historyAt(ivec2(at*vec2(textureSize(occlusion,0))));
+        if(abs(known.x-before.z)<.04+before.z*.06){
+          age=min(7.,known.y+1.);
           prior=unpackBounce(textureLod(occlusion,at,0.).rgb);
         }
       }
@@ -120,8 +129,13 @@ vec4 openness(){
     }
     bounce=mix(prior,bounce/float(rays)-bakedLight(position,n),1./(1.+age*2.2));
   }
-  info=vec4(stationOpen_0(blocked,stationSoften_0(position,eyes,neck,.85,.78)),sqrt(-p.z/40.),age/7.,1);
-  return vec4(linearFrames?bounce:128./255.+.49*bounce/(1.+abs(bounce)),1);
+  float open=-p.z>40.?1.:stationOpen_0(blocked,stationSoften_0(position,eyes,neck,.85,.78));
+  if(linearFrames){
+    info=vec4(open,-p.z,0,1);
+    return vec4(bounce,stationRemember_0(-p.z,age));
+  }
+  info=vec4(open,sqrt(-p.z/40.),age/7.,1);
+  return vec4(128./255.+.49*bounce/(1.+abs(bounce)),1);
 }
 vec3 enlarge(highp sampler2D smallMap,vec2 place,float away,bool air){
   ivec2 size=textureSize(smallMap,0);
@@ -135,7 +149,7 @@ vec3 enlarge(highp sampler2D smallMap,vec2 place,float away,bool air){
     vec2 share=mix(1.-fract(f),fract(f),corner);
     float depth=linearFrames?value.a:value.a*value.a*800.;
     float weight=air?stationDepthWeight_0(depth,away,share,.5,.004,120.):
-      stationDepthWeight_0(value.g*value.g*40.,away,share,.15,.002,180.);
+      stationDepthWeight_0(linearFrames?value.g:value.g*value.g*40.,away,share,.15,.002,180.);
     sum+=(air?frameLight(value.rgb):value.rgb)*weight;
     weights+=weight;
   }
@@ -144,10 +158,10 @@ vec3 enlarge(highp sampler2D smallMap,vec2 place,float away,bool air){
 vec3 relight(vec2 place){
   vec3 color=frameLight(textureLod(dry,place,0.).rgb);
   float away=distanceAt(place);
-  if(away>40.)return color;
+  if(away>(linearFrames?90.:40.))return color;
   vec2 size=vec2(textureSize(occlusion,0));
   vec2 middle=floor(place*size);
-  float age=round(textureLod(shafts,(middle+.5)/size,0.).b*7.);
+  float age=historyAt(ivec2(middle)).y;
   float stride=1.+(7.-age)*.3;
   float slope=max(fwidth(away)*2.,away*.012);
   vec3 sum=vec3(0);
@@ -197,7 +211,7 @@ vec3 temporal(){
   vec3 mean=vec3(0),squares=vec3(0);
   float nearest=1e9;
   vec2 followed=uv;
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+  for(int y=1;y>=-1;y--)for(int x=-1;x<=1;x++){
     vec2 at=uv+vec2(x,y)/size;
     float z=distanceAt(at);
     if(z<nearest){nearest=z;followed=at;}
@@ -226,17 +240,12 @@ vec3 mirrorRead_0(vec2 at,bool deep){
 }
 vec3 dryRead_0(vec2 at){return frameLight(textureLod(dry,at,0.).rgb);}
 vec3 bedRead_0(vec2 at,float away){return shaded(shafts,at,away,dryRead_0(at));}
-vec4 stationFlood_0(vec2 at,vec2 projection,vec3 r,vec3 u,vec3 b,vec3 viewer,
+vec4 stationFlood_0(vec2 at,vec2 projection,vec2 shift,vec3 r,vec3 u,vec3 b,vec3 viewer,
                     vec2 heights,float seconds,vec3 key,vec3 haze,bool flatMirror,vec2 size,vec2 share);
 
 vec3 glare(vec2 place){
   vec2 at=project(sun);
-  if(dot(sun,camera[2])<.01||any(greaterThan(abs(at-.5),vec2(.49))))return vec3(0);
-  float open=0.;
-  for(int i=0;i<5;i++){
-    float a=float(i)*1.257;
-    open+=step(392.,distanceAt(at+vec2(cos(a),sin(a))*.004))*.2;
-  }
+  float open=stationSunVisibility_0(at,dot(sun,camera[2]));
   return stationGlare_0(place,at,scale.y/scale.x,open);
 }
 
@@ -274,8 +283,8 @@ void main(){
   if(stage==3){
     vec3 ray=normalize(delta);
     float reach=min(39.,length(delta));
-    vec3 origin=(sunMatrix*vec4(eye,1)).xyz*vec3(.5,.5,1)+vec3(.5,.5,0);
-    vec3 stride=mat3(sunMatrix)*ray*vec3(.5,.5,1)*reach/32.;
+    vec3 origin=(sunMatrix*vec4(eye,1)).xyz*vec3(.5,-.5,1)+vec3(.5,.5,0);
+    vec3 stride=mat3(sunMatrix)*ray*vec3(.5,-.5,1)*reach/32.;
     vec3 air=stationShafts_0(origin,stride,gl_FragCoord.xy,reach,dot(ray,sun),summer);
     if(summer)air*=stationCloud_0(eye+ray*reach*.5,sun,time);
     float depth=distanceAt(uv);
@@ -292,7 +301,7 @@ void main(){
     vec3 resolved;
     if(stage==5)resolved=relight(uv);
     else if(stage==6)resolved=temporal();
-    else resolved=stationFlood_0(uv,scale,camera[0],camera[1],-camera[2],eye,levels,time,sun,fogColor,
+    else resolved=stationFlood_0(uv,scale,jitter,camera[0],camera[1],-camera[2],eye,levels,time,sun,fogColor,
       planar,vec2(textureSize(mirror,0)),puddleShare).rgb;
     pixel=vec4(linearFrames?resolved:resolved/(1.+resolved),1);
     gl_FragDepth=1.;
@@ -315,7 +324,7 @@ void main(){
   color+=stationFilmLight_0(glow*(linearFrames?1.:8.31),air,glare(place),summer,night,eclipse.y,effect.z,normalize(sight(place)),sun);
   float exposure=textureLod(mirror,vec2(.5),0.).r*(linearFrames?1.:2.);
   vec4 tone=stationGrade_0(color*light*exposure,dot(lens,lens),summer);
-  float noise=fract(52.9829189*fract(dot(gl_FragCoord.xy+fract(time*13.)*243.,vec2(.06711056,.00583715))))-.5;
-  pixel=vec4(stationEncode_0(tone.rgb)+noise*((summer?.016:.025)-tone.w*.012),1);
+  float grain=stationGrain_0(gl_FragCoord.xy,time,summer,tone.w);
+  pixel=vec4(stationEncode_0(tone.rgb)+grain,1);
   gl_FragDepth=textureLod(sceneDepth,place,0.).r;
 }

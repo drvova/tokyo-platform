@@ -4,7 +4,7 @@ in vec3 world, direction, albedo;
 in vec2 st;
 uniform sampler2D tiles;
 uniform highp sampler2DArray scans;
-uniform vec3 offset;
+uniform vec3 offset,right,up,forward;
 flat in float scan;
 flat in int distant;
 uniform highp samplerCube reflectionCube;
@@ -24,7 +24,8 @@ uniform int tile;
 uniform bool reflectionPass,linearFrames,isTrain;
 uniform float mirrorStrength,trainNose;
 uniform vec3 eclipse;
-uniform float plant,cutoff,time,strength;
+uniform float plant,cutoff,time,strength,slides;
+uniform bool transparent;
 uniform bool crown,steel,measured;
 uniform float clipHeight;
 uniform sampler2D panorama;
@@ -60,7 +61,7 @@ float visibility(vec3 p, vec3 n){
   mat3 axes=transpose(mat3(sunMatrix));
   vec2 pixel=vec2(gl_FragCoord.x,viewport.y-gl_FragCoord.y);
   float train=summer||isTrain?1.:stationTrainShadow_0(p,sun,trainNose);
-  return train*playerShadow(avatarDepth,p)*stationShadow_0(q,n,axes[0],axes[1],axes[2],vec2(textureSize(shadow,0)),pixel,1.);
+  return train*playerShadow(avatarDepth,p)*stationShadow_0(q,n,axes[0],axes[1],axes[2],vec2(textureSize(shadow,0)),pixel,-1.);
 }
 
 // Use the same radiance encoding for dry surfaces, planar reflections and the cube.
@@ -92,46 +93,34 @@ float heightAt(vec2 uv,vec2 dx,vec2 dy,float layer,int channel,vec4 shifts,float
   if(share>0.)b=textureGrad(scans,vec3(uv+shifts.zw,layer),dx,dy)[channel];
   return mix(a,b,share);
 }
-float scanned(inout vec3 color,inout vec3 n,inout float roughness){
+float reliefRead_0(vec2 uv,vec2 dx,vec2 dy,vec3 selector,vec4 shifts){
+  if(selector.x<0.)return sculptAt(uv,dx,dy).x;
+  return heightAt(uv,dx,dy,selector.x,int(selector.y),shifts,selector.z);
+}
+vec3 stationTileDepth_0(vec2 ground,vec2 tile,vec2 dx,vec2 dy,vec3 toEye,vec3 sun,bool reflected);
+vec3 stationScanDepth_0(vec2 uv,vec2 dx,vec2 dy,vec3 toEye,vec3 sun,float depth,float nearView,
+                        bool sculpted,vec3 selector,vec4 shifts);
+float scanned(vec3 varies,inout vec3 color,inout vec3 n,inout float roughness){
   vec3 at=world-offset;
   bool flatFace=abs(n.y)>.62;
   vec3 right=abs(n.x)>.7&&!flatFace?vec3(0,0,1):vec3(1,0,0);
   vec3 up=flatFace?vec3(0,0,1):vec3(0,1,0);
   vec2 uv=vec2(dot(at,right),dot(at,up))/1.4;
   vec2 dx=dFdx(uv),dy=dFdy(uv);
-  vec2 place=at.xz+at.y*vec2(.37,-.61)+scan*vec2(17.3,5.9)+2026.;
-  float patchId=stationNoise_0(place*.8)*7.;
-  vec4 shifts=vec4(seeded(vec2(floor(patchId),scan)).xy,seeded(vec2(floor(patchId)+1.,scan)).xy);
-  float share=smoothstep(.35,.65,fract(patchId));
+  vec4 shifts=vec4(seeded(vec2(varies.x,scan)).xy,seeded(vec2(varies.x+1.,scan)).xy);
+  float share=varies.y;
   float kind=summer&&scan>=107.&&scan<=108.?scan+2.:scan;
   float layer=floor((kind-1.)*.5);
   int channel=int(kind-1.)%2;
   float nearView=reflectionPass?0.:1.-smoothstep(.0025,.01,min(length(dx),length(dy))*1.4);
-  float strength=(painted?stationWear_0(scan,finish.x,finish.y,summer):.8)*(.975+.425*sin(patchId*1.7+scan));
+  float strength=(painted?stationWear_0(scan,finish.x,finish.y,summer):.8)*varies.z;
   float depth=stationDepth_0(strength,nearView,stationRelief_0(kind),finish.y);
-  float light=1.;
-  if(depth>.0004){
-    vec3 toEye=normalize(eye-world);
-    vec2 ray=-vec2(dot(toEye,right),dot(toEye,up))*depth/(1.4*max(dot(toEye,n),.3));
-    float above=1.-heightAt(uv,dx,dy,layer,channel,shifts,share);
-    float hit=0.;
-    for(int i=1;i<=10;i++){
-      float t=float(i)*.1;
-      float below=1.-heightAt(uv+ray*t,dx,dy,layer,channel,shifts,share)-t;
-      if(below<=0.){hit=t-.1*below/min(below-above,-.0001);break;}
-      above=below;
-    }
-    uv+=ray*hit;
-    if(kind>=105.){
-      vec2 rise=vec2(dot(sun,right),dot(sun,up))*depth/(1.4*max(dot(sun,n),.1));
-      float most=0.;
-      for(int i=0;i<6;i++){
-        float climb=hit*(float(i)+.5)/6.;
-        most=max(most,heightAt(uv+rise*climb,dx,dy,layer,channel,shifts,share)-(1.-hit)-climb);
-      }
-      light=1.-nearView*smoothstep(.02,.12,most);
-    }
-  }
+  vec3 toEye=normalize(eye-world);
+  vec3 hit=stationScanDepth_0(uv,dx,dy,
+    vec3(dot(toEye,right),dot(toEye,up),dot(toEye,n)),
+    vec3(dot(sun,right),dot(sun,up),dot(sun,n)),depth,nearView,kind>=105.,
+    vec3(layer,float(channel),share),shifts);
+  uv=hit.xy;
   vec3 heights,fine=vec3(.5);
   for(int i=0;i<3;i++){
     vec2 stepUV=vec2(i==1?1.:0.,i==2?1.:0.)/384.;
@@ -142,7 +131,7 @@ float scanned(inout vec3 color,inout vec3 n,inout float roughness){
   n=normalize(n-right*relief.x-up*relief.y);
   color*=relief.z;
   roughness=relief.w;
-  return light;
+  return hit.z;
 }
 
 void main(){
@@ -152,8 +141,13 @@ void main(){
     return;
   }
   if(reflectionPass&&world.y<clipHeight)discard;
-  vec4 tex=distant!=0?vec4(1):texture(picture,st);
-  if(tex.a<=cutoff)discard;
+  vec4 tex=vec4(1);
+  if(slides>0.){
+    vec3 panel=stationSlide_0(st,slides,time,summer);
+    vec2 turn=vec2(panel.z,1);
+    tex=textureGrad(picture,panel.xy,dFdx(st)*turn,dFdy(st)*turn);
+  }else if(distant==0)tex=texture(picture,st);
+  if(cutoff>0.&&tex.a<=cutoff)discard;
   vec3 n=normalize(direction)*(gl_FrontFacing||distant!=0?1.:-1.);
   vec3 path=world-eye;
   vec3 color=albedo*tint.rgb*tex.rgb;
@@ -173,8 +167,10 @@ void main(){
     n=stationTilt_0(n,dFdx(world),dFdy(world),dFdx(st),dFdy(st),slope);
   }
   if(tile==0&&measured)roughness*=texture(roughMap,st).g;
+  vec3 varies=vec3(0,0,1);
+  if(painted||scan>0.)varies=stationVariation_0(world-offset,scan,2026.);
   float reliefLight=1.;
-  if(scan>0.&&plant<0.&&tile==0)reliefLight=scanned(color,n,roughness);
+  if(scan>0.&&plant<0.&&tile==0)reliefLight=scanned(varies,color,n,roughness);
   if(plant==3.&&distant==0){
     vec4 lily=stationLily_0(color,texture(erosion,world.xz*4.47).rb);
     color=lily.rgb;
@@ -182,10 +178,11 @@ void main(){
   }
   float metal=finish.y;
   if(painted&&!summer&&finish.z==0.){
-    vec3 facing=abs(n);
-    vec2 at=facing.y>.62?world.xz:(facing.x>.7?world.zy:world.xy);
+    vec3 facing=abs(geometric);
+    float along=world.z-offset.z;
+    vec2 at=facing.y>.62?vec2(world.x,along):(facing.x>.7?vec2(along,world.y):world.xy);
     float fine=texture(groundMaps,vec3(at*.78,0)).g;
-    float stains=texture(groundMaps,vec3(at*vec2(.21,.094),0)).g;
+    float stains=texture(groundMaps,vec3(at*vec2(.21,.094),0)).g*varies.z;
     float cracks=texture(marks,at*.4).r;
     vec4 worn=stationPaint_0(color,roughness,finish.y,world.y,fine,stains,cracks,finish.x);
     color=worn.rgb;
@@ -193,19 +190,22 @@ void main(){
   }
   if(tile!=0){
     vec2 span=tile==1?vec2(.295,.59):vec2(.32,.45);
-    vec2 grid=world.xz/span;
-    vec2 gx=dFdx(grid),gy=dFdy(grid);
+    vec2 gx=dFdx(world.xz)/span,gy=dFdy(world.xz)/span;
+    vec3 hit=stationTileDepth_0(world.xz,span,gx,gy,normalize(eye-world),sun,reflectionPass);
+    reliefLight=hit.z;
+    vec2 grid=hit.xy/span;
     vec2 sculpt=sculptAt(grid,gx,gy);
     vec2 reach=max(vec2(1./512.),max(abs(gx),abs(gy)));
     vec3 heights=vec3(sculpt.x,sculptAt(grid+vec2(reach.x,0),gx,gy).x,sculptAt(grid+vec2(0,reach.y),gx,gy).x);
     vec2 tilt=stationTileSlope_0(heights,reach,span);
-    float grout=stationGrout_0(grid,fwidth(grid));
+    float grout=stationGrout_0(grid,abs(gx)+abs(gy));
     vec2 cell=floor(grid);
     float variation=fract(fract(dot(cell,vec2(.06711,.5306)))*52.982);
     vec2 castFrom=fract(stationScramble_0(cell+2026.)*vec2(911.7,7919.3));
     bool farPlatform=world.x< -8.35;
-    vec2 ground=vec2(world.x+(farPlatform?12.075:0.),-world.z)/(farPlatform?2.94:(tile==1?3.54:2.32));
-    vec2 uv=ground+castFrom;
+    float repeatSize=farPlatform?2.94:(tile==1?3.54:2.32);
+    vec2 ground=vec2(world.x+(farPlatform?12.075:0.),-world.z)/repeatSize;
+    vec2 uv=ground+(hit.xy-world.xz)*vec2(1,-1)/repeatSize+castFrom;
     vec2 dx=dFdx(ground),dy=dFdy(ground);
     vec2 slope=textureGrad(normalMap,uv,dx,dy).xy*2.-1.;
     vec3 bump=vec3(slope*(tile==1?.6:.74),sqrt(max(.001,1.-dot(slope,slope))));
@@ -214,10 +214,11 @@ void main(){
     float pits=textureGrad(groundMaps,vec3(world.xz*.525+castFrom,0),dFdx(world.xz)*.525,dFdy(world.xz)*.525).g;
     float dirt=texture(groundMaps,vec3(world.xz*.089,0)).g;
     float scuffs=texture(marks,world.xz*.126).r;
-    color=tint.rgb*textureGrad(picture,uv,dx,dy).rgb;
+    vec4 base=textureGrad(picture,uv,dx,dy);
+    color=tint.rgb*base.rgb;
     if(tile==2&&!farPlatform)color*=2.35;
-    float rough=textureGrad(roughMap,uv,dx,dy).g;
-    vec4 paving=stationPaving_0(color,roughness*rough,world.x,variation,grout,pits,dirt,scuffs,sculpt);
+    float rough=compressedTerrain?base.a:textureGrad(roughMap,uv,dx,dy).g;
+    vec4 paving=stationPaving_0(color,roughness*rough,hit.x,variation,grout,pits,dirt,scuffs,sculpt);
     color=paving.rgb;
     roughness=paving.a;
     if(summer){
@@ -270,7 +271,8 @@ void main(){
   vec3 incoming=power*sunlit*reliefLight;
   vec3 f0=mix(vec3(.04),color,metal);
   vec3 ray=normalize(path);
-  roughness=stationRough_0(roughness,max(abs(dFdx(geometric)),abs(dFdy(geometric))),dFdx(n),dFdy(n));
+  vec3 bend=geometric*mat3(right,up,-forward);
+  roughness=stationRough_0(roughness,max(abs(dFdx(bend)),abs(dFdy(bend))),dFdx(n),dFdy(n));
   vec2 dfg=textureLod(dfgTable,vec2(roughness,max(dot(-ray,n),0.)),0.).rg;
   diffuse=vec4(color*(1.-metal),1);
   vec3 direct=stationDirect_0(n,-ray,sun,incoming,diffuse.rgb,f0,roughness,dfg);
@@ -318,5 +320,8 @@ void main(){
   vec3 lit=stationEclipse_0(world,n,color,direct,bounce,eclipse)+emission*stationElectricity_0(world,eclipse);
   vec4 air=stationAir_0(path,eye.y,sun,density,fall);
   vec3 radiance=mix(fogColor+glow*air.w,lit,air.xyz);
-  pixel=vec4(encode(radiance),plant>=0.?1.:tex.a*tint.a);
+  if(transparent){
+    vec4 pane=stationGlass_0(radiance,shine*(1.-.8*inside),tex.a*tint.a,roughness,dot(n,-ray));
+    pixel=vec4(encode(pane.rgb),pane.a);
+  }else pixel=vec4(encode(min(radiance,vec3(128))),1);
 }

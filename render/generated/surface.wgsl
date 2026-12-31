@@ -1,3 +1,17 @@
+fn stationSlide_0( uv_0 : vec2<f32>,  slides_1 : f32,  seconds_0 : f32,  summer_0 : bool) -> vec3<f32>
+{
+    var turn_0 : f32;
+    if(summer_0)
+    {
+        turn_0 = 0.0f;
+    }
+    else
+    {
+        turn_0 = seconds_0 / 6.0f;
+    }
+    return vec3<f32>(fract((uv_0.x + (floor(turn_0) + smoothstep(0.88333332538604736f, 1.0f, fract(turn_0)))) / slides_1), uv_0.y, 1.0f / slides_1);
+}
+
 fn stationTilt_0( n_0 : vec3<f32>,  dx_0 : vec3<f32>,  dy_0 : vec3<f32>,  du_0 : vec2<f32>,  dv_0 : vec2<f32>,  slope_0 : vec3<f32>) -> vec3<f32>
 {
     var across_0 : vec3<f32> = cross(n_0, dx_0);
@@ -29,15 +43,15 @@ fn stationEmboss_0( n_1 : vec3<f32>,  across_1 : vec3<f32>,  along_0 : vec3<f32>
     return normalize(n_1 - vec3<f32>(f32((i32(sign((area_0)))))) * (a_0 * vec3<f32>(gradient_0.x) + cross(n_1, across_1) * vec3<f32>(gradient_0.y)) / vec3<f32>(max(abs(area_0), 9.99999997475242708e-07f)));
 }
 
-fn compareShadow_0( uv_0 : vec2<f32>,  z_0 : f32) -> f32
+fn compareShadow_0( uv_1 : vec2<f32>,  z_0 : f32) -> f32
 {
-    return (textureSampleCompareLevel((shadow_map), (shadow_sampler), (uv_0), (z_0)));
+    return (textureSampleCompareLevel((shadow_map), (shadow_sampler), (uv_1), (z_0)));
 }
 
-fn stationSpiral_0( tap_0 : i32,  turn_0 : f32) -> vec2<f32>
+fn stationSpiral_0( tap_0 : i32,  turn_1 : f32) -> vec2<f32>
 {
     var _S2 : f32 = f32(tap_0);
-    var angle_0 : f32 = _S2 * 2.3999631404876709f + turn_0;
+    var angle_0 : f32 = _S2 * 2.3999631404876709f + turn_1;
     return vec2<f32>(cos(angle_0), sin(angle_0)) * vec2<f32>(sqrt((_S2 + 0.5f) / 8.0f));
 }
 
@@ -50,15 +64,15 @@ fn readBlocker_0( p_0 : vec2<i32>) -> f32
 fn stationShadow_0( clip_0 : vec3<f32>,  lean_0 : vec3<f32>,  axisX_0 : vec3<f32>,  axisY_0 : vec3<f32>,  axisZ_0 : vec3<f32>,  size_0 : vec2<f32>,  pixel_0 : vec2<f32>,  flip_0 : f32) -> f32
 {
     var _S4 : vec2<f32> = vec2<f32>(0.5f, 0.5f * flip_0);
-    var uv_1 : vec2<f32> = clip_0.xy * _S4 + vec2<f32>(0.5f);
+    var uv_2 : vec2<f32> = clip_0.xy * _S4 + vec2<f32>(0.5f);
     var _S5 : bool;
-    if((any(((uv_1 < vec2<f32>(0.0f))))))
+    if((any(((uv_2 < vec2<f32>(0.0f))))))
     {
         _S5 = true;
     }
     else
     {
-        _S5 = (any(((uv_1 > vec2<f32>(1.0f)))));
+        _S5 = (any(((uv_2 > vec2<f32>(1.0f)))));
     }
     if(_S5)
     {
@@ -74,7 +88,7 @@ fn stationShadow_0( clip_0 : vec3<f32>,  lean_0 : vec3<f32>,  axisX_0 : vec3<f32
     }
     if((dot(lean_0, lean_0)) == 0.0f)
     {
-        return compareShadow_0(uv_1, clip_0.z + 1.2999999853491317e-05f);
+        return compareShadow_0(uv_2, clip_0.z + 1.2999999853491317e-05f);
     }
     var _S6 : f32 = length(axisX_0);
     var _S7 : f32 = length(axisY_0);
@@ -97,7 +111,7 @@ fn stationShadow_0( clip_0 : vec3<f32>,  lean_0 : vec3<f32>,  axisX_0 : vec3<f32
             break;
         }
         var delta_0 : vec2<f32> = stationSpiral_0(i_0, _S11) * vec2<f32>(0.11999999731779099f);
-        var gap_0 : f32 = readBlocker_0(vec2<i32>(saturate(uv_1 + delta_0 * _S10) * (size_0 - vec2<f32>(1.0f)))) - clip_0.z - dot(_S9, delta_0) - 1.2999999853491317e-05f;
+        var gap_0 : f32 = readBlocker_0(vec2<i32>(saturate(uv_2 + delta_0 * _S10) * (size_0 - vec2<f32>(1.0f)))) - clip_0.z - dot(_S9, delta_0) - 1.2999999853491317e-05f;
         if((gap_0 > 0.0f))
         {
             var distanceSum_1 : f32 = distanceSum_0 + gap_0 / _S8;
@@ -127,7 +141,7 @@ fn stationShadow_0( clip_0 : vec3<f32>,  lean_0 : vec3<f32>,  axisX_0 : vec3<f32
             break;
         }
         var delta_1 : vec2<f32> = stationSpiral_0(j_0, _S11) * vec2<f32>(_S12);
-        var lit_1 : f32 = lit_0 + compareShadow_0(uv_1 + delta_1 * _S10, clip_0.z + dot(_S9, delta_1) + 1.2999999853491317e-05f);
+        var lit_1 : f32 = lit_0 + compareShadow_0(uv_2 + delta_1 * _S10, clip_0.z + dot(_S9, delta_1) + 1.2999999853491317e-05f);
         j_0 = j_0 + i32(1);
         lit_0 = lit_1;
     }
@@ -179,9 +193,9 @@ fn stationPaint_0( color_1 : vec3<f32>,  roughness_1 : f32,  metal_0 : f32,  hei
     return vec4<f32>(mix(color_1 * vec3<f32>(mix(1.0f, clamp(0.86000001430511475f + min(0.31000000238418579f, fine_0) * 0.8399999737739563f + (stains_0 - 0.10999999940395355f) * 0.6600000262260437f, 0.54000002145767212f, 1.2300000190734863f) * (0.74000000953674316f + cracks_0 * 0.25999999046325684f), 0.44999998807907104f + 0.55000001192092896f * bare_0)) * vec3<f32>((1.0f - (1.0f - smoothstep(0.017999999225139618f, 0.50999999046325684f, abs(height_0))) * (0.14000000059604645f + stains_0 * 0.46000000834465027f))), vec3<f32>(0.10599999874830246f, 0.056000001728534698f, 0.027000000700354576f), vec3<f32>((pits_1 * 0.40000000596046448f * (1.0f - metal_0 * 0.60000002384185791f)))), clamp(roughness_1 + pits_1 * 0.25f + (1.0f - cracks_0) * 0.2199999988079071f, 0.079999998211860657f, 0.98000001907348633f));
 }
 
-fn stationWear_0( scan_0 : f32,  roughness_2 : f32,  metal_1 : f32,  summer_0 : bool) -> f32
+fn stationWear_0( scan_0 : f32,  roughness_2 : f32,  metal_1 : f32,  summer_1 : bool) -> f32
 {
-    if(summer_0)
+    if(summer_1)
     {
         return 1.0f;
     }
@@ -235,6 +249,12 @@ fn stationWear_0( scan_0 : f32,  roughness_2 : f32,  metal_1 : f32,  summer_0 : 
         _S17 = 1.0f;
     }
     return _S17;
+}
+
+fn stationVariation_0( at_2 : vec3<f32>,  kind_0 : f32,  seed_0 : f32) -> vec3<f32>
+{
+    var patches_0 : f32 = stationNoise_0((at_2.xz + vec2<f32>(at_2.y) * vec2<f32>(0.37000000476837158f, -0.61000001430511475f) + vec2<f32>(kind_0) * vec2<f32>(17.299999237060547f, 5.9000000953674316f) + vec2<f32>(seed_0)) * vec2<f32>(0.80000001192092896f)) * 7.0f;
+    return vec3<f32>(floor(patches_0), smoothstep(0.34999999403953552f, 0.64999997615814209f, fract(patches_0)), 0.97500002384185791f + 0.42500001192092896f * sin(patches_0 * 1.7000000476837158f + kind_0));
 }
 
 fn stationRelief_0( scan_1 : f32) -> f32
@@ -442,25 +462,25 @@ fn stationDrowned_0( position_1 : vec3<f32>,  color_4 : vec3<f32>,  detail_9 : v
     return mix(mix(color_4 * vec3<f32>(1.4700000286102295f, 1.3400000333786011f, 1.1399999856948853f), mix(color_4 * vec3<f32>(1.3700000047683716f, 1.0099999904632568f, 0.75999999046325684f), oxide_1, vec3<f32>(0.18000000715255737f)) * vec3<f32>((0.57999998331069946f + runs_1 * 0.6600000262260437f + detail_9.z * 0.15999999642372131f)), vec3<f32>((step(abs(fract(position_1.z / 0.625f) - 0.5f), 0.19900000095367432f) * step(center_0, 1.0449999570846558f)))), green_1 * vec3<f32>(0.8399999737739563f, 1.1699999570846558f, 0.70999997854232788f), vec3<f32>((smoothstep(0.54000002145767212f, 0.87000000476837158f, detail_9.x * 0.6600000262260437f + stain_2 * 0.40999999642372131f + grain_5 * 0.2199999988079071f) * 0.72000002861022949f)));
 }
 
-fn stationThickness_0( kind_0 : f32,  uv_2 : vec2<f32>,  base_1 : vec3<f32>) -> f32
+fn stationThickness_0( kind_1 : f32,  uv_3 : vec2<f32>,  base_1 : vec3<f32>) -> f32
 {
-    if(kind_0 == 1.0f)
+    if(kind_1 == 1.0f)
     {
         var _S39 : f32 = base_1.y;
         return 1.0399999618530273f - smoothstep(0.039999999105930328f, 0.44999998807907104f, _S39) * 0.50999999046325684f + (1.0f - smoothstep(-0.004999999888241291f, 0.039999999105930328f, _S39 - base_1.x)) * 4.0f;
     }
-    if(kind_0 == 2.0f)
+    if(kind_1 == 2.0f)
     {
-        return mix(1.4800000190734863f, 0.49000000953674316f, uv_2.y);
+        return mix(1.4800000190734863f, 0.49000000953674316f, uv_3.y);
     }
-    if(kind_0 == 3.0f)
+    if(kind_1 == 3.0f)
     {
-        return uv_2.x;
+        return uv_3.x;
     }
-    var local_1 : vec2<f32> = fract(uv_2 * vec2<f32>(2.0f));
+    var local_1 : vec2<f32> = fract(uv_3 * vec2<f32>(2.0f));
     var center_1 : f32 = abs(local_1.x - 0.5f);
     var tip_0 : f32 = smoothstep(0.039999999105930328f, 0.93000000715255737f, local_1.y);
-    return mix(0.98000001907348633f - tip_0 * 0.34000000357627869f - center_1 * 0.34999999403953552f + (1.0f - smoothstep(0.004999999888241291f, 0.026000000536441803f, center_1)) * 0.63999998569488525f + smoothstep(0.6600000262260437f, 0.93000000715255737f, base_1.x) * 0.34000000357627869f, mix(1.2799999713897705f, 0.31999999284744263f, tip_0), step(0.5f, uv_2.x) * step(uv_2.y, 0.5f));
+    return mix(0.98000001907348633f - tip_0 * 0.34000000357627869f - center_1 * 0.34999999403953552f + (1.0f - smoothstep(0.004999999888241291f, 0.026000000536441803f, center_1)) * 0.63999998569488525f + smoothstep(0.6600000262260437f, 0.93000000715255737f, base_1.x) * 0.34000000357627869f, mix(1.2799999713897705f, 0.31999999284744263f, tip_0), step(0.5f, uv_3.x) * step(uv_3.y, 0.5f));
 }
 
 fn stationCrown_0( color_5 : vec3<f32>,  age_0 : f32) -> vec3<f32>
@@ -486,11 +506,11 @@ fn stationLeaf_0( transmission_0 : vec3<f32>,  thickness_1 : f32,  behind_0 : f3
     return transmission_0 * exp(- vec3<f32>(0.81999999284744263f, 0.73000001907348633f, 1.9500000476837158f) * vec3<f32>(thickness_1) * vec3<f32>(0.41999998688697815f) * vec3<f32>((1.0f - abs(behind_0)))) * vec3<f32>(max(0.0f, (behind_0 + 0.23999999463558197f) / 1.2400000095367432f)) * vec3<f32>((0.62999999523162842f + 0.72960001230239868f * pow(max(0.0099999997764825821f, 1.2704000473022461f - ahead_0 * 2.0f * 0.51999998092651367f), -1.5f) * 0.33000001311302185f)) / vec3<f32>(3.1415927410125732f);
 }
 
-fn stationShafts_0( origin_0 : vec3<f32>,  stride_0 : vec3<f32>,  pixel_2 : vec2<f32>,  reach_1 : f32,  alignment_0 : f32,  summer_1 : bool) -> vec3<f32>
+fn stationShafts_0( origin_0 : vec3<f32>,  stride_0 : vec3<f32>,  pixel_2 : vec2<f32>,  reach_1 : f32,  alignment_0 : f32,  summer_2 : bool) -> vec3<f32>
 {
     var _S42 : vec3<f32> = origin_0 + stride_0 * vec3<f32>(fract(52.982917785644531f * fract(dot(pixel_2, vec2<f32>(0.067110560834407806f, 0.0058371499180793762f)))));
     var i_1 : i32 = i32(0);
-    var at_2 : vec3<f32> = _S42;
+    var at_3 : vec3<f32> = _S42;
     var lit_2 : f32 = 0.0f;
     loop
     {
@@ -501,22 +521,22 @@ fn stationShafts_0( origin_0 : vec3<f32>,  stride_0 : vec3<f32>,  pixel_2 : vec2
         {
             break;
         }
-        var lit_3 : f32 = lit_2 + compareShadow_0(at_2.xy, at_2.z);
-        var at_3 : vec3<f32> = at_2 + stride_0;
+        var lit_3 : f32 = lit_2 + compareShadow_0(at_3.xy, at_3.z);
+        var at_4 : vec3<f32> = at_3 + stride_0;
         i_1 = i_1 + i32(1);
-        at_2 = at_3;
+        at_3 = at_4;
         lit_2 = lit_3;
     }
     var air_0 : f32 = lit_2 / 32.0f * reach_1 * (0.00052000000141561031f + 1.0f / (0.056000001728534698f + max(0.0f, 1.0f - alignment_0)) * 0.00039999998989515007f);
-    if(summer_1)
+    if(summer_2)
     {
-        at_2 = vec3<f32>(0.93999999761581421f, 0.98000001907348633f, 0.88999998569488525f);
+        at_3 = vec3<f32>(0.93999999761581421f, 0.98000001907348633f, 0.88999998569488525f);
     }
     else
     {
-        at_2 = vec3<f32>(1.0f, 0.55699998140335083f, 0.18700000643730164f);
+        at_3 = vec3<f32>(1.0f, 0.55699998140335083f, 0.18700000643730164f);
     }
-    return at_2 * vec3<f32>(air_0);
+    return at_3 * vec3<f32>(air_0);
 }
 
 fn stationGlare_0( place_0 : vec2<f32>,  sun_1 : vec2<f32>,  aspect_0 : f32,  visible_0 : f32) -> vec3<f32>
@@ -528,10 +548,10 @@ fn stationGlare_0( place_0 : vec2<f32>,  sun_1 : vec2<f32>,  aspect_0 : f32,  vi
     return (vec3<f32>(1.0f, 0.46200001239776611f, 0.10400000214576721f) * vec3<f32>((exp(l_0 * -4.9000000953674316f) * 0.12800000607967377f + exp(l_0 * -24.0f) * 0.51999998092651367f)) + vec3<f32>(1.0f, 0.76999998092651367f, 0.4699999988079071f) * vec3<f32>((pow(abs(cos(atan2(v_0.y, v_0.x) * 5.0f + 0.32499998807907104f)), 68.0f) * exp(l_0 * -47.0f))) * vec3<f32>(3.4000000953674316f) + vec3<f32>(0.0020000000949949026f, 0.0030000000260770321f, 0.0010000000474974513f) * vec3<f32>((smoothstep(0.048000000417232513f, 0.071999996900558472f, ghost_0) * (1.0f - smoothstep(0.071999996900558472f, 0.085000000894069672f, ghost_0))))) * vec3<f32>(visible_0);
 }
 
-fn stationExposure_0( average_0 : f32,  summer_2 : bool,  night_0 : f32) -> f32
+fn stationExposure_0( average_0 : f32,  summer_3 : bool,  night_0 : f32) -> f32
 {
     var _S44 : f32;
-    if(summer_2)
+    if(summer_3)
     {
         _S44 = -3.5f;
     }
@@ -540,4 +560,12 @@ fn stationExposure_0( average_0 : f32,  summer_2 : bool,  night_0 : f32) -> f32
         _S44 = -2.7000000476837158f;
     }
     return exp2(clamp((_S44 - average_0) * 0.34999999403953552f, -0.5f, 0.69999998807907104f) * (1.0f - night_0));
+}
+
+fn stationGlass_0( lit_4 : vec3<f32>,  mirrored_0 : vec3<f32>,  opacity_1 : f32,  roughness_4 : f32,  facing_1 : f32) -> vec4<f32>
+{
+    var face_0 : f32 = 0.039999999105930328f + 0.95999997854232788f * pow(1.0f - saturate(facing_1), 5.0f);
+    var reflected_0 : f32 = (1.0f - smoothstep(0.20000000298023224f, 0.31999999284744263f, roughness_4)) * 2.0f * face_0 / (1.0f + face_0) * (1.0f - opacity_1);
+    var covered_0 : f32 = opacity_1 + reflected_0;
+    return vec4<f32>((lit_4 * vec3<f32>(opacity_1) + mirrored_0 * vec3<f32>(reflected_0)) / vec3<f32>(max(covered_0, 9.9999997473787516e-05f)), covered_0);
 }

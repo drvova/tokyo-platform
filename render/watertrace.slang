@@ -34,6 +34,7 @@ float3 stationWater(float3 base,float3 reflection,float3 ray,float3 n,float3 sun
 Texture2D<float> sceneDepth;
 cbuffer TraceView {
     float2 scale;
+    float2 jitter;
     float2 viewport;
     float2 depthToNearness;
 };
@@ -41,14 +42,14 @@ float screenDistance(float2 uv) {
     int2 pixel=int2(clamp(floor(float2(uv.x,1-uv.y)*viewport),0.,viewport-1));
     return 1/(sceneDepth.Load(int3(pixel,0))*depthToNearness.x+depthToNearness.y);
 }
-float3 stationTrace(float3 origin,float3 direction,float2 projection) {
+float3 stationTrace(float3 origin,float3 direction,float2 projection,float2 shift) {
     float last=0;
     bool inFront=true;
     for(int i=1;i<=40;i++){
         float j=float(i);
         float t=.018+j*(.042+j*(.011+j*.00062));
         float3 p=origin+direction*t;
-        float2 place=p.xy*.5*projection/max(-p.z,.05)+.5;
+        float2 place=p.xy*.5*projection/max(-p.z,.05)+.5-shift*.5;
         if(p.z>=-.05||any(place<0)||any(place>1))break;
         float behind=-p.z-screenDistance(place);
         if(inFront&&behind>=0){
@@ -57,7 +58,7 @@ float3 stationTrace(float3 origin,float3 direction,float2 projection) {
             for(int k=0;k<5;k++){
                 float middle=(low+high)*.5;
                 float3 q=origin+direction*middle;
-                float2 at=q.xy*.5*projection/(-q.z)+.5;
+                float2 at=q.xy*.5*projection/(-q.z)+.5-shift*.5;
                 float gap=-q.z-screenDistance(at);
                 if(gap>=0){
                     high=middle;
@@ -150,10 +151,12 @@ float3 stationWaves(float2 at,float seconds,bool track,float range) {
 }
 
 // View rays look down -Z. All UVs start at the lower left. Alpha holds the distance to the surface.
-float4 stationFlood(float2 uv,float2 projection,float3 r,float3 u,float3 b,float3 viewer,
+float4 stationFlood(float2 uv,float2 projection,float2 shift,float3 r,float3 u,float3 b,float3 viewer,
                     float2 heights,float seconds,float3 key,float3 haze,bool flatMirror,float2 size,float2 share) {
     float away=screenDistance(uv);
-    float3 p=float3((uv*2-1)/projection,-1)*away;
+    // Scene depth was rasterized with a subpixel shift. Undo it before comparing
+    // the bed to the water plane. The tactile plates are only 1 mm below it.
+    float3 p=float3((uv*2-1+shift)/projection,-1)*away;
     float3 delta=p.x*r+p.y*u+p.z*b;
     float3 bed=viewer+delta;
     float4 crossing=stationCrossing(viewer,delta,heights);
@@ -176,7 +179,7 @@ float4 stationFlood(float2 uv,float2 projection,float3 r,float3 u,float3 b,float
         reflection=mirrorRead(sampleAt,deep);
     }else{
         float3 traced=0;
-        if(reflected.y>0)traced=stationTrace(p*crossing.y,stationView(reflected,r,u,b),projection);
+        if(reflected.y>0)traced=stationTrace(p*crossing.y,stationView(reflected,r,u,b),projection,shift);
         reflection=stationReflected(skyRead(reflected),dryRead(traced.xy),traced.z,hall);
     }
     float lit=waterLight(hit+float3(0,.019,0));
@@ -184,13 +187,13 @@ float4 stationFlood(float2 uv,float2 projection,float3 r,float3 u,float3 b,float
     if(deep){
         float3 bent=stationBend(ray,n,hall);
         float3 aim=stationView(hit+bent-viewer,r,u,b);
-        float2 there=stationThrough(uv,stationProject(aim,projection),n.xz/n.y);
+        float2 there=stationThrough(uv,stationProject(aim,projection)-shift*.5,n.xz/n.y);
         float2 at=uv;
         float bedDepth=away;
         // Reject foreground rails and silhouettes that the bent ray cannot reach.
         if(all(there>.001)&&all(there<.999)){
             float d=screenDistance(there);
-            float2 xy=(there*2-1)/projection;
+            float2 xy=(there*2-1+shift)/projection;
             float3 candidate=viewer+(xy.x*r+xy.y*u-b)*d;
             if(candidate.y<level&&abs(candidate.x)<=8.36){
                 at=there;
@@ -208,5 +211,5 @@ float4 stationFlood(float2 uv,float2 projection,float3 r,float3 u,float3 b,float
 
 [shader("fragment")]
 float4 watertraceFragment(float2 uv:TEXCOORD0):SV_Target {
-    return stationFlood(uv,scale,right,up,back,eye,levels,time,sun,fog,planar,mirrorSize,puddleShare);
+    return stationFlood(uv,scale,jitter,right,up,back,eye,levels,time,sun,fog,planar,mirrorSize,puddleShare);
 }

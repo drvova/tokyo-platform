@@ -102,6 +102,13 @@ float4 stationMirror(float3 ray,float3 n,float roughness) {
 float stationRelief(float scan) {
     return scan<=41?.06:(scan<=63?.35:1.);
 }
+// Slant the patch grid so vertical walls also vary. Depth changes slowly across seams.
+float3 stationVariation(float3 at,float kind,float seed) {
+    float2 place=at.xz+at.y*float2(.37,-.61)+kind*float2(17.3,5.9)+seed;
+    float patches=stationNoise(place*.8)*7;
+    return float3(floor(patches),smoothstep(.35,.65,frac(patches)),.975+.425*sin(patches*1.7+kind));
+}
+
 float stationWear(float scan,float roughness,float metal,bool summer) {
     if(summer)return 1;
     if(scan>63&&scan<=89)return .2;
@@ -155,6 +162,22 @@ float stationCoating(float metal,float rough) {
     return (1-smoothstep(.3,.4,metal))*(1-smoothstep(.42,.52,rough));
 }
 
+// Slides share a sheet. Scale the gradients along with the horizontal coordinate.
+float3 stationSlide(float2 uv,float slides,float seconds,bool summer) {
+    float turn=summer?0:seconds/6;
+    float gone=floor(turn)+smoothstep(1-.7/6,1.,frac(turn));
+    return float3(frac((uv.x+gone)/slides),uv.y,1/slides);
+}
+
+// Front and back surface reflections remain visible through a clear pane.
+float4 stationGlass(float3 lit,float3 mirrored,float opacity,float roughness,float facing) {
+    float polish=1-smoothstep(.2,.32,roughness);
+    float face=.04+.96*pow(1-saturate(facing),5.);
+    float reflected=polish*2*face/(1+face)*(1-opacity);
+    float covered=opacity+reflected;
+    return float4((lit*opacity+mirrored*reflected)/max(covered,1e-4),covered);
+}
+
 struct DetailInput {
     float3 world : TEXCOORD0;
     float3 normal : TEXCOORD1;
@@ -174,6 +197,8 @@ cbuffer SurfaceView {
     float2 sunPlace;
     float time;
     float averageLogLight;
+    float slides;
+    float opacity;
 };
 Texture2D<float4> soilMap;
 TextureCube<float4> environmentMap;
@@ -181,6 +206,7 @@ SamplerState environmentSampler;
 
 [shader("fragment")]
 float4 surfaceFragment(DetailInput s) : SV_Target {
+    if(slides>0)s.uv=stationSlide(s.uv,slides,time,s.finish.w>=2).xy;
     float3 n=stationTilt(normalize(s.normal),ddx(s.world),-ddy(s.world),ddx(s.uv),-ddy(s.uv),s.slope);
     if(s.finish.w>0&&s.finish.w<2){
         float2 slope=stationTileSlope(s.wear.xyz,max(fwidth(s.uv),1./512.),float2(.295,.59));
@@ -197,7 +223,7 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
         stationPaint(s.albedo,s.finish.x,s.finish.y,s.world.y,s.wear.x,s.wear.y,s.wear.z,s.finish.x);
     if(s.finish.w==0&&s.finish.z>0){
         float scan=s.finish.z;
-        float strength=stationWear(scan,s.finish.x,s.finish.y,false);
+        float strength=stationWear(scan,s.finish.x,s.finish.y,false)*stationVariation(s.world,scan,2026).z;
         float depth=stationDepth(strength,1,stationRelief(scan),s.finish.y);
         float4 sampled=stationScan(scan,s.wear.xyz,s.slope,strength,1,s.finish.y,s.finish.x);
         surface.rgb*=sampled.z;
@@ -252,5 +278,5 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
     float3 air=stationShafts(origin*scale+float3(.5,.5,0),stride,s.position.xy,reach,dot(ray,sunDirection.xyz),s.finish.w>=2);
     air+=stationGlare(s.position.xy/viewport,sunPlace,viewport.x/viewport.y,visibility);
     float exposure=stationExposure(averageLogLight,s.finish.w>=2,0);
-    return float4(exposure*(air+base),1);
+    return stationGlass(exposure*(air+base),reflected*exposure,opacity,surface.w,dot(n,-ray));
 }

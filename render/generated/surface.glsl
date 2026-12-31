@@ -16,6 +16,26 @@ vec2 surfaceSaturate_2(vec2 x_2)
     return clamp(x_2, vec2(0.0), vec2(1.0));
 }
 
+vec3 stationSlide_0(vec2 uv_0, float slides_1, float seconds_0, bool summer_0)
+{
+
+    float turn_0;
+    if(summer_0)
+    {
+
+        turn_0 = 0.0;
+
+    }
+    else
+    {
+
+        turn_0 = seconds_0 / 6.0;
+
+    }
+
+    return vec3(fract((uv_0.x + (floor(turn_0) + smoothstep(0.88333332538604736, 1.0, fract(turn_0)))) / slides_1), uv_0.y, 1.0 / slides_1);
+}
+
 vec3 stationTilt_0(vec3 n_0, vec3 dx_0, vec3 dy_0, vec2 du_0, vec2 dv_0, vec3 slope_0)
 {
 
@@ -56,12 +76,12 @@ vec3 stationEmboss_0(vec3 n_1, vec3 across_1, vec3 along_0, vec2 gradient_0)
     return normalize(n_1 - float((int(sign((area_0))))) * (a_0 * gradient_0.x + cross(n_1, across_1) * gradient_0.y) / max(abs(area_0), 9.99999997475242708e-07));
 }
 
-vec2 stationSpiral_0(int tap_0, float turn_0)
+vec2 stationSpiral_0(int tap_0, float turn_1)
 {
 
     float _S3 = float(tap_0);
 
-    float angle_0 = _S3 * 2.3999631404876709 + turn_0;
+    float angle_0 = _S3 * 2.3999631404876709 + turn_1;
     return vec2(cos(angle_0), sin(angle_0)) * sqrt((_S3 + 0.5) / 8.0);
 }
 
@@ -69,10 +89,10 @@ float stationShadow_0(vec3 clip_0, vec3 lean_0, vec3 axisX_0, vec3 axisY_0, vec3
 {
     vec2 _S5 = vec2(0.5, 0.5 * flip_0);
 
-    vec2 uv_1 = clip_0.xy * _S5 + 0.5;
+    vec2 uv_2 = clip_0.xy * _S5 + 0.5;
 
     bool _S6;
-    if((any(bvec2((lessThan(uv_1,vec2(0.0)))))))
+    if((any(bvec2((lessThan(uv_2,vec2(0.0)))))))
     {
 
         _S6 = true;
@@ -81,7 +101,7 @@ float stationShadow_0(vec3 clip_0, vec3 lean_0, vec3 axisX_0, vec3 axisY_0, vec3
     else
     {
 
-        _S6 = (any(bvec2((greaterThan(uv_1,vec2(1.0))))));
+        _S6 = (any(bvec2((greaterThan(uv_2,vec2(1.0))))));
 
     }
 
@@ -106,7 +126,7 @@ float stationShadow_0(vec3 clip_0, vec3 lean_0, vec3 axisX_0, vec3 axisY_0, vec3
     if((dot(lean_0, lean_0)) == 0.0)
     {
 
-        return compareShadow_0(uv_1, clip_0.z + 1.2999999853491317e-05);
+        return compareShadow_0(uv_2, clip_0.z + 1.2999999853491317e-05);
     }
 
     float _S7 = length(axisX_0);
@@ -141,7 +161,7 @@ float stationShadow_0(vec3 clip_0, vec3 lean_0, vec3 axisX_0, vec3 axisY_0, vec3
 
         vec2 delta_0 = stationSpiral_0(i_0, _S12) * 0.11999999731779099;
 
-        float gap_0 = readBlocker_0(ivec2(surfaceSaturate_2(uv_1 + delta_0 * _S11) * (size_0 - 1.0))) - clip_0.z - dot(_S10, delta_0) - 1.2999999853491317e-05;
+        float gap_0 = readBlocker_0(ivec2(surfaceSaturate_2(uv_2 + delta_0 * _S11) * (size_0 - 1.0))) - clip_0.z - dot(_S10, delta_0) - 1.2999999853491317e-05;
         if(gap_0 > 0.0)
         {
 
@@ -188,7 +208,7 @@ float stationShadow_0(vec3 clip_0, vec3 lean_0, vec3 axisX_0, vec3 axisY_0, vec3
         }
 
         vec2 delta_1 = stationSpiral_0(j_0, _S12) * _S13;
-        float lit_1 = lit_0 + compareShadow_0(uv_1 + delta_1 * _S11, clip_0.z + dot(_S10, delta_1) + 1.2999999853491317e-05);
+        float lit_1 = lit_0 + compareShadow_0(uv_2 + delta_1 * _S11, clip_0.z + dot(_S10, delta_1) + 1.2999999853491317e-05);
 
         j_0 = j_0 + 1;
 
@@ -259,10 +279,10 @@ vec4 stationPaint_0(vec3 color_1, float roughness_1, float metal_0, float height
     return vec4(mix(color_1 * mix(1.0, clamp(0.86000001430511475 + min(0.31000000238418579, fine_0) * 0.8399999737739563 + (stains_0 - 0.10999999940395355) * 0.6600000262260437, 0.54000002145767212, 1.2300000190734863) * (0.74000000953674316 + cracks_0 * 0.25999999046325684), 0.44999998807907104 + 0.55000001192092896 * bare_0) * (1.0 - (1.0 - smoothstep(0.017999999225139618, 0.50999999046325684, abs(height_0))) * (0.14000000059604645 + stains_0 * 0.46000000834465027)), vec3(0.10599999874830246, 0.056000001728534698, 0.027000000700354576), vec3(pits_1 * 0.40000000596046448 * (1.0 - metal_0 * 0.60000002384185791))), clamp(roughness_1 + pits_1 * 0.25 + (1.0 - cracks_0) * 0.2199999988079071, 0.079999998211860657, 0.98000001907348633));
 }
 
-float stationWear_0(float scan_0, float roughness_2, float metal_1, bool summer_0)
+float stationWear_0(float scan_0, float roughness_2, float metal_1, bool summer_1)
 {
 
-    if(summer_0)
+    if(summer_1)
     {
 
         return 1.0;
@@ -347,6 +367,12 @@ float stationWear_0(float scan_0, float roughness_2, float metal_1, bool summer_
     }
 
     return _S17;
+}
+
+vec3 stationVariation_0(vec3 at_2, float kind_0, float seed_0)
+{
+    float patches_0 = stationNoise_0((at_2.xz + at_2.y * vec2(0.37000000476837158, -0.61000001430511475) + kind_0 * vec2(17.299999237060547, 5.9000000953674316) + seed_0) * 0.80000001192092896) * 7.0;
+    return vec3(floor(patches_0), smoothstep(0.34999999403953552, 0.64999997615814209, fract(patches_0)), 0.97500002384185791 + 0.42500001192092896 * sin(patches_0 * 1.7000000476837158 + kind_0));
 }
 
 float stationRelief_0(float scan_1)
@@ -644,34 +670,34 @@ vec3 stationDrowned_0(vec3 position_1, vec3 color_4, vec3 detail_9, float stain_
     return mix(mix(color_4 * vec3(1.4700000286102295, 1.3400000333786011, 1.1399999856948853), mix(color_4 * vec3(1.3700000047683716, 1.0099999904632568, 0.75999999046325684), oxide_1, vec3(0.18000000715255737)) * (0.57999998331069946 + runs_1 * 0.6600000262260437 + detail_9.z * 0.15999999642372131), vec3(step(abs(fract(position_1.z / 0.625) - 0.5), 0.19900000095367432) * step(center_0, 1.0449999570846558))), green_1 * vec3(0.8399999737739563, 1.1699999570846558, 0.70999997854232788), vec3(smoothstep(0.54000002145767212, 0.87000000476837158, detail_9.x * 0.6600000262260437 + stain_2 * 0.40999999642372131 + grain_5 * 0.2199999988079071) * 0.72000002861022949));
 }
 
-float stationThickness_0(float kind_0, vec2 uv_2, vec3 base_1)
+float stationThickness_0(float kind_1, vec2 uv_3, vec3 base_1)
 {
 
-    if(kind_0 == 1.0)
+    if(kind_1 == 1.0)
     {
 
         float _S38 = base_1.y;
         return 1.0399999618530273 - smoothstep(0.039999999105930328, 0.44999998807907104, _S38) * 0.50999999046325684 + (1.0 - smoothstep(-0.004999999888241291, 0.039999999105930328, _S38 - base_1.x)) * 4.0;
     }
-    if(kind_0 == 2.0)
+    if(kind_1 == 2.0)
     {
 
-        return mix(1.4800000190734863, 0.49000000953674316, uv_2.y);
+        return mix(1.4800000190734863, 0.49000000953674316, uv_3.y);
     }
 
-    if(kind_0 == 3.0)
+    if(kind_1 == 3.0)
     {
 
-        return uv_2.x;
+        return uv_3.x;
     }
 
-    vec2 local_1 = fract(uv_2 * 2.0);
+    vec2 local_1 = fract(uv_3 * 2.0);
     float center_1 = abs(local_1.x - 0.5);
 
     float tip_0 = smoothstep(0.039999999105930328, 0.93000000715255737, local_1.y);
 
 
-    return mix(0.98000001907348633 - tip_0 * 0.34000000357627869 - center_1 * 0.34999999403953552 + (1.0 - smoothstep(0.004999999888241291, 0.026000000536441803, center_1)) * 0.63999998569488525 + smoothstep(0.6600000262260437, 0.93000000715255737, base_1.x) * 0.34000000357627869, mix(1.2799999713897705, 0.31999999284744263, tip_0), step(0.5, uv_2.x) * step(uv_2.y, 0.5));
+    return mix(0.98000001907348633 - tip_0 * 0.34000000357627869 - center_1 * 0.34999999403953552 + (1.0 - smoothstep(0.004999999888241291, 0.026000000536441803, center_1)) * 0.63999998569488525 + smoothstep(0.6600000262260437, 0.93000000715255737, base_1.x) * 0.34000000357627869, mix(1.2799999713897705, 0.31999999284744263, tip_0), step(0.5, uv_3.x) * step(uv_3.y, 0.5));
 }
 
 vec3 stationCrown_0(vec3 color_5, float age_0)
@@ -703,13 +729,13 @@ vec3 stationLeaf_0(vec3 transmission_0, float thickness_1, float behind_0, float
     return transmission_0 * exp(- vec3(0.81999999284744263, 0.73000001907348633, 1.9500000476837158) * thickness_1 * 0.41999998688697815 * (1.0 - abs(behind_0))) * max(0.0, (behind_0 + 0.23999999463558197) / 1.2400000095367432) * (0.62999999523162842 + 0.72960001230239868 * pow(max(0.0099999997764825821, 1.2704000473022461 - ahead_0 * 2.0 * 0.51999998092651367), -1.5) * 0.33000001311302185) / 3.1415927410125732;
 }
 
-vec3 stationShafts_0(vec3 origin_0, vec3 stride_0, vec2 pixel_2, float reach_1, float alignment_0, bool summer_1)
+vec3 stationShafts_0(vec3 origin_0, vec3 stride_0, vec2 pixel_2, float reach_1, float alignment_0, bool summer_2)
 {
     vec3 _S41 = origin_0 + stride_0 * fract(52.982917785644531 * fract(dot(pixel_2, vec2(0.067110560834407806, 0.0058371499180793762))));
 
     int i_1 = 0;
 
-    vec3 at_2 = _S41;
+    vec3 at_3 = _S41;
 
     float lit_2 = 0.0;
 
@@ -725,32 +751,32 @@ vec3 stationShafts_0(vec3 origin_0, vec3 stride_0, vec2 pixel_2, float reach_1, 
             break;
         }
 
-        float lit_3 = lit_2 + compareShadow_0(at_2.xy, at_2.z);
-        vec3 at_3 = at_2 + stride_0;
+        float lit_3 = lit_2 + compareShadow_0(at_3.xy, at_3.z);
+        vec3 at_4 = at_3 + stride_0;
 
         i_1 = i_1 + 1;
 
-        at_2 = at_3;
+        at_3 = at_4;
 
         lit_2 = lit_3;
 
     }
 
     float air_0 = lit_2 / 32.0 * reach_1 * (0.00052000000141561031 + 1.0 / (0.056000001728534698 + max(0.0, 1.0 - alignment_0)) * 0.00039999998989515007);
-    if(summer_1)
+    if(summer_2)
     {
 
-        at_2 = vec3(0.93999999761581421, 0.98000001907348633, 0.88999998569488525);
+        at_3 = vec3(0.93999999761581421, 0.98000001907348633, 0.88999998569488525);
 
     }
     else
     {
 
-        at_2 = vec3(1.0, 0.55699998140335083, 0.18700000643730164);
+        at_3 = vec3(1.0, 0.55699998140335083, 0.18700000643730164);
 
     }
 
-    return at_2 * air_0;
+    return at_3 * air_0;
 }
 
 vec3 stationGlare_0(vec2 place_0, vec2 sun_1, float aspect_0, float visible_0)
@@ -765,11 +791,11 @@ vec3 stationGlare_0(vec2 place_0, vec2 sun_1, float aspect_0, float visible_0)
     return (vec3(1.0, 0.46200001239776611, 0.10400000214576721) * (exp(l_0 * -4.9000000953674316) * 0.12800000607967377 + exp(l_0 * -24.0) * 0.51999998092651367) + vec3(1.0, 0.76999998092651367, 0.4699999988079071) * (pow(abs(cos((atan((v_0.y),(v_0.x))) * 5.0 + 0.32499998807907104)), 68.0) * exp(l_0 * -47.0)) * 3.4000000953674316 + vec3(0.0020000000949949026, 0.0030000000260770321, 0.0010000000474974513) * (smoothstep(0.048000000417232513, 0.071999996900558472, ghost_0) * (1.0 - smoothstep(0.071999996900558472, 0.085000000894069672, ghost_0)))) * visible_0;
 }
 
-float stationExposure_0(float average_0, bool summer_2, float night_0)
+float stationExposure_0(float average_0, bool summer_3, float night_0)
 {
 
     float _S42;
-    if(summer_2)
+    if(summer_3)
     {
 
         _S42 = -3.5;
@@ -782,4 +808,12 @@ float stationExposure_0(float average_0, bool summer_2, float night_0)
 
     }
     return (exp2((clamp((_S42 - average_0) * 0.34999999403953552, -0.5, 0.69999998807907104) * (1.0 - night_0))));
+}
+
+vec4 stationGlass_0(vec3 lit_4, vec3 mirrored_0, float opacity_1, float roughness_4, float facing_1)
+{
+    float face_0 = 0.039999999105930328 + 0.95999997854232788 * pow(1.0 - surfaceSaturate_1(facing_1), 5.0);
+    float reflected_0 = (1.0 - smoothstep(0.20000000298023224, 0.31999999284744263, roughness_4)) * 2.0 * face_0 / (1.0 + face_0) * (1.0 - opacity_1);
+    float covered_0 = opacity_1 + reflected_0;
+    return vec4((lit_4 * opacity_1 + mirrored_0 * reflected_0) / max(covered_0, 9.9999997473787516e-05), covered_0);
 }

@@ -108,3 +108,77 @@ vec3 stationGlow_0(vec2 uv_5)
 
     return glowRead_0(uv_5, 0.0) * 0.25 + glowRead_0(uv_5, 1.0) * 0.23000000417232513 + glowRead_0(uv_5, 2.0) * 0.2199999988079071 + glowRead_0(uv_5, 3.0) * 0.30000001192092896 + glowRead_0(uv_5, 4.0) * 0.34999999403953552;
 }
+
+float stationSunVisibility_0(vec2 uv_6, float forward_0)
+{
+
+    bool _S10;
+    if(forward_0 < 0.0099999997764825821)
+    {
+
+        _S10 = true;
+
+    }
+    else
+    {
+
+        _S10 = (any(bvec2((greaterThan(abs(uv_6 - 0.5),vec2(0.49000000953674316))))));
+
+    }
+
+    if(_S10)
+    {
+
+        return 0.0;
+    }
+
+    int i_1 = 0;
+
+    float visible_0 = 0.0;
+
+    for(;;)
+    {
+
+        if(i_1 < 5)
+        {
+        }
+        else
+        {
+
+            break;
+        }
+
+        float angle_0 = float(i_1) * 1.2569999694824219;
+        float visible_1 = visible_0 + step(392.0, filmDepth_0(uv_6 + vec2(cos(angle_0), sin(angle_0)) * 0.0040000001899898052)) * 0.20000000298023224;
+
+        i_1 = i_1 + 1;
+
+        visible_0 = visible_1;
+
+    }
+
+
+
+    return visible_0;
+}
+
+float stationGrain_0(vec2 pixel_0, float time_1, bool summer_1, float luma_0)
+{
+    float noise_0 = fract(52.982917785644531 * fract(dot(pixel_0 + fract(time_1 * 13.0) * 243.0, vec2(0.067110560834407806, 0.0058371499180793762)))) - 0.5;
+
+    float _S11;
+    if(summer_1)
+    {
+
+        _S11 = 0.016000000759959221;
+
+    }
+    else
+    {
+
+        _S11 = 0.02500000037252903;
+
+    }
+
+    return noise_0 * (_S11 - luma_0 * 0.012000000104308128);
+}

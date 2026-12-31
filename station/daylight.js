@@ -87,8 +87,7 @@ export function daylight(gl,link,program,u,batches,bptc){
       gl.bindFramebuffer(gl.FRAMEBUFFER,target)
       gl.viewport(0,0,width,height)
       gl.clear(gl.DEPTH_BUFFER_BIT)
-      gl.enable(gl.POLYGON_OFFSET_FILL)
-      gl.polygonOffset(1,1)
+      gl.depthFunc(gl.LEQUAL)
       gl.cullFace(gl.FRONT)
       for(const batch of batches){
         if(batch.train||batch.ruins!==summer||!batch.casts)continue
@@ -102,8 +101,7 @@ export function daylight(gl,link,program,u,batches,bptc){
         gl.disable(gl.CULL_FACE)
       }
       gl.cullFace(gl.BACK)
-      gl.disable(gl.POLYGON_OFFSET_FILL)
-      gl.polygonOffset(-1,-1)
+      gl.depthFunc(gl.LESS)
       gl.bindFramebuffer(gl.FRAMEBUFFER,null)
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)
       gl.useProgram(program)
