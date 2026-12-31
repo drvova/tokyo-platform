@@ -1,6 +1,6 @@
 import foliage from '../render/generated/foliage.glsl?raw'
 // Depth and probes are constant for each era. Reuse one shadow target across crossings.
-export function daylight(gl,link,program,u,batches){
+export function daylight(gl,link,program,u,batches,bptc){
   const years=[],skies=[],lamps=new Float32Array(72*4)
   const depthProgram=link(gl,`#version 300 es
     ${foliage}
@@ -41,8 +41,6 @@ export function daylight(gl,link,program,u,batches){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
   gl.uniform1i(u.shadow,2)
   gl.uniform1i(u.panorama,4)
-  const bptc=gl.getExtension('EXT_texture_compression_bptc')
-  window.stationSkyBlocks=()=>!!bptc
   window.stationSky=(era,file,width,height)=>{
     const sky=skies[era]=gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D,sky)

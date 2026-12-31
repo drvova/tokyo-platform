@@ -106,12 +106,6 @@ fn stationFilterLevel_0( x_1 : f32,  a2_1 : f32,  size_1 : f32,  samples_0 : f32
     return max(log2(a2_1 / (1.0f - x_1 + a2_1 * x_1)) + (log2(size_1) + 0.5f * log2(6.0f / (samples_0 * a2_1)) + 0.5f), 0.0f);
 }
 
-fn stationVolume_0( at_0 : vec3<f32>,  level_0 : f32) -> vec3<f32>
-{
-    var edge_1 : f32 = exp2(ceil(level_0)) / 128.0f;
-    return vec3<f32>(clamp(at_0.x, edge_1, 1.0f - edge_1) * 0.5f, at_0.yz);
-}
-
 fn stationBlurWeight_0( gap_0 : f32,  offset_0 : vec2<f32>) -> f32
 {
     return exp(- gap_0 * gap_0 - dot(offset_0, offset_0) * 0.2199999988079071f);

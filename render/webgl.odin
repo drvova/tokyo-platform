@@ -21,9 +21,11 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 	normal, _ := m.normal_map.(model.File)
 	texture: web.Value
 	anisotropy: i32 = 1
+	srgb, repeats := true, true
 	if picture, ok := m.color_map.(model.Picture); ok {
 		texture = art.element(picture.id)
 		anisotropy = picture.anisotropy
+		srgb, repeats = picture.srgb, picture.repeats
 	}
 	colors := mesh.colors
 	finishes: [][3]f32
@@ -70,7 +72,7 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 	         texture, string(file), tint.r, tint.g, tint.b, m.opacity if m.transparent else 1.0, m.decal, m.roughness, m.metalness, m.glow if m.glow > 0 else -f64(m.scan),
 	         f64(uintptr(raw_data(finishes))), m.cutoff, m.look == .Floor, m.look == .Edge, m.two_sided,
 	         f64(material_wear(m, body)), !m.transparent && m.look != .River_Grass, foliage,
-	         string(normal), m.relief, m.look == .Steel, m.look == .Crown && !plant, f64(anisotropy))
+	         string(normal), m.relief, m.look == .Steel, m.look == .Crown && !plant, f64(anisotropy), srgb, repeats)
 }
 
 @(private)
@@ -120,7 +122,40 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 	@(static) pending: int
 	@(static) on_ready, on_failure: proc()
 	pending, on_ready, on_failure = 2 * len(Era) + 2, ready, failed
-	web.call(web.global, "stationJitter", slice.reinterpret([]f32, jitters[:]))
+	web.call(web.global, "stationProjection", slice.reinterpret([]f32, jitters[:]), f64(NEAR), f64(FAR))
+	if web.ask_bool(web.global, "stationBPTC") {
+		// Each pair shares an array texture and its native mip chain.
+		maps := [?]Asset{.Asphalt, .Mud, .Moss, .Rust}
+		pending += len(maps)
+		for asset, layer in maps {
+			web.load(asset_names[asset], rawptr(uintptr(layer)), proc(data: rawptr, file: web.Value) {
+				bytes := web.bytes(file)
+				defer delete(bytes)
+				source, err := ktx2.read(bytes)
+				if err != .None {
+					web.warn("Invalid terrain map", file)
+					on_failure()
+					return
+				}
+				defer ktx2.destroy(source)
+				if source.format != .BC7_sRGB || source.layers != 1 {
+					on_failure()
+					return
+				}
+				for blocks, i in source.levels {
+					web.call(web.global, "stationTerrain", f64(uintptr(data)), f64(i), f64(len(source.levels)),
+					         f64(ktx2.mip_extent(source.width, i)), f64(ktx2.mip_extent(source.height, i)), blocks)
+				}
+				pending -= 1
+				if pending == 0 {
+					on_ready()
+				}
+			}, proc(_: rawptr, error: web.Value) {
+				web.warn("Cannot load terrain map", error)
+				on_failure()
+			})
+		}
+	}
 	for asset in ([?]Asset{.Scans, .Tiles}) {
 		web.load(asset_names[asset], rawptr(uintptr(asset)), proc(data: rawptr, file: web.Value) {
 			bytes := web.bytes(file)
@@ -145,11 +180,11 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 	}
 	for daylight, era in daylights {
 		name := asset_names[daylight.panorama]
-		if !web.ask_bool(web.global, "stationSkyBlocks") {
+		if !web.ask_bool(web.global, "stationBPTC") {
 			name = "textures/sunrise.rgbe" if era == .Present else "textures/summer.rgbe"
 		}
 		web.load(name, rawptr(uintptr(era)), proc(data: rawptr, file: web.Value) {
-			if web.ask_bool(web.global, "stationSkyBlocks") {
+			if web.ask_bool(web.global, "stationBPTC") {
 				bytes := web.bytes(file)
 				defer delete(bytes)
 				source, err := ktx2.read(bytes)

@@ -154,13 +154,6 @@ float stationFilterLevel_0(float x_2, float a2_1, float size_1, float samples_0)
     return max(log2(a2_1 / (1.0 - x_2 + a2_1 * x_2)) + (log2(size_1) + 0.5 * log2(6.0 / (samples_0 * a2_1)) + 0.5), 0.0);
 }
 
-vec3 stationVolume_0(vec3 at_0, float level_0)
-{
-
-    float edge_1 = (exp2((ceil(level_0)))) / 128.0;
-    return vec3(clamp(at_0.x, edge_1, 1.0 - edge_1) * 0.5, at_0.yz);
-}
-
 float stationBlurWeight_0(float gap_0, vec2 offset_0)
 {
 

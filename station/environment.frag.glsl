@@ -8,7 +8,7 @@ uniform vec3 offset;
 flat in float scan;
 flat in int distant;
 uniform highp samplerCube reflectionCube;
-uniform sampler2D normalMap,roughMap,asphalt,marks;
+uniform sampler2D normalMap,roughMap,marks;
 uniform sampler2D erosion,banks,dfgTable;
 uniform float wear;
 uniform highp sampler2D avatarDepth;
@@ -28,9 +28,17 @@ uniform float plant,cutoff,time,strength;
 uniform bool crown,steel,measured;
 uniform float clipHeight;
 uniform sampler2D panorama;
-uniform highp sampler2DArray terrain;
-vec4 terrainSample(vec2 at,float layer){
-  return texture(terrain,vec3(at.x,1.-at.y,layer));
+uniform highp sampler2DArray groundMaps,terrain;
+uniform bool compressedTerrain;
+vec4 scattered(highp sampler2DArray map,float layer,vec2 at,vec2 span){
+  float index=stationNoise_0(at*.33)*8.;
+  vec4 shifts=stationPatches_0(index);
+  float share=smoothstep(.42,.58,fract(index));
+  vec2 across=dFdx(at)*span,along=dFdy(at)*span;
+  vec4 value=vec4(0);
+  if(share<1.)value+=(1.-share)*textureGrad(map,vec3(at*span+shifts.xy,layer),across,along);
+  if(share>0.)value+=share*textureGrad(map,vec3(at*span+shifts.zw,layer),across,along);
+  return value;
 }
 vec3 reflected(vec3 dir,float lod){
   vec3 c=textureLod(reflectionCube,dir,lod).rgb;
@@ -148,7 +156,7 @@ void main(){
   if(tex.a<=cutoff)discard;
   vec3 n=normalize(direction)*(gl_FrontFacing||distant!=0?1.:-1.);
   vec3 path=world-eye;
-  vec3 color=albedo*tint.rgb*(plant>=0.?tex.rgb:pow(tex.rgb,vec3(2.2)));
+  vec3 color=albedo*tint.rgb*tex.rgb;
   vec3 geometric=n;
   float roughness=distant!=0?.8:finish.x;
   if(crown)color=stationCrown_0(color,texture(erosion,world.xz*.047+world.yy*.031).r);
@@ -176,8 +184,8 @@ void main(){
   if(painted&&!summer&&finish.z==0.){
     vec3 facing=abs(n);
     vec2 at=facing.y>.62?world.xz:(facing.x>.7?world.zy:world.xy);
-    float fine=pow(texture(asphalt,at*.78).g,2.2);
-    float stains=pow(texture(asphalt,at*vec2(.21,.094)).g,2.2);
+    float fine=texture(groundMaps,vec3(at*.78,0)).g;
+    float stains=texture(groundMaps,vec3(at*vec2(.21,.094),0)).g;
     float cracks=texture(marks,at*.4).r;
     vec4 worn=stationPaint_0(color,roughness,finish.y,world.y,fine,stains,cracks,finish.x);
     color=worn.rgb;
@@ -203,10 +211,10 @@ void main(){
     vec3 bump=vec3(slope*(tile==1?.6:.74),sqrt(max(.001,1.-dot(slope,slope))));
     n=stationTilt_0(n,dFdx(world),dFdy(world),dx,dy,bump);
     n=normalize(n-vec3(tilt.x,0,tilt.y));
-    float pits=pow(textureGrad(asphalt,world.xz*.525+castFrom,dFdx(world.xz)*.525,dFdy(world.xz)*.525).g,2.2);
-    float dirt=pow(texture(asphalt,world.xz*.089).g,2.2);
+    float pits=textureGrad(groundMaps,vec3(world.xz*.525+castFrom,0),dFdx(world.xz)*.525,dFdy(world.xz)*.525).g;
+    float dirt=texture(groundMaps,vec3(world.xz*.089,0)).g;
     float scuffs=texture(marks,world.xz*.126).r;
-    color=tint.rgb*pow(textureGrad(picture,uv,dx,dy).rgb,vec3(2.2));
+    color=tint.rgb*textureGrad(picture,uv,dx,dy).rgb;
     if(tile==2&&!farPlatform)color*=2.35;
     float rough=textureGrad(roughMap,uv,dx,dy).g;
     vec4 paving=stationPaving_0(color,roughness*rough,world.x,variation,grout,pits,dirt,scuffs,sculpt);
@@ -215,16 +223,19 @@ void main(){
     if(summer){
       float margin=all(lessThanEqual(abs(world.xz),vec2(4.25,54.)))?(textureLod(banks,world.xz/vec2(8.5,108.)+.5,0.).r-.5)*1.244:-.62;
       float stain=texture(erosion,world.xz*.143).r;
-      float detail=texture(erosion,world.xz*.851).r;
-      float grain=pow(texture(asphalt,world.xz*.7).r,2.2);
+      vec3 detail=texture(erosion,world.xz*.851).rgb;
+      float grain=texture(groundMaps,vec3(world.xz*.7,0)).r;
       float seam=texture(erosion,world.xz*.151).g;
-      vec3 earth=pow(terrainSample(world.xz*.77,0.).rgb,vec3(2.2));
-      vec4 cover=stationGrowth_0(world.x,margin,stain,detail,grain,.5);
-      vec3 velvet=vec3(.098,.233,.019)*(.26+detail*.85+grain*2.24);
-      vec3 sprigs=pow(terrainSample(world.xz*.39,1.).rgb,vec3(2.2))*vec3(1.08,1.77,.94);
-      vec3 soil=mix(mix(sprigs,velvet,.43),earth*vec3(1.25,1.2,1.1),cover.z)*(1.-cover.w*.45);
-      color=mix(color*1.27*(.57+detail),soil,cover.x*(1.-cover.y*.81))*(1.-seam*.81);
-      float relief=(grain*.002+detail*.0014+cover.x*(.006+.007*cover.z)+dot(color,vec3(.3,.62,.08))*.006-seam*.011)*(1.-cover.y*.7);
+      float runs=texture(erosion,world.xz*vec2(2.64,.149)).r;
+      vec4 decay=stationDecay_0(detail,stain,runs,grain,metal,world.y,abs(geometric.y),1.);
+      vec4 earth=scattered(groundMaps,1.,world.xz,vec2(.77));
+      if(!compressedTerrain)earth.a=.5;
+      vec4 cover=stationGrowth_0(world.x,margin,stain,detail.r,grain,earth.a);
+      vec3 sprigs=scattered(terrain,0.,world.xz,vec2(.39)).rgb;
+      vec3 moss=stationMoss_0(sprigs,detail.r,grain);
+      vec4 soil=stationSoil_0(color,earth,moss,cover,detail.r,seam,stationFlakes_0(grain,detail.r,decay.y,seam));
+      color=soil.rgb;
+      float relief=soil.a;
       if(!reflectionPass)n=stationEmboss_0(n,dFdx(world),dFdy(world),vec2(dFdx(relief),dFdy(relief)));
       roughness=.9-cover.w*.5;
     }
@@ -237,21 +248,24 @@ void main(){
     vec3 detail=texture(erosion,at*.851).rgb;
     float runs=texture(erosion,at*vec2(2.64,.149)).r;
     float seam=texture(erosion,at*.151).g;
-    float grain=pow(texture(asphalt,at*.7).r,2.2);
+    float grain=texture(groundMaps,vec3(at*.7,0)).r;
     vec4 decay=stationDecay_0(detail,stain,runs,grain,metal,world.y,facing.y,wear);
-    vec3 oxide=pow(terrainSample(at*vec2(.445,.42),2.).rgb,vec3(2.2));
-    vec3 velvet=vec3(.098,.233,.019)*(.26+detail.r*.85+grain*2.24);
-    vec3 sprigs=pow(terrainSample(at*.39,1.).rgb,vec3(2.2))*vec3(1.08,1.77,.94);
-    vec3 green=mix(sprigs,velvet,.43);
-    vec3 worn=stationRuin_0(color,decay,detail.r,grain,seam,decay.y*.94,oxide,green,wear);
+    vec3 oxide=scattered(terrain,1.,at,vec2(.445,.42)).rgb;
+    vec3 green=stationMoss_0(scattered(terrain,0.,at,vec2(.39)).rgb,detail.r,grain);
+    float fallen=0.;
+    if(wear==3.&&compressedTerrain){
+      float left=scattered(terrain,0.,at,vec2(.4)).a+(.5-stain)*.5;
+      fallen=1.-smoothstep(.6,.72,left);
+    }
+    vec3 worn=stationRuin_0(color,decay,detail.r,grain,seam,max(decay.y*.94,fallen*.85),oxide,green,wear);
     float bed=smoothstep(.002,.03,min(abs(world.x)-4.25,8.35-abs(world.x)))*step(world.y,-1.07);
     color=mix(worn,stationDrowned_0(world,color,detail,stain,grain,runs,oxide,green),bed);
     roughness=clamp(.66+detail.r*.27-smoothstep(.08,.52,metal)*.14,.47,1.);
-    float relief=grain*.002+detail.r*.0014+decay.y*.00085-seam*.002;
+    float relief=stationFlakes_0(grain,detail.r,decay.y,seam)-fallen*.02;
     if(!reflectionPass)n=stationEmboss_0(n,dFdx(world),dFdy(world),vec2(dFdx(relief),dFdy(relief)));
     metal*=.24*(1.-decay.y);
   }
-  float sunlit=plant>=0.?visibility(world+sun*.011,sun):visibility(world,geometric);
+  float sunlit=plant>=0.?visibility(world+sun*.011,sun):visibility(world,painted?geometric:n);
   if(summer)sunlit*=stationCloud_0(world,sun,time);
   vec3 incoming=power*sunlit*reliefLight;
   vec3 f0=mix(vec3(.04),color,metal);

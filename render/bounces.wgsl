@@ -7,111 +7,31 @@
 @group(1) @binding(3) var history: texture_2d<f32>;
 @group(1) @binding(4) var cubes: texture_3d<f32>;
 
-// Match bounces.odin.
-const CUBES_LOW = vec3f(-8, -1, -56);
-const CUBES_COUNT = vec3f(64, 24, 448);
-const CUBE = .25;
-const MOST_GLOW = 8.;
-
-const SCREEN_REACH = .9; // Meters.
-const SCREEN_STEPS = 9;
-const CUBE_STEPS = 9;
-// How far from a surface the cubes it fills no longer reach, filtered as they are. What is nearer
-// is left to the screen.
-const CLEAR = CUBE * 1.5;
-// Of a fragment that the sun hits full on, or shine, or the ray would find too seldom.
-const BRIGHTEST = 3.;
-
-struct Cube {
-  color: vec4f, // Scaled by how much of the light is stopped, which is in alpha.
-  glow: vec3f,
+fn bounceDepth_0(uv: vec2f) -> f32 {
+  return distance_at(texel_at(uv));
 }
 
-fn cube_at(position: vec3f, level: f32) -> Cube {
-  let at = (position - CUBES_LOW) / (CUBES_COUNT * CUBE);
-  if (any(at <= vec3f()) || any(at >= vec3f(1))) {
-    return Cube();
-  }
-  // Two volumes stand side by side, and must not run into each other.
-  let uv = stationVolume_0(at, level);
-  return Cube(textureSampleLevel(cubes, clamped, uv, level),
-    textureSampleLevel(cubes, clamped, uv + vec3f(.5, 0, 0), level).rgb * MOST_GLOW);
+fn bounceRead_0(uv: vec2f) -> vec3f {
+  let at = clamp(texel_at(uv), vec2f(), frame.viewport - 1);
+  return textureLoad(drawn, vec2u(at), 0).rgb;
 }
 
-// How much brighter than baked station.wgsl has the probes. What is traced must be as well, or
-// it would lose against them.
-fn gain() -> f32 {
-  return select(1., 1.28, frame.is_future != 0);
+fn cubeRead_0(uv: vec3f, level: f32) -> vec4f {
+  return textureSampleLevel(cubes, clamped, uv, level);
 }
 
-// Light that leaves a surface of `color` towards the side that `normal` faces. The train and the
-// eclipse shade it as they shade everything.
-fn light_on(position: vec3f, normal: vec3f, color: vec3f, pixel: vec2f) -> vec3f {
-  let facing = saturate(dot(normal, frame.sun));
+fn bounceSky_0(p: vec3f, n: vec3f) -> vec3f {
+  return probe_light(p, n);
+}
+
+fn bounceLight_0(p: vec3f, n: vec3f) -> vec3f {
+  let facing = saturate(dot(n, frame.sun));
   var sun = vec3f();
   if (facing > 0) {
-    sun = sunlight(position, position, pixel) * facing / PI * (1 - frame.night);
+    // A zero offset selects a single shadow comparison, independent of the pixel seed.
+    sun = sunlight(p, p, vec2f()) * facing / PI * (1 - frame.night);
   }
-  return color * gain() * (sun + probe_light(position, normal));
-}
-
-fn follow_screen(p: vec3f, direction: vec3f, offset: f32) -> vec4f {
-  for (var i = 0; i < SCREEN_STEPS; i++) {
-    let share = (f32(i) + offset) / f32(SCREEN_STEPS);
-    let at = p + direction * (SCREEN_REACH * share * share + .012);
-    if (at.z > -.06) {
-      break;
-    }
-    let place = at.xy / (-at.z * post.half_extent) * .5 + .5;
-    if (any(place <= vec2f()) || any(place >= vec2f(1))) {
-      break;
-    }
-    let texel = texel_at(place);
-    let behind = -at.z - distance_at(texel);
-    // Thicker than that would be something in front.
-    if (behind > .006 && behind < .05 + .3 * share) {
-      return vec4f(min(textureLoad(drawn, vec2u(texel), 0).rgb, vec3f(BRIGHTEST)), 1);
-    }
-  }
-  return vec4f();
-}
-
-// Follow the cubes from `start`, in the world.
-fn follow_cubes(start: vec3f, direction: vec3f, offset: f32, pixel: vec2f) -> vec3f {
-  var met = vec4f();
-  var glow = vec3f();
-  var middle = 0.;
-  var t = CUBE * (.7 + offset * .6);
-  for (var i = 0; i < CUBE_STEPS; i++) {
-    let width = max(CUBE, t * .42);
-    let cube = cube_at(start + direction * t, log2(width / CUBE));
-    let open = 1 - met.a;
-    met += cube.color * open;
-    glow += cube.glow * open;
-    middle += cube.color.a * open * t;
-    if (met.a > .96) {
-      break;
-    }
-    t += width;
-  }
-  var light = glow * gain();
-  var reach = t;
-  if (met.a > .02) {
-    let there = start + direction * max(middle / met.a - CUBE, 0);
-    light += light_on(there, stationEntered_0(direction), met.rgb, pixel);
-  }
-  // The train is no part of the cubes, as it moves.
-  if (frame.is_future == 0) {
-    let interval = stationTrainRange_0(start, direction, frame.train_nose);
-    let enter = interval.x;
-    let leave = interval.y;
-    if (enter > .05 && leave > enter && enter < reach) {
-      let there = start + direction * (enter - .05);
-      light += light_on(there, stationEntered_0(direction), vec3f(.42), pixel) * (1 - met.a);
-      return light;
-    }
-  }
-  return light + gain() * probe_light(start + direction * reach, direction) * (1 - met.a);
+  return sun + probe_light(p, n);
 }
 
 @fragment
@@ -147,6 +67,8 @@ fn gather(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let first = pixel_noise(pixel);
   let second = pixel_noise(pixel.yx + vec2f(47, 17));
   let tick = floor(post.time * 60) % 64;
+  let gain = select(1., 1.28, frame.is_future != 0);
+  let start = position + normal_out * .375;
   var sum = vec3f();
   for (var i = 0; i < rays; i++) {
     // As many as leave a surface each way.
@@ -156,13 +78,13 @@ fn gather(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let direction = stationBounceRay_0(normal_out, vec2f(first, second), number);
     let toward = (vec4f(direction, 0) * post.camera).xyz;
     let offset = fract(one * 7.13 + other);
-    let near = follow_screen(p + normal * (.004 + away * .002), toward, offset);
-    if (near.a > 0) {
-      sum += near.rgb;
-    } else {
-      sum += follow_cubes(position + normal_out * CLEAR, direction, offset, at.xy);
+    var interval = vec2f();
+    if (frame.is_future == 0) {
+      interval = stationTrainRange_0(start, direction, frame.train_nose);
     }
+    sum += stationFollow_0(p + normal * (.004 + away * .002), toward, start, direction,
+      stationEntered_0(direction), offset, 1 / post.half_extent, interval, gain);
   }
-  let more = sum / f32(rays) - gain() * probe_light(position, normal_out);
+  let more = sum / f32(rays) - gain * probe_light(position, normal_out);
   return vec4f(mix(past, more, 1 / (1 + f32(age) * 2.2)), remember(away, age));
 }

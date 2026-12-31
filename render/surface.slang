@@ -7,7 +7,6 @@ float compareShadow(float2 uv,float z) { return depthMap.SampleCmpLevelZero(dept
 
 #include "shadow.slang"
 #include "atmosphere.slang"
-#include "ripples.slang"
 
 #include "normal.slang"
 
@@ -74,21 +73,29 @@ float4 stationGrowth(float x,float margin,float stain,float detail,float grain,f
     return float4(growth,pool,mud,wet);
 }
 
+// Neighboring patches share the same offsets across soil, moss and oxide.
+float4 stationPatches(float index) {
+    float first=floor(index)+2026;
+    return sin(float4(3,7,3,7)*float4(first,first,first+1,first+1));
+}
+float3 stationMoss(float3 sprigs,float detail,float grain) {
+    float3 velvet=float3(.098,.233,.019)*(.26+detail*.85+grain*2.24);
+    return lerp(sprigs*float3(1.08,1.77,.94),velvet,.43);
+}
+float stationFlakes(float grain,float detail,float flaked,float seam) {
+    return grain*.002+detail*.0014+flaked*.00085-seam*.002;
+}
+// RGB is diffuse reflectance. Alpha is the relief height in meters for the normal gradient.
+float4 stationSoil(float3 base,float4 earth,float3 moss,float4 cover,float detail,float seam,float flakes) {
+    float3 soil=lerp(moss,earth.rgb*float3(1.25,1.2,1.1),cover.z)*(1-cover.w*.45);
+    float3 color=lerp(base*1.27*(.57+detail),soil,cover.x*(1-cover.y*.81))*(1-seam*.81);
+    float height=(flakes+cover.x*(.006+earth.a*cover.z*.014)+dot(color,float3(.3,.62,.08))*.006-seam*.009)*(1-cover.y*.7);
+    return float4(color,height);
+}
+
 float4 stationMirror(float3 ray,float3 n,float roughness) {
     float r2=roughness*roughness;
     return float4(normalize(lerp(reflect(ray,n),n,r2*r2)),roughness*(2-roughness));
-}
-
-// Both the bed and its reflection are in linear light.
-float3 stationWater(float3 base,float3 reflection,float3 ray,float3 n,float3 sun,float visibility,
-                    float wet,bool deep,float range,float3 fog) {
-    float fresnel=.024+pow(1-saturate(dot(n,-ray)),4.7)*.957;
-    float3 color;
-    if(deep)color=lerp(base,reflection*float3(.88,.99,1.04),min(.94,.047+fresnel*.86));
-    else color=lerp(base,lerp(base*float3(.53,.59,.61),reflection,min(.96,.25+fresnel*.95)),wet);
-    float glint=max(dot(reflect(ray,n),sun),0.);
-    color+=float3(1,.99,.91)*visibility*wet*(pow(glint,1860.)*17+pow(glint,140.)*.67);
-    return lerp(color,fog,1-exp(range*range*-.000045));
 }
 
 // Packed scan result is normal slope, color multiplier and roughness.
@@ -162,17 +169,14 @@ cbuffer SurfaceView {
     float4 sunRows[3];
     float4 sunDirection;
     float4 eyePosition;
-    float4 fogColor;
     float2 depthSize;
     float2 viewport;
     float2 sunPlace;
     float time;
     float averageLogLight;
-    float4 footsteps[6];
 };
+Texture2D<float4> soilMap;
 TextureCube<float4> environmentMap;
-Texture2D<float4> waves;
-SamplerState tiled;
 SamplerState environmentSampler;
 
 [shader("fragment")]
@@ -204,8 +208,16 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
         float4 decay=stationDecay(s.wear.xyz,s.wear.x,s.wear.y,s.wear.z,s.finish.y,s.world.y,abs(n.y),-s.finish.w);
         surface.rgb=stationRuin(surface.rgb,decay,s.wear.x,s.wear.z,s.wear.w,decay.y*.94,s.albedo,s.slope,-s.finish.w);
     }
-    if(s.finish.w>1){
-        float4 growth=stationGrowth(s.world.x,s.finish.z,s.wear.x,s.wear.y,s.wear.z,s.wear.w);
+    if(s.finish.w==2){
+        float index=stationNoise(s.world.xz*.33)*8;
+        float4 patchUV=stationPatches(index);
+        float4 earth=lerp(soilMap.SampleLevel(environmentSampler,s.world.xz*.77+patchUV.xy,0),
+                          soilMap.SampleLevel(environmentSampler,s.world.xz*.77+patchUV.zw,0),
+                          smoothstep(.42,.58,frac(index)));
+        float4 growth=stationGrowth(s.world.x,s.finish.z,s.wear.x,s.wear.y,s.wear.z,earth.a);
+        float3 moss=stationMoss(s.slope,s.wear.y,s.wear.z);
+        float4 ground=stationSoil(surface.rgb,earth,moss,growth,s.wear.y,s.wear.w,stationFlakes(s.wear.z,s.wear.y,0,s.wear.w));
+        surface.rgb=ground.rgb;
         surface.w=.9-growth.w*.5;
     }
     if(s.finish.w==1.5){
@@ -223,28 +235,8 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
         float2 coat=stationCoat(stationCoating(s.finish.y,s.finish.x),dot(n,-ray),dot(-ray,normalize(sunDirection.xyz-ray)));
         base=lerp(base,reflected,coat.x)+visibility*coat.y;
     }
-    bool deep=s.finish.w==3;
-    if(deep||s.finish.w==2){
-        float2 at=s.world.xz;
-        float4 waveUV=stationWaveUV(at,time);
-        float2 a=waves.SampleLevel(tiled,waveUV.xy,0).rg-.5;
-        float2 b=waves.SampleLevel(tiled,waveUV.zw,0).gr-.5;
-        float2 c=waves.SampleLevel(tiled,stationFineWaveUV(at,time),0).rg-.5;
-        float2 slope=stationSlope(a,b,c,deep,at,time);
-        if(!deep)for(int i=0;i<6;i++)slope+=stationFootRipple(at,time,footsteps[i].xyz);
-        n=stationWaterNormal(slope,length(path));
-        reflected=environmentMap.SampleLevel(environmentSampler,reflect(ray,n),0).rgb;
-    }
-    if(deep){
-        float2 slope=n.xz/n.y;
-        float3 bent=stationBend(ray,n,false);
-        float2 through=stationThrough(s.uv,s.uv+bent.xz,slope);
-        float3 bed=environmentMap.SampleLevel(environmentSampler,float3(through.x,-1,through.y),0).rgb;
-        bed=stationDrowned(s.world+bent,bed,s.wear.xyz,s.wear.x,s.wear.y,s.wear.z,s.albedo,s.slope);
-        float4 gatherUV=stationCausticUV(s.world.xz,time);
-        float gathered=stationCaustic(waves.SampleLevel(tiled,gatherUV.xy,0).b,waves.SampleLevel(tiled,gatherUV.zw,0).b);
-        base=stationBed(bed,s.finish.z,bent,gathered,visibility,s.wear.y);
-    }
+    if(s.finish.w==3)
+        base=stationDrowned(s.world,base,s.wear.xyz,s.wear.x,s.wear.y,s.wear.z,s.albedo,s.slope);
     if(s.finish.w>=4){
         float kind=s.finish.w-4;
         float thickness=stationThickness(kind,s.uv,s.albedo);
@@ -260,5 +252,5 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
     float3 air=stationShafts(origin*scale+float3(.5,.5,0),stride,s.position.xy,reach,dot(ray,sunDirection.xyz),s.finish.w>=2);
     air+=stationGlare(s.position.xy/viewport,sunPlace,viewport.x/viewport.y,visibility);
     float exposure=stationExposure(averageLogLight,s.finish.w>=2,0);
-    return float4(exposure*(air+stationWater(base,reflected,ray,n,sunDirection.xyz,visibility,s.finish.z,deep,length(path),fogColor.rgb)),1);
+    return float4(exposure*(air+base),1);
 }

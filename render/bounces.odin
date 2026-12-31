@@ -19,7 +19,7 @@ Bounces :: struct {
 	views:           [Era]wgpu.TextureView,
 }
 
-// Match bounces.wgsl.
+// Match bounces.slang.
 @(private = "file")
 LOW :: [3]f32{-8, -1, -56}
 @(private = "file")
@@ -43,7 +43,7 @@ bounces_init :: proc(b: ^Bounces) {
 		texture_entry(4, ._3D),
 	})
 	b.gather = create_pipeline(
-		POST_SHADER + #load("facing.wgsl", string) + #load("bounces.wgsl", string),
+		POST_SHADER + #load("facing.wgsl", string) + #load("generated/bounces.wgsl", string) + #load("bounces.wgsl", string),
 		{r.frame_layout, b.layout}, {}, SCENE_FORMAT, false, "gather",
 	)
 	b.relight = create_pipeline(

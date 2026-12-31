@@ -3,22 +3,13 @@
 
 @group(1) @binding(2) var scene: texture_2d<f32>;
 
-const ACROSS = 16;
-const UP = 10;
-const PER_SECOND = 1.5;
+fn meterRead_0(uv: vec2f) -> vec3f {
+  return textureSampleLevel(scene, clamped, uv, 0).rgb;
+}
 
 @fragment
 fn fragment() -> @location(0) vec4f {
-  var sum = 0.;
-  var weights = 0.;
-  for (var i = 0; i < ACROSS * UP; i++) {
-    let at = (vec2f(f32(i % ACROSS), f32(i / ACROSS)) + .5) / vec2f(ACROSS, UP);
-    let aside = (at - .5) * 2;
-    let weight = exp(-dot(aside, aside));
-    let light = dot(textureSampleLevel(scene, clamped, at, 0).rgb, vec3f(.2126, .7152, .0722));
-    sum += log2(clamp(light, .002, 8.)) * weight;
-    weights += weight;
-  }
-  let exposure = stationExposure_0(sum / weights, frame.is_future != 0, frame.night);
-  return vec4f(vec3f(exposure), 1 - exp(-PER_SECOND * clamp(post.elapsed, 0., .5)));
+  let reading = stationMeter_0(post.elapsed);
+  let exposure = stationExposure_0(reading.x, frame.is_future != 0, frame.night);
+  return vec4f(vec3f(exposure), reading.y);
 }

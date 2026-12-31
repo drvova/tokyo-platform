@@ -102,3 +102,9 @@ vec3 stationShutter_0(vec2 uv_3, vec3 color_0, float depth_0, vec3 before_0, flo
 
     return mix(color_0, sum_0 / max(weights_0, 1.0), vec3(smoothstep(1.0, 3.5, extent_0) * 0.75999999046325684));
 }
+
+vec3 stationGlow_0(vec2 uv_5)
+{
+
+    return glowRead_0(uv_5, 0.0) * 0.25 + glowRead_0(uv_5, 1.0) * 0.23000000417232513 + glowRead_0(uv_5, 2.0) * 0.2199999988079071 + glowRead_0(uv_5, 3.0) * 0.30000001192092896 + glowRead_0(uv_5, 4.0) * 0.34999999403953552;
+}

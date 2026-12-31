@@ -26,10 +26,6 @@ float3 stationIndirect(float3 color,float metal,float2 dfg,float3 irradiance,flo
     return irradiance*(diffuse+scatter)+reflection*specular*open*open*(1-.8*inside)*visibility;
 }
 // The color and glow volumes share one 3D texture. Guard the seam at both mip levels.
-float3 stationVolume(float3 at,float level) {
-    float edge=exp2(ceil(level))/128.;
-    return float3(clamp(at.x,edge,1-edge)*.5,at.yz);
-}
 float stationFilterLevel(float x,float a2,float size,float samples) {
     float bias=log2(size)+.5*log2(6/(samples*a2))+.5;
     return max(log2(a2/(1-x+a2*x))+bias,0.);
@@ -92,8 +88,7 @@ float4 radianceFragment(LightInput s):SV_Target {
     float4 sampleRay=stationGGX(n,s.uv.x,s.uv.y*6.28318530718,a2);
     float level=stationFilterLevel(s.uv.x,a2,256.,256.);
     float3 reflected=radiance.SampleLevel(filtered,sampleRay.xyz,level).rgb;
-    float3 at=stationVolume(s.color,level);
-    bounce*=stationBlurWeight(s.finish.z,at.xy);
+    bounce*=stationBlurWeight(s.finish.z,s.uv);
     float weight=stationWeight(sampleRay.w,1.,a2);
     float open=stationSpecularOpen(s.irradiance.g,s.reflection.g,r);
     float3 light=stationIndirect(s.color,s.finish.y,s.finish.zw,s.irradiance,lerp(s.reflection,reflected,saturate(weight)),1.,0.,open);

@@ -48,24 +48,6 @@ float3 stationLeaf(float3 transmission,float thickness,float behind,float ahead)
 }
 
 
-// Aim at a level bed before sampling scene depth so rails stay continuous.
-float3 stationBend(float3 ray,float3 normal,bool hall) {
-    float3 bent=refract(ray,normal,.751);
-    return bent*((hall?.16:.69)/max(-bent.y,.3));
-}
-
-float2 stationThrough(float2 place,float2 aim,float2 slope) {
-    return lerp(place,aim,.24)+slope*.116;
-}
-
-float3 stationBed(float3 base,float depth,float3 bent,float gathered,float sun,float tint) {
-    float shimmer=gathered*smoothstep(0.,.34,depth);
-    float3 clear=exp(-float3(.66,.28,.19)*depth/max(-normalize(bent).y,.3));
-    float3 cloudy=lerp(float3(.009,.153,.205),float3(.016,.47,.54),sun)
-        *lerp(float3(.86,1.17,.83),float3(.81,.82,1.17),tint);
-    return base*(.93+shimmer)*clear+cloudy*(1-clear)*(.74+shimmer*.49);
-}
-
 float3 stationGlare(float2 place,float2 sun,float aspect,float visible) {
     float2 v=(place-sun)*float2(aspect,1);
     float l=length(v);

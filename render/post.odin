@@ -156,7 +156,7 @@ post_init :: proc(p: ^Post) {
 	CROSSING :: POST_SHADER + #load("crossing.wgsl", string)
 	FADE :: POST_SHADER + #load("fade.wgsl", string)
 	p.occlusion = create_pipeline(OCCLUSION, {r.frame_layout, p.depth_layout}, {}, .RG16Float, false)
-	p.meter = create_pipeline(POST_SHADER + #load("meter.wgsl", string), {r.frame_layout, p.fade_layout}, {}, SCENE_FORMAT, false, blend = .Fade)
+	p.meter = create_pipeline(POST_SHADER + #load("generated/meter.wgsl", string) + #load("meter.wgsl", string), {r.frame_layout, p.fade_layout}, {}, SCENE_FORMAT, false, blend = .Fade)
 	p.exposure = create_image(SCENE_FORMAT, 1, 1, copied = {.CopyDst})
 	ones := [4]f16{1, 1, 1, 1}
 	write_texture(p.exposure.texture, 0, slice.to_bytes(ones[:]), size_of(ones), 1, {1, 1, 1})

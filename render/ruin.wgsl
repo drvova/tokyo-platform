@@ -29,14 +29,13 @@ fn decay(at: vec2f, s: Surface, wear: u32) -> Decay {
 
 // The moss at `at`, which changes by `across` and `along` from pixel to pixel.
 fn mossy(d: Decay, at: vec2f, across: vec2f, along: vec2f, sources: Patches) -> vec3f {
-  let velvet = vec3f(.098, .233, .019) * (.26 + d.detail.r * .85 + d.grain * 2.24);
   let sprigs = scattered(moss, at * .39, across * .39, along * .39, sources).rgb;
-  return mix(sprigs * vec3f(1.08, 1.77, .94), velvet, .43);
+  return stationMoss_0(sprigs, d.detail.r, d.grain);
 }
 
 // Height of the flakes and cracks, in meters.
 fn flakes(d: Decay) -> f32 {
-  return d.grain * .002 + d.detail.r * .0014 + d.state.y * .00085 - d.seam * .002;
+  return stationFlakes_0(d.grain, d.detail.r, d.state.y, d.seam);
 }
 
 // Tilts `normal` along the slope of `height` across the screen, but not where it is only
@@ -60,9 +59,8 @@ struct Patches {
 // has to be looked up twice there.
 fn patches_at(at: vec2f) -> Patches {
   let patch_at = speckle(at * .33) * 8;
-  let i = floor(patch_at);
-  let first = i + SEED;
-  return Patches(sin(vec2f(3, 7) * first), sin(vec2f(3, 7) * (first + 1)), smoothstep(.42, .58, patch_at - i));
+  let shifts = stationPatches_0(patch_at);
+  return Patches(shifts.xy, shifts.zw, smoothstep(.42, .58, fract(patch_at)));
 }
 
 // `at` changes by `across` and `along` from pixel to pixel, so that only what shows has to be looked up.
@@ -85,23 +83,17 @@ fn overgrown(s: Surface) -> Surface {
   let d = decay(at, s, RUINED);
   let earth = scattered(mud, at * .77, across * .77, along * .77, sources);
   let cover = stationGrowth_0(at.x, puddle_margin(at), d.stain, d.detail.r, d.grain, earth.a);
-  let growth = cover.x;
-  let pool = cover.y;
-  let is_mud = cover.z;
-  let wet = cover.w;
-  var soil = earth.rgb * vec3f(1.25, 1.2, 1.1);
-  if (growth > 0 && is_mud < 1) {
-    soil = mix(mossy(d, at, across, along, sources), soil, is_mud);
+  var green = vec3f();
+  if (cover.x > 0 && cover.z < 1) {
+    green = mossy(d, at, across, along, sources);
   }
-  soil *= 1 - wet * .45;
-  let color = mix(s.color * 1.27 * (.57 + d.detail.r), soil, growth * (1 - pool * .81)) * (1 - d.seam * .81);
-  let height = (flakes(d) + growth * (.006 + earth.a * is_mud * .014) + dot(color, vec3f(.3, .62, .08)) * .006 - d.seam * .009) * (1 - pool * .7);
+  let ground = stationSoil_0(s.color, earth, green, cover, d.detail.r, d.seam, flakes(d));
 
   var out = s;
-  out.color = color;
-  out.roughness = .9 - wet * .5;
+  out.color = ground.rgb;
+  out.roughness = .9 - cover.w * .5;
   out.metalness *= .24 * (1 - d.state.y);
-  out.normal = embossed(s.normal, s.position, height);
+  out.normal = embossed(s.normal, s.position, ground.a);
   return out;
 }
 

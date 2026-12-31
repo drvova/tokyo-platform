@@ -6,6 +6,8 @@ import {detailsGL} from './detail-gl.js'
 import bloomShader from '../render/generated/bloom.glsl?raw'
 import singularity from '../render/generated/singularity.glsl?raw'
 import watertrace from '../render/generated/watertrace.glsl?raw'
+import bounces from '../render/generated/bounces.glsl?raw'
+import meterShader from '../render/generated/meter.glsl?raw'
 import film from '../render/generated/film.glsl?raw'
 import resolve from '../render/generated/resolve.glsl?raw'
 import detail from '../render/generated/surface.glsl?raw'
@@ -26,7 +28,7 @@ layout(location=3) in vec2 uv;
 layout(location=4) in vec3 coating;
 layout(location=5) in mat4 instance;
 uniform bool studs;
-uniform vec2 jitter;
+uniform vec2 jitter,depthRange;
 uniform float plant,time;
 flat out float scan;
 flat out int distant;
@@ -51,8 +53,8 @@ void main(){
   }
   vec3 p=world-eye;
   float depth=dot(forward,p);
-  gl_Position=vec4(vec2(dot(right,p),dot(up,p))*scale,depth*1.0001-.08,depth);
-  gl_Position.xy+=jitter*depth;
+  gl_Position=vec4(vec2(dot(right,p),dot(up,p))*scale,depth*depthRange.x-depthRange.y,depth);
+  gl_Position.xy-=jitter*depth;
   albedo=color.rgb;
   finish=vec3(coating.xy,max(0.,coating.z));
   scan=max(0.,-coating.z);
@@ -124,10 +126,10 @@ export function startWebGL(canvas,memory){
   const colorFormat=hdr?gl.RGBA16F:gl.RGBA8
   const colorType=hdr?gl.HALF_FLOAT:gl.UNSIGNED_BYTE
   const post=link(gl,screen,shared+resolve+`
-    float screenDistance_0(vec2 uv);
+    vec3 glowRead_0(vec2 uv,float level);
     vec3 filmRead_0(vec2 uv);
     float filmDepth_0(vec2 uv);
-  `+watertrace+film+composite+bloomShader)
+  `+film+composite+watertrace+meterShader+bloomShader+bounces)
   gl.useProgram(post)
   gl.uniform1i(gl.getUniformLocation(post,'linearFrames'),+hdr)
   const c={}
@@ -146,7 +148,7 @@ export function startWebGL(canvas,memory){
   const program=link(gl,vertex,shared+skyNoise+singularity+surface)
   gl.useProgram(program)
   const u={}
-  for(const name of ['eye','offset','studs','scans','tiles','jitter','right','up','forward','scale','tint','skyPass','sunMatrix','sun','power','fogColor','glow','density','fall','summer','night','lamps','shadow','probes','panorama','tile','plant','steel','crown','strength','measured','cutoff','time','viewport','terrain','feet','wake','clipHeight','reflectionPass','linearFrames','mirrorStrength','trainNose','isTrain','eclipse','asphalt','marks','normalMap','roughMap','painted','erosion','banks','dfgTable','avatarDepth','castsShadow','avatarProjection','wear','reflectionCube']){
+  for(const name of ['eye','offset','studs','scans','tiles','jitter','right','up','forward','scale','tint','skyPass','sunMatrix','sun','power','fogColor','glow','density','fall','summer','night','lamps','shadow','probes','panorama','tile','plant','steel','crown','strength','measured','cutoff','time','viewport','terrain','feet','wake','clipHeight','reflectionPass','linearFrames','mirrorStrength','trainNose','isTrain','eclipse','groundMaps','compressedTerrain','marks','normalMap','roughMap','painted','erosion','banks','dfgTable','avatarDepth','castsShadow','avatarProjection','wear','reflectionCube']){
     u[name]=gl.getUniformLocation(program,name)
   }
   gl.enable(gl.DEPTH_TEST)
@@ -166,9 +168,11 @@ export function startWebGL(canvas,memory){
     image.src=url
     surfaces.set(path.split('/').pop().replace(/(_[12]k)?\.(jpg|png)$/,''),image)
   }
-  const textures=new WeakMap(),leafTextures=new WeakMap(),batches=[]
+  const textures=new WeakMap(),colorsSRGB=new WeakMap(),batches=[]
   gl.uniform1i(u.linearFrames,+hdr)
-  const illuminate=daylight(gl,link,program,u,batches)
+  const bptc=gl.getExtension('EXT_texture_compression_bptc')
+  window.stationBPTC=()=>!!bptc
+  const illuminate=daylight(gl,link,program,u,batches,bptc)
   const white=gl.createTexture()
   function solid(id){
     gl.bindTexture(gl.TEXTURE_2D,id)
@@ -186,18 +190,20 @@ export function startWebGL(canvas,memory){
   const anisotropic=gl.getExtension('EXT_texture_filter_anisotropic')
   const maxTextureSize=gl.getParameter(gl.MAX_TEXTURE_SIZE)
   const maxAnisotropy=anisotropic?gl.getParameter(anisotropic.MAX_TEXTURE_MAX_ANISOTROPY_EXT):1
-  function texture(image,leaf=false,anisotropy=1){
+  function texture(image,srgb=false,anisotropy=1,repeats=true){
     if(!image)return white
-    const cache=leaf?leafTextures:textures
+    const cache=srgb?colorsSRGB:textures
     if(cache.has(image))return cache.get(image)
     if(image instanceof HTMLImageElement&&image.complete&&!image.naturalWidth)return white
     const id=gl.createTexture()
     function copy(){
       gl.bindTexture(gl.TEXTURE_2D,id)
-      const scale=(leaf?maxTextureSize:1536)/Math.max(image.width,image.height)
-      if(leaf){
-        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
-        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+      const scale=(!repeats?maxTextureSize:1536)/Math.max(image.width,image.height)
+      if(srgb||!repeats||anisotropy>1){
+        if(!repeats){
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+        }
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
         if(anisotropic)gl.texParameterf(gl.TEXTURE_2D,anisotropic.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(maxAnisotropy,anisotropy))
       }
@@ -206,8 +212,8 @@ export function startWebGL(canvas,memory){
         scratch.height=Math.max(1,Math.round(image.height*scale))
         scratch.getContext('2d').drawImage(image,0,0,scratch.width,scratch.height)
       }
-      // Match WebGPU leaf atlases so filtering operates on linear color and unchanged alpha.
-      gl.texImage2D(gl.TEXTURE_2D,0,leaf?gl.SRGB8_ALPHA8:gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,scale<1?scratch:image)
+      // Match WebGPU color maps so filtering operates on linear color and unchanged alpha.
+      gl.texImage2D(gl.TEXTURE_2D,0,srgb?gl.SRGB8_ALPHA8:gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,scale<1?scratch:image)
       gl.generateMipmap(gl.TEXTURE_2D)
     }
     if(image instanceof HTMLImageElement&&!image.complete){
@@ -219,7 +225,7 @@ export function startWebGL(canvas,memory){
     return id
   }
   // Typed views must never survive a call back into Wasm (the heap can grow).
-  window.uploadWebGL=(train,ruins,pos,n,normals,colors,uv,indices,count,image,file,r,g,b,a,decal,roughness,metalness,glow,finishes,cutoff,floor,edge,twoSided,wear,casts,plant,normalFile,relief,steel,crown,anisotropy)=>{
+  window.uploadWebGL=(train,ruins,pos,n,normals,colors,uv,indices,count,image,file,r,g,b,a,decal,roughness,metalness,glow,finishes,cutoff,floor,edge,twoSided,wear,casts,plant,normalFile,relief,steel,crown,anisotropy,srgb,repeats)=>{
     const vao=gl.createVertexArray()
     gl.bindVertexArray(vao)
     function upload(target,data){
@@ -242,7 +248,7 @@ export function startWebGL(canvas,memory){
     upload(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(memory.buffer,indices,count))
     const normal=surfaces.get(normalFile)??surfaces.get(file+'_nor_gl')
     const rough=surfaces.get(file+'_rough')
-    batches.push({vao,train,ruins,count,leaves:detailsRenderer.take(),texture:texture(image,plant>=0,anisotropy),tint:[r,g,b,a],finish:[roughness,metalness,glow],
+    batches.push({vao,train,ruins,count,leaves:detailsRenderer.take(),texture:texture(image,srgb,anisotropy,repeats),tint:[r,g,b,a],finish:[roughness,metalness,glow],
       normal:texture(normal),rough:texture(rough),strength:normal?relief:0,measured:!!rough,steel,crown,
       wear,casts,plant,painted:!!finishes,cutoff,twoSided,tile:floor?1:edge?2:0,decal})
   }
@@ -270,27 +276,48 @@ export function startWebGL(canvas,memory){
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
   }
   const illuminateSurfaces=radianceGL(gl,link,screen,program,u,hdr)
-  const asphalt=texture(surfaces.get('asphalt_02'))
-  // Keep the station within WebGL 2's sixteen fragment texture units.
-  const terrain=gl.createTexture()
+  // Asphalt and mud are 1K, moss and rust 2K. The alpha channel stores surface height.
+  const terrain=[gl.createTexture(),gl.createTexture()]
   gl.uniform1i(u.terrain,5)
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY,terrain)
-  gl.texStorage3D(gl.TEXTURE_2D_ARRAY,11,gl.RGBA8,1024,1024,3)
-  let uploaded=0
-  for(const [layer,name] of ['brown_mud_03','concrete_moss','rusty_metal_04'].entries()){
-    const image=surfaces.get(name)
-    function upload(){
-      scratch.width=scratch.height=1024
-      scratch.getContext('2d').drawImage(image,0,0,1024,1024)
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY,terrain)
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
-      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,layer,1024,1024,1,gl.RGBA,gl.UNSIGNED_BYTE,scratch)
-      if(++uploaded===3)gl.generateMipmap(gl.TEXTURE_2D_ARRAY)
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
+  gl.uniform1i(u.groundMaps,7)
+  const array=gl.TEXTURE_2D_ARRAY
+  if(bptc){
+    const format=bptc.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT
+    const allocated=new Set()
+    window.stationTerrain=(index,level,count,width,height,blocks)=>{
+      const map=terrain[index>>1]
+      gl.bindTexture(array,map)
+      if(!allocated.has(map)){
+        gl.texStorage3D(array,count,format,width,height,2)
+        allocated.add(map)
+      }
+      gl.compressedTexSubImage3D(array,level,0,0,index%2,width,height,1,format,blocks)
     }
-    if(image.complete&&image.naturalWidth)upload()
-    else image.addEventListener('load',upload,{once:true})
+  }else{
+    for(const map of terrain){
+      gl.bindTexture(array,map)
+      gl.texStorage3D(array,11,gl.SRGB8_ALPHA8,1024,1024,2)
+    }
+    const loaded=[0,0]
+    for(const [index,name] of ['asphalt_02','brown_mud_03','concrete_moss','rusty_metal_04'].entries()){
+      const image=surfaces.get(name)
+      function upload(){
+        scratch.width=scratch.height=1024
+        const ctx=scratch.getContext('2d')
+        ctx.translate(0,1024)
+        ctx.scale(1,-1)
+        ctx.drawImage(image,0,0,1024,1024)
+        gl.bindTexture(array,terrain[index>>1])
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
+        gl.texSubImage3D(array,0,0,0,index%2,1024,1024,1,gl.RGBA,gl.UNSIGNED_BYTE,scratch)
+        if(++loaded[index>>1]===2)gl.generateMipmap(array)
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
+      }
+      if(image.complete&&image.naturalWidth)upload()
+      else image.addEventListener('load',upload,{once:true})
+    }
   }
+  gl.uniform1i(u.compressedTerrain,+!!bptc)
   let marks,erosionMap,banksMap
   window.stationWear=(banks,width,height,erosion,erosionSize,scuffs,scuffsSize)=>{
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
@@ -325,7 +352,6 @@ export function startWebGL(canvas,memory){
   gl.readBuffer(gl.NONE)
   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Avatar shadow target unavailable')
   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
-  gl.uniform1i(u.asphalt,7)
   gl.uniform1i(u.marks,8)
   gl.uniform1i(u.normalMap,9)
   gl.uniform1i(u.roughMap,10)
@@ -362,14 +388,22 @@ export function startWebGL(canvas,memory){
   gl.clearBufferfv(gl.COLOR,0,new Float32Array(hdr?[1,1,1,1]:[.5,.5,.5,1]))
   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
   let sx,vertical,mw,mh,pw,ph,lastTime,jitters
-  window.stationJitter=data=>{jitters=data}
+  let depthRange
+  window.stationProjection=(data,near,far)=>{
+    jitters=data
+    depthRange=[(far+near)/(far-near),2*far*near/(far-near)]
+    for(const shader of [post,program]){
+      gl.useProgram(shader)
+      gl.uniform2fv(gl.getUniformLocation(shader,'depthRange'),depthRange)
+    }
+  }
   window.resizeWebGL=(width,height,fov)=>{
     canvas.width=width
     canvas.height=height
     previous=null
     for(let i=0;i<2;i++)target(historyTargets[i],history[i],width,height,null,null,true)
     target(currentTarget,currentFrame,width,height,null,null,true)
-    for(const pass of indirect)target(pass.target,pass.light,Math.ceil(width/2),Math.ceil(height/2),null,pass.info)
+    for(const pass of indirect)target(pass.target,pass.light,Math.ceil(width/2),Math.ceil(height/2),null,pass.info,true)
     target(sceneTarget,dry,width,height,sceneDepth,diffuse,true)
     target(shaftTarget,shafts,Math.ceil(width/4),Math.ceil(height/4),null,null,true)
     mw=Math.ceil(width*trackScale)
@@ -442,7 +476,7 @@ export function startWebGL(canvas,memory){
     gl.activeTexture(gl.TEXTURE11)
     gl.bindTexture(gl.TEXTURE_2D,erosionMap)
     gl.activeTexture(gl.TEXTURE7)
-    gl.bindTexture(gl.TEXTURE_2D,asphalt)
+    gl.bindTexture(array,terrain[0])
     gl.activeTexture(gl.TEXTURE8)
     gl.bindTexture(gl.TEXTURE_2D,marks)
     for(const unit of [9,10]){
@@ -450,7 +484,7 @@ export function startWebGL(canvas,memory){
       gl.bindTexture(gl.TEXTURE_2D,white)
     }
     gl.activeTexture(gl.TEXTURE5)
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY,terrain)
+    gl.bindTexture(array,terrain[1])
     gl.activeTexture(gl.TEXTURE0)
     const plane=y<0?hallLevel:trackLevel
     const crossing=age>0&&age<1
@@ -550,10 +584,10 @@ export function startWebGL(canvas,memory){
     gl.bindFramebuffer(gl.FRAMEBUFFER,sceneTarget)
     gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])
     scene(false)
-    avatar.draw([x,y,z,.08,
-      ...right.map((v,i)=>v*sx+forward[i]*jitter[0]),0,
-      ...up.map((v,i)=>v*vertical+forward[i]*jitter[1]),0,
-      ...forward,1.0001],avatarDepth)
+    avatar.draw([x,y,z,depthRange[1],
+      ...right.map((v,i)=>v*sx-forward[i]*jitter[0]),0,
+      ...up.map((v,i)=>v*vertical-forward[i]*jitter[1]),0,
+      ...forward,depthRange[0]],avatarDepth)
     const next=frameIndex%2
     const camera=[...right,...up,...forward]
     const first=!previous||previous.summer!==(age>=.5)||crossing
@@ -573,7 +607,7 @@ export function startWebGL(canvas,memory){
     }
     gl.uniform3f(c.train,track,nose,nose-(previous?.nose??nose))
     previous=crossing?null:{nose,eye:[x,y,z],camera,scale:[sx,vertical],summer:age>=.5}
-    frameIndex++
+    if(!crossing)frameIndex++
     gl.uniformMatrix4fv(c.sunMatrix,false,day.projection)
     gl.activeTexture(gl.TEXTURE14)
     gl.bindTexture(gl.TEXTURE_3D,day.probes)
@@ -621,11 +655,21 @@ export function startWebGL(canvas,memory){
     gl.viewport(0,0,Math.ceil(canvas.width/2),Math.ceil(canvas.height/2))
     gl.uniform1i(c.stage,4)
     gl.drawArrays(gl.TRIANGLES,0,3)
-    gl.bindFramebuffer(gl.FRAMEBUFFER,currentTarget)
+    // The next history image is free until TAA. Reuse it for the fully lit scene
+    // so refraction and screen-space reflections both sample indirect lighting.
+    gl.bindFramebuffer(gl.FRAMEBUFFER,age>=.5?historyTargets[next]:currentTarget)
     bindIndirect(indirect[next])
     gl.viewport(0,0,canvas.width,canvas.height)
     gl.uniform1i(c.stage,5)
     gl.drawArrays(gl.TRIANGLES,0,3)
+    if(age>=.5){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,currentTarget)
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D,history[next])
+      gl.uniform1i(c.stage,7)
+      gl.drawArrays(gl.TRIANGLES,0,3)
+      gl.bindTexture(gl.TEXTURE_2D,dry)
+    }
     gl.enable(gl.BLEND)
     gl.bindFramebuffer(gl.FRAMEBUFFER,meterTarget)
     gl.activeTexture(gl.TEXTURE4)
@@ -658,6 +702,8 @@ export function startWebGL(canvas,memory){
     // The final pass reads exposure from the unit used for track reflections.
     gl.activeTexture(gl.TEXTURE6)
     gl.bindTexture(gl.TEXTURE_2D,meter)
+    gl.activeTexture(gl.TEXTURE3)
+    gl.bindTexture(gl.TEXTURE_2D,indirect[next].info)
     gl.activeTexture(gl.TEXTURE9)
     gl.bindTexture(gl.TEXTURE_2D,shafts)
     gl.activeTexture(gl.TEXTURE0)

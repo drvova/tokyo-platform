@@ -67,3 +67,8 @@ fn stationShutter_0( uv_3 : vec2<f32>,  color_0 : vec3<f32>,  depth_0 : f32,  be
     }
     return mix(color_0, sum_0 / vec3<f32>(max(weights_0, 1.0f)), vec3<f32>((smoothstep(1.0f, 3.5f, extent_0) * 0.75999999046325684f)));
 }
+
+fn stationGlow_0( uv_5 : vec2<f32>) -> vec3<f32>
+{
+    return glowRead_0(uv_5, 0.0f) * vec3<f32>(0.25f) + glowRead_0(uv_5, 1.0f) * vec3<f32>(0.23000000417232513f) + glowRead_0(uv_5, 2.0f) * vec3<f32>(0.2199999988079071f) + glowRead_0(uv_5, 3.0f) * vec3<f32>(0.30000001192092896f) + glowRead_0(uv_5, 4.0f) * vec3<f32>(0.34999999403953552f);
+}

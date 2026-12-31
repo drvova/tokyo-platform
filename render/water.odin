@@ -43,7 +43,7 @@ water_init :: proc(w: ^Water) {
 	})
 	w.pipeline = create_pipeline(
 		POST_SHADER + RUIN_SHADER + #load("generated/watertrace.wgsl", string) +
-		#load("ripples.wgsl", string) + #load("water.wgsl", string),
+		#load("water.wgsl", string),
 		{r.frame_layout, w.layout},
 		{},
 		SCENE_FORMAT,

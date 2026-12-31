@@ -10,6 +10,10 @@ fn filmRead_0(place: vec2f) -> vec3f {
   return textureSampleLevel(scene, clamped, flip(place), 0).rgb;
 }
 
+fn glowRead_0(uv: vec2f, level: f32) -> vec3f {
+  return textureSampleLevel(bloom, clamped, flip(uv), level).rgb;
+}
+
 fn filmDepth_0(place: vec2f) -> f32 {
   return distance_at(texel_at(place));
 }
@@ -51,11 +55,7 @@ fn develop(at: vec2f, metered: f32) -> Developed {
     color = occluded(occlusion, place, -p.z, color);
   }
 
-  var glow = vec3f();
-  var strengths = array(.25, .23, .22, .3, .35);
-  for (var i = 0; i < 5; i++) {
-    glow += textureSampleLevel(bloom, clamped, flip(place), f32(i)).rgb * strengths[i];
-  }
+  let glow = stationGlow_0(place);
   let air = enlarge(shafts, 3, place, -p.z, .5, .004, 120);
   let ray = normalize((post.camera * vec4f(p, 0)).xyz);
   color += stationFilmLight_0(glow, air, glare(place), frame.is_future != 0, frame.night, frame.disk, flash, ray, frame.sun);

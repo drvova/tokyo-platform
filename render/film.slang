@@ -52,6 +52,13 @@ float3 stationShutter(float2 uv,float3 color,float depth,float3 before,float ela
     return lerp(color,sum/max(weights,1.),smoothstep(1.,3.5,extent)*.76);
 }
 
+Texture2D<float4> glow;
+float3 glowRead(float2 uv,float level) { return glow.SampleLevel(clamped,uv,level).rgb; }
+float3 stationGlow(float2 uv) {
+    return glowRead(uv,0)*.25+glowRead(uv,1)*.23+glowRead(uv,2)*.22
+        +glowRead(uv,3)*.3+glowRead(uv,4)*.35;
+}
+
 cbuffer FilmFrame {
     float2 size;
     float2 source;
@@ -61,5 +68,5 @@ cbuffer FilmFrame {
 [shader("fragment")]
 float4 filmFragment(float2 lens:TEXCOORD0,float4 effect:TEXCOORD1,float3 before:TEXCOORD2):SV_Target {
     float3 color=stationFocus(lens,source,effect,walking,size);
-    return float4(stationShutter(effect.xy,color,filmDepth(effect.xy),before,elapsed,size),1);
+    return float4(stationShutter(effect.xy,color,filmDepth(effect.xy),before,elapsed,size)+stationGlow(effect.xy),1);
 }
