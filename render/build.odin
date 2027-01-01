@@ -302,7 +302,7 @@ paint_vertices :: proc(mesh: model.Mesh) -> []Paint_Vertex {
 	return vertices
 }
 
-@(private="file")
+@(private)
 ROOMS :: 4096 // As many differ from each other.
 
 @(private="file", require_results)

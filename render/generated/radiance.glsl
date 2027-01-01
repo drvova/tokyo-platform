@@ -174,10 +174,13 @@ float stationWeight_0(float nl_1, float nearness_0, float a2_2)
     return nl_1 * nearness_0 * nearness_0 * nearness_0 / (d_0 * d_0);
 }
 
-float stationSpecularOpen_0(float here_0, float there_0, float rough_1)
+float stationSpecularOpen_0(vec3 localLight_0, vec3 capturedLight_0, float rough_1)
 {
 
-    return mix(1.0, clamp(here_0 / max(there_0, 0.0010000000474974513), 0.15000000596046448, 1.0), smoothstep(0.11999999731779099, 0.55000001192092896, rough_1));
+    const vec3 luma_0 = vec3(0.2125999927520752, 0.71520000696182251, 0.072200000286102295);
+
+
+    return mix(1.0, clamp(dot(localLight_0, luma_0) / max(dot(capturedLight_0, luma_0), 0.0010000000474974513), 0.15000000596046448, 1.0), smoothstep(0.11999999731779099, 0.55000001192092896, rough_1));
 }
 
 vec3 stationMultiple_0(vec3 f0_0, vec2 dfg_0)
@@ -235,8 +238,8 @@ vec3 stationUnpackDiffuse_0(float code_0)
     return c_0 * c_0;
 }
 
-vec3 stationRelight_0(vec3 here_1, vec3 albedo_0, vec3 bounce_0, vec3 clear_0, float night_0)
+vec3 stationRelight_0(vec3 here_0, vec3 albedo_0, vec3 bounce_0, vec3 clear_0, float night_0)
 {
 
-    return max(here_1 + albedo_0 * bounce_0 * clear_0 * (1.0 - 0.89999997615814209 * night_0), here_1 * 0.20000000298023224);
+    return max(here_0 + albedo_0 * bounce_0 * clear_0 * (1.0 - 0.89999997615814209 * night_0), here_0 * 0.20000000298023224);
 }

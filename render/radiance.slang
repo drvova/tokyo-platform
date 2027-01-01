@@ -12,7 +12,10 @@ float3 stationMultiple(float3 f0,float2 dfg) {
     float3 average=f0+(1-f0)*.047619;
     return single*average/(1-escaped*average)*escaped;
 }
-float stationSpecularOpen(float here,float there,float rough) {
+float stationSpecularOpen(float3 localLight,float3 capturedLight,float rough) {
+    float3 luma=float3(.2126,.7152,.0722);
+    float here=dot(localLight,luma);
+    float there=dot(capturedLight,luma);
     return lerp(1.,clamp(here/max(there,.001),.15,1.),smoothstep(.12,.55,rough));
 }
 float3 stationIndirect(float3 color,float metal,float2 dfg,float3 irradiance,float3 reflection,
@@ -111,7 +114,7 @@ float4 radianceFragment(LightInput s,float4 pixel:SV_Position,float seconds:TEXC
     float3 reflected=radiance.SampleLevel(filtered,sampleRay.xyz,level).rgb;
     bounce*=stationBlurWeight(s.finish.z,s.uv);
     float weight=stationWeight(sampleRay.w,1.,a2);
-    float open=stationSpecularOpen(s.irradiance.g,s.reflection.g,r);
+    float open=stationSpecularOpen(s.irradiance,s.reflection,r);
     float3 light=stationIndirect(s.color,s.finish.y,s.finish.zw,s.irradiance,lerp(s.reflection,reflected,saturate(weight)),1.,0.,open);
     float code=stationPackDiffuse(s.color*(1-s.finish.y),pixel.xy,seconds);
     return float4(stationRelight(light,stationUnpackDiffuse(code),bounce,1.,0.),code);

@@ -53,10 +53,10 @@ vec3 decode(vec3 encoded){
 vec3 frameLight(vec3 sampleColor){
   return linearFrames?sampleColor:decode(sampleColor);
 }
-float visible(vec3 p){
+float visible(vec3 p,float bias){
   vec3 q=(sunMatrix*vec4(p,1.)).xyz;
   float open=summer?stationCloud_0(p,sun,time):stationTrainShadow_0(p,sun,train.y);
-  return compareShadow_0(q.xy*vec2(.5,-.5)+.5,q.z+.000013)*open;
+  return compareShadow_0(q.xy*vec2(.5,-.5)+.5,q.z+bias)*open;
 }
 vec3 viewPoint(vec2 place){
   return vec3((place*2.-1.)/scale,-1)*distanceAt(place);
@@ -67,7 +67,7 @@ vec4 cubeRead_0(vec3 at,float level){return textureLod(cubes,at,level);}
 vec3 bounceSky_0(vec3 p,vec3 n){return probeLight(p,n);}
 vec3 bounceLight_0(vec3 p,vec3 n){
   float facing=max(dot(n,sun),0.);
-  float lit=facing>0.?visible(p)*playerShadow(avatarDepthOrBloom,p):0.;
+  float lit=facing>0.?visible(p,.000013)*playerShadow(avatarDepthOrBloom,p):0.;
   return probeLight(p,n)+power*facing*lit*(1.-night)/3.14159265;
 }
 vec3 stationFollow_0(vec3 p,vec3 toward,vec3 start,vec3 dir,vec3 face,
@@ -215,7 +215,7 @@ float bankRead_0(vec2 at){return textureLod(banks,at,0.).r;}
 float stainRead_0(vec2 at){return textureLod(erosion,at,0.).r;}
 float waterLight_0(vec3 point){
   // Unit 13 carries avatar depth until the bloom pyramid is built.
-  return visible(point)*playerShadow(avatarDepthOrBloom,point);
+  return visible(point,0.)*playerShadow(avatarDepthOrBloom,point);
 }
 vec3 skyRead_0(vec3 dir){return frameLight(textureLod(reflectionCube,dir,.95).rgb);}
 vec3 mirrorRead_0(vec2 at,bool deep){

@@ -238,33 +238,18 @@ fn cut_out(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec
 // what interpolation leaves of it.
 @fragment
 fn rooms(in: Varyings) -> @location(0) vec4f {
-  const TILES = 8.; // Along each side of the map. See `facade_tiles` in model/tiles.odin.
-  const LAMPS = .86;
   let base = textureSample(color_map, texels, in.uv);
   let lit = textureSample(glow_map, texels, in.uv).r;
-  let measured = textureSample(roughness_map, texels, in.uv);
-  let across = fwidth(in.uv) * TILES;
+  let metal = textureSample(roughness_map, texels, in.uv).b;
   var s = surface(in, plain(in.uv), base, true);
-  // Sills and heads lie flat, and are never glass.
-  let glass = smoothstep(.25, .42, measured.b) * step(abs(s.geometry_normal.y), .5);
-  if (glass > 0) {
-    let normal = s.geometry_normal;
-    let ray = normalize(s.position - frame.eye);
-    let right = normalize(cross(vec3f(0, 1, 0), normal));
-    let row = floor((1 - in.uv.y) * TILES);
-    let is_office = row == 1 || row == 3 || row == 6;
-    // Nobody is left in 2126.
-    let is_lit = smoothstep(.02, .2, lit) * f32(finish.wear == 0);
-    let room = room_behind(fract(in.uv * TILES), vec3f(dot(ray, right), ray.y, max(-dot(ray, normal), .02)),
-      round(in.glow), is_office, is_lit, max(across.x, across.y));
-    s.color = mix(s.color, room.color, glass);
-    s.normal = normalize(mix(s.normal, normal, glass));
-    s.roughness = mix(s.roughness, .1, glass);
-    s.metalness *= 1 - glass;
-    s.emission = room.light * glass * LAMPS;
-  } else {
-    s.emission = vec3f();
-  }
+  var emission: vec3f;
+  let pane = stationWindow_0(in.uv, fwidth(in.uv), s.geometry_normal, normalize(s.position - frame.eye),
+    round(in.glow), metal, select(0., lit, finish.wear == 0), &emission);
+  s.color = mix(s.color, pane.rgb, pane.a);
+  s.normal = normalize(mix(s.normal, s.geometry_normal, pane.a));
+  s.roughness = mix(s.roughness, .1, pane.a);
+  s.metalness *= 1 - pane.a;
+  s.emission = emission;
   return seen_surface(shade(s, in.clip), s, in.clip);
 }
 

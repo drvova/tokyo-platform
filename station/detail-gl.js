@@ -24,21 +24,26 @@ export function unpackBC5(blocks,width,height){
   return pixels
 }
 
-export function detailsGL(gl,batches,white){
+export function detailsGL(gl,batches,white,filterSurface){
   const scans=gl.createTexture(),tiles=gl.createTexture()
-  window.stationRelief=(array,blocks,w,h,layers)=>{
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
+  window.stationRelief=(array,blocks,w,h,layers,level,count)=>{
     const target=array?gl.TEXTURE_2D_ARRAY:gl.TEXTURE_2D
     gl.bindTexture(target,array?scans:tiles)
-    if(array){
-      gl.texStorage3D(target,6,gl.RG8,w,h,layers)
-      for(let i=0;i<layers;i++){
-        const data=unpackBC5(blocks.subarray(i*w*h,(i+1)*w*h),w,h)
-        gl.texSubImage3D(target,0,0,0,i,w,h,1,gl.RG,gl.UNSIGNED_BYTE,data)
-      }
-    }else gl.texImage2D(target,0,gl.RG8,w,h,0,gl.RG,gl.UNSIGNED_BYTE,unpackBC5(blocks,w,h))
-    gl.generateMipmap(target)
-    gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+    if(level===0){
+      if(array)gl.texStorage3D(target,count,gl.RG8,w,h,layers)
+      else gl.texStorage2D(target,count,gl.RG8,w,h)
+      filterSurface(target)
+    }
+    // Preserve each authored mip, including the final partial BC5 blocks.
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)
+    const stride=Math.ceil(w/4)*Math.ceil(h/4)*16
+    for(let i=0;i<layers;i++){
+      const data=unpackBC5(blocks.subarray(i*stride,(i+1)*stride),w,h)
+      if(array)gl.texSubImage3D(target,level,0,0,i,w,h,1,gl.RG,gl.UNSIGNED_BYTE,data)
+      else gl.texSubImage2D(target,level,0,0,w,h,gl.RG,gl.UNSIGNED_BYTE,data)
+    }
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT,4)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
   }
   function upload(target,data){

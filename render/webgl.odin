@@ -19,7 +19,14 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 	m := mesh.material
 	file, _ := m.color_map.(model.File)
 	normal, _ := m.normal_map.(model.File)
-	texture: web.Value
+	texture, facade_surface, facade_lights: web.Value
+	if m.look == .Facade {
+		facade_surface = art.element(m.roughness_map.(model.Picture).id)
+		// The ruined city keeps the room layout after switch_off removes its lights.
+		if lights, ok := m.glow_map.(model.Picture); ok {
+			facade_lights = art.element(lights.id)
+		}
+	}
 	anisotropy: i32 = 1
 	srgb, repeats := true, true
 	if picture, ok := m.color_map.(model.Picture); ok {
@@ -46,13 +53,14 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 			colors[i] = linalg.array_cast(v.color_roughness.xyz, f32) / 65535
 			finishes[i] = {f32(v.color_roughness.w) / 65535, f32(v.normal_metalness.w) / 32767, v.glow}
 		}
-	} else if m.glow_map != nil && len(mesh.runs) > 0 && m.look != .Facade {
-		// Signs in a single atlas can have different emission strengths.
+	} else if (m.look == .Facade || m.glow_map != nil) && len(mesh.runs) > 0 {
+		// The same vertex channel carries room numbers or sign brightness.
 		finishes = make([][3]f32, len(mesh.positions))
 		at := 0
-		for run in mesh.runs {
+		for run, i in mesh.runs {
+		glow := f32(i % ROOMS) if m.look == .Facade else f32(run.paint.glow)
 			for &finish in finishes[at:][:run.vertices] {
-				finish = {f32(m.roughness), f32(m.metalness), f32(run.paint.glow)}
+				finish = {f32(m.roughness), f32(m.metalness), glow}
 			}
 			at += run.vertices
 		}
@@ -83,7 +91,7 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 	         texture, string(file), tint.r, tint.g, tint.b, m.opacity if m.transparent else 1.0, m.decal, m.roughness, m.metalness, m.glow if m.glow > 0 else -f64(m.scan),
 	         f64(uintptr(raw_data(finishes))), m.cutoff, m.look == .Floor, m.look == .Edge, m.two_sided,
 	         f64(material_wear(m, body)), !m.transparent && m.look != .River_Grass, foliage,
-	         string(normal), m.relief, m.look == .Steel, m.look == .Crown && !plant, f64(anisotropy), srgb, repeats, painted, f64(m.slides), m.transparent)
+	         string(normal), m.relief, m.look == .Steel, m.look == .Crown && !plant, f64(anisotropy), srgb, repeats, painted, f64(m.slides), m.transparent, facade_surface, facade_lights, f64(m.scan))
 }
 
 @(private)
@@ -182,8 +190,11 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 				return
 			}
 			defer ktx2.destroy(source)
-			web.call(web.global, "stationRelief", Asset(uintptr(data)) == .Scans, source.levels[0],
-			         f64(source.width), f64(source.height), f64(source.layers))
+			for blocks, level in source.levels {
+				web.call(web.global, "stationRelief", Asset(uintptr(data)) == .Scans, blocks,
+				         f64(ktx2.mip_extent(source.width, level)), f64(ktx2.mip_extent(source.height, level)),
+				         f64(source.layers), f64(level), f64(len(source.levels)))
+			}
 			pending -= 1
 			if pending == 0 {
 				on_ready()

@@ -118,9 +118,10 @@ fn stationWeight_0( nl_1 : f32,  nearness_0 : f32,  a2_2 : f32) -> f32
     return nl_1 * nearness_0 * nearness_0 * nearness_0 / (d_0 * d_0);
 }
 
-fn stationSpecularOpen_0( here_0 : f32,  there_0 : f32,  rough_1 : f32) -> f32
+fn stationSpecularOpen_0( localLight_0 : vec3<f32>,  capturedLight_0 : vec3<f32>,  rough_1 : f32) -> f32
 {
-    return mix(1.0f, clamp(here_0 / max(there_0, 0.0010000000474974513f), 0.15000000596046448f, 1.0f), smoothstep(0.11999999731779099f, 0.55000001192092896f, rough_1));
+    const luma_0 : vec3<f32> = vec3<f32>(0.2125999927520752f, 0.71520000696182251f, 0.072200000286102295f);
+    return mix(1.0f, clamp(dot(localLight_0, luma_0) / max(dot(capturedLight_0, luma_0), 0.0010000000474974513f), 0.15000000596046448f, 1.0f), smoothstep(0.11999999731779099f, 0.55000001192092896f, rough_1));
 }
 
 fn stationMultiple_0( f0_0 : vec3<f32>,  dfg_0 : vec2<f32>) -> vec3<f32>
@@ -166,7 +167,7 @@ fn stationUnpackDiffuse_0( code_0 : f32) -> vec3<f32>
     return c_0 * c_0;
 }
 
-fn stationRelight_0( here_1 : vec3<f32>,  albedo_0 : vec3<f32>,  bounce_0 : vec3<f32>,  clear_0 : vec3<f32>,  night_0 : f32) -> vec3<f32>
+fn stationRelight_0( here_0 : vec3<f32>,  albedo_0 : vec3<f32>,  bounce_0 : vec3<f32>,  clear_0 : vec3<f32>,  night_0 : f32) -> vec3<f32>
 {
-    return max(here_1 + albedo_0 * bounce_0 * clear_0 * vec3<f32>((1.0f - 0.89999997615814209f * night_0)), here_1 * vec3<f32>(0.20000000298023224f));
+    return max(here_0 + albedo_0 * bounce_0 * clear_0 * vec3<f32>((1.0f - 0.89999997615814209f * night_0)), here_0 * vec3<f32>(0.20000000298023224f));
 }

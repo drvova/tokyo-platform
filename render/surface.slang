@@ -9,6 +9,7 @@ float compareShadow(float2 uv,float z) { return depthMap.SampleCmpLevelZero(dept
 #include "atmosphere.slang"
 
 #include "normal.slang"
+#include "rooms.slang"
 
 // All material passes derive their choices from the same station and cell.
 float4 stationSeeded(float2 cell) {
@@ -88,6 +89,18 @@ float4 stationGrowth(float x,float margin,float stain,float detail,float grain,f
 }
 
 // Neighboring patches share the same offsets across soil, moss and oxide.
+float stationTrackBed(float3 p) {
+    float x=abs(p.x);
+    return smoothstep(.002,.03,min(x-4.25,8.35-x))*step(p.y,-1.07);
+}
+// Roughness and remaining metal after weathering.
+float2 stationWeather(float metal,float detail,float flaked) {
+    float solid=smoothstep(.08,.52,metal);
+    return float2(clamp(.66+detail*.27-solid*.14,.47,1.),metal*.24*(1-flaked));
+}
+float stationPatchIndex(float2 at) {
+    return stationNoise(at*.33)*8;
+}
 float4 stationPatches(float index) {
     float first=floor(index)+2026;
     return sin(float4(3,7,3,7)*float4(first,first,first+1,first+1));
@@ -157,6 +170,13 @@ float2 stationTileSlope(float3 heights,float2 reach,float2 tile) {
     return (heights.yz-heights.x)*.012/(reach*tile);
 }
 
+// The underside receives both forward-scattered sun and diffuse probe light.
+float3 stationLeafSun(float3 transmission,float thickness,float3 normal,float3 sun,float3 ray) {
+    return stationLeaf(transmission,thickness,-dot(normal,sun),dot(ray,sun));
+}
+float3 stationLeafBounce(float3 light,float3 transmission) {
+    return light*transmission*.46;
+}
 float3 stationCrown(float3 color,float age) {
     return color*lerp(float3(.62,.78,.55),float3(1.42,1.16,.82),smoothstep(.15,.7,age));
 }
@@ -254,10 +274,11 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
     }
     if(s.finish.w<0){
         float4 decay=stationDecay(s.wear.xyz,s.wear.x,s.wear.y,s.wear.z,s.finish.y,s.world.y,abs(n.y),-s.finish.w);
+        surface.w=stationWeather(s.finish.y,s.wear.x,decay.y).x;
         surface.rgb=stationRuin(surface.rgb,decay,s.wear.x,s.wear.z,s.wear.w,decay.y*.94,s.albedo,s.slope,-s.finish.w);
     }
     if(s.finish.w==2){
-        float index=stationNoise(s.world.xz*.33)*8;
+        float index=stationPatchIndex(s.world.xz);
         float4 patchUV=stationPatches(index);
         float4 earth=lerp(soilMap.SampleLevel(environmentSampler,s.world.xz*.77+patchUV.xy,0),
                           soilMap.SampleLevel(environmentSampler,s.world.xz*.77+patchUV.zw,0),
@@ -284,14 +305,20 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
         base=lerp(base,reflected,coat.x)+visibility*coat.y;
     }
     if(s.finish.w==3)
-        base=stationDrowned(s.world,base,s.wear.xyz,s.wear.x,s.wear.y,s.wear.z,s.albedo,s.slope);
+        base=lerp(base,stationDrowned(s.world,base,s.wear.xyz,s.wear.x,s.wear.y,s.wear.z,s.albedo,s.slope),stationTrackBed(s.world));
+    if(s.finish.w==-4){
+        float3 emission;
+        float4 pane=stationWindow(s.uv,fwidth(s.uv),normalize(s.normal),ray,round(s.wear.w),s.finish.y,s.wear.x,emission);
+        base=lerp(base,pane.rgb,pane.a)+emission;
+    }
     if(s.finish.w>=4){
         float kind=s.finish.w-4;
         float thickness=stationThickness(kind,s.uv,s.albedo);
         if(kind==1)base=stationCrown(base,s.wear.x);
         if(kind==3)base=stationLily(base,s.wear.xy).rgb;
         float3 transmission=stationTransmission(s.albedo,thickness);
-        base+=stationLeaf(transmission,thickness,-dot(n,sunDirection.xyz),dot(ray,sunDirection.xyz))*visibility;
+        base+=stationLeafSun(transmission,thickness,n,sunDirection.xyz,ray)*visibility;
+        base+=stationLeafBounce(environmentMap.SampleLevel(environmentSampler,-n,5).rgb,transmission);
     }
     float reach=min(length(path),39.);
     float3 origin=float3(dot(sunRows[0],float4(eyePosition.xyz,1)),dot(sunRows[1],float4(eyePosition.xyz,1)),dot(sunRows[2],float4(eyePosition.xyz,1)));

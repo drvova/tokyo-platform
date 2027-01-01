@@ -26,13 +26,13 @@ uniform float mirrorStrength,trainNose;
 uniform vec3 eclipse;
 uniform float plant,cutoff,time,strength,slides;
 uniform bool transparent;
-uniform bool crown,steel,measured;
+uniform bool crown,steel,measured,facade;
 uniform float clipHeight;
 uniform sampler2D panorama;
 uniform highp sampler2DArray groundMaps,terrain;
 uniform bool compressedTerrain;
 vec4 scattered(highp sampler2DArray map,float layer,vec2 at,vec2 span){
-  float index=stationNoise_0(at*.33)*8.;
+  float index=stationPatchIndex_0(at);
   vec4 shifts=stationPatches_0(index);
   float share=smoothstep(.42,.58,fract(index));
   vec2 across=dFdx(at)*span,along=dFdy(at)*span;
@@ -51,17 +51,17 @@ layout(location=1) out vec4 diffuse;
 
 float seenShine(vec3 p,vec3 toward,float rough){
   if(stationLocalShine_0(p,rough)==0.)return 1.;
-  const vec3 luma=vec3(.2126,.7152,.0722);
-  return stationSpecularOpen_0(dot(probeLight(p,toward),luma),dot(reflected(toward,5.),luma),rough);
+  return stationSpecularOpen_0(probeLight(p,toward),reflected(toward,5.),rough);
 }
 
-float visibility(vec3 p, vec3 n){
-  if(dot(n,sun)<=0.)return 0.;
-  vec3 q=(sunMatrix*vec4(p+n*.008,1)).xyz;
+float visibility(vec3 p, vec3 shaded){
+  vec3 lean=shaded-p;
+  if(dot(lean,sun)<0.)return 0.;
+  vec3 q=(sunMatrix*vec4(shaded,1)).xyz;
   mat3 axes=transpose(mat3(sunMatrix));
   vec2 pixel=vec2(gl_FragCoord.x,viewport.y-gl_FragCoord.y);
   float train=summer||isTrain?1.:stationTrainShadow_0(p,sun,trainNose);
-  return train*playerShadow(avatarDepth,p)*stationShadow_0(q,n,axes[0],axes[1],axes[2],vec2(textureSize(shadow,0)),pixel,-1.);
+  return train*playerShadow(avatarDepth,p)*stationShadow_0(q,lean,axes[0],axes[1],axes[2],vec2(textureSize(shadow,0)),pixel,-1.);
 }
 
 // Use the same radiance encoding for dry surfaces, planar reflections and the cube.
@@ -160,7 +160,9 @@ void main(){
     vec3 slope=vec3(tilt*strength,sqrt(max(.001,1.-dot(tilt,tilt))));
     n=stationTilt_0(n,dFdx(world),dFdy(world),dFdx(st),dFdy(st),slope);
   }
-  if(tile==0&&measured)roughness*=texture(roughMap,st).g;
+  vec2 material=vec2(1);
+  if(tile==0&&measured)material=texture(roughMap,st).gb;
+  roughness*=material.x;
   vec3 varies=vec3(0,0,1);
   if(painted||scan>0.)varies=stationVariation_0(world-offset,scan,2026.);
   float reliefLight=1.;
@@ -170,7 +172,7 @@ void main(){
     color=lily.rgb;
     roughness=lily.a;
   }
-  float metal=finish.y;
+  float metal=finish.y*(facade?material.y:1.);
   if(painted&&!summer&&finish.z==0.){
     vec3 facing=abs(geometric);
     float along=world.z-offset.z;
@@ -234,7 +236,7 @@ void main(){
       roughness=.9-cover.w*.5;
     }
   }
-  if(plant<0.&&wear>0.&&tile==0&&finish.z==0.){
+  if(plant<0.&&wear>0.&&tile==0&&(facade||finish.z==0.)){
     vec3 facing=abs(geometric);
     vec2 wall=(facing.x>.7?world.zy:world.xy)*vec2(1,-1);
     vec2 at=facing.y>.68?world.xz:wall;
@@ -252,14 +254,25 @@ void main(){
       fallen=1.-smoothstep(.6,.72,left);
     }
     vec3 worn=stationRuin_0(color,decay,detail.r,grain,seam,max(decay.y*.94,fallen*.85),oxide,green,wear);
-    float bed=smoothstep(.002,.03,min(abs(world.x)-4.25,8.35-abs(world.x)))*step(world.y,-1.07);
+    float bed=stationTrackBed_0(world);
     color=mix(worn,stationDrowned_0(world,color,detail,stain,grain,runs,oxide,green),bed);
-    roughness=clamp(.66+detail.r*.27-smoothstep(.08,.52,metal)*.14,.47,1.);
+    vec2 weather=stationWeather_0(metal,detail.r,decay.y);
+    roughness=weather.x;
     float relief=stationFlakes_0(grain,detail.r,decay.y,seam)-fallen*.02;
     if(!reflectionPass)n=stationEmboss_0(n,dFdx(world),dFdy(world),vec2(dFdx(relief),dFdy(relief)));
-    metal*=.24*(1.-decay.y);
+    metal=weather.y;
   }
-  float sunlit=plant>=0.?visibility(world+sun*.011,sun):visibility(world,painted?geometric:n);
+  vec3 emission=color*finish.z;
+  if(facade){
+    float lamp=texture(normalMap,st).r;
+    vec4 pane=stationWindow_0(st,fwidth(st),geometric,normalize(path),round(finish.z),material.y,wear==0.?lamp:0.,emission);
+    color=mix(color,pane.rgb,pane.a);
+    n=normalize(mix(n,geometric,pane.a));
+    roughness=mix(roughness,.1,pane.a);
+    metal*=1.-pane.a;
+  }
+  vec3 bias=plant>=0.?sun*.019:(painted&&!summer&&finish.z==0.?geometric:n)*.008;
+  float sunlit=visibility(world,world+bias);
   if(summer)sunlit*=stationCloud_0(world,sun,time);
   vec3 incoming=power*sunlit*reliefLight;
   vec3 f0=mix(vec3(.04),color,metal);
@@ -273,7 +286,7 @@ void main(){
   vec3 mirrored=reflect(ray,n);
   vec3 shine=reflected(spec.xyz,spec.w*5.)*mirrorStrength;
   float open=seenShine(world,mirrored,roughness);
-  if(reflectionPass&&plant>=0.&&plant<2.)open=0.;
+  if(reflectionPass&&distant==0&&plant>=0.&&plant<2.)open=0.;
   float inside=stationInside_0(world);
   vec3 irradiance=bakedLight(world,n),lampShine=vec3(0);
   if(inside>0.){
@@ -286,7 +299,6 @@ void main(){
     }
   }
   vec3 bounce=stationIndirect_0(color,metal,dfg,irradiance,shine,dot(mirrored,geometric),inside,open)+lampShine;
-  vec3 emission=color*finish.z;
   if(steel){
     bounce*=st.x;
     emission=color*st.y*vec3(.88,.97,1)*1.5;
@@ -307,8 +319,8 @@ void main(){
   if(plant>=0.&&!reflectionPass){
     float thickness=distant!=0?.95:stationThickness_0(plant,st,tex.rgb);
     vec3 through=stationTransmission_0(color,thickness);
-    direct+=incoming*stationLeaf_0(through,thickness,-dot(n,sun),dot(ray,sun));
-    bounce+=probeLight(world,-n)*through*.46;
+    direct+=incoming*stationLeafSun_0(through,thickness,n,sun,ray);
+    bounce+=stationLeafBounce_0(probeLight(world,-n),through);
   }
   vec3 lit=stationEclipse_0(world,n,color,direct,bounce,eclipse)+emission*stationElectricity_0(world,eclipse);
   vec4 air=stationAir_0(path,eye.y,sun,density,fall);

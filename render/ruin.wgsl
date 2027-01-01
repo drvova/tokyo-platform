@@ -58,7 +58,7 @@ struct Patches {
 // All that grows and rusts at a place shares them. They blend within a narrow band, as each photograph
 // has to be looked up twice there.
 fn patches_at(at: vec2f) -> Patches {
-  let patch_at = speckle(at * .33) * 8;
+  let patch_at = stationPatchIndex_0(at);
   let shifts = stationPatches_0(patch_at);
   return Patches(shifts.xy, shifts.zw, smoothstep(.42, .58, fract(patch_at)));
 }
@@ -110,7 +110,6 @@ fn ruined(s: Surface, wear: u32) -> Surface {
   let along = dpdy(at);
   let sources = patches_at(at);
   let d = decay(at, s, wear);
-  let solid = smoothstep(.08, .52, s.metalness);
   let growth = d.state.z;
   var flaked = d.state.y * .94;
   var height = flakes(d);
@@ -120,7 +119,7 @@ fn ruined(s: Surface, wear: u32) -> Surface {
     flaked = max(flaked, fallen * .85);
     height -= fallen * .02;
   }
-  let bed = track_bed(s.position);
+  let bed = stationTrackBed_0(s.position);
   var oxide = vec3f();
   if ((flaked > 0 && growth < 1) || bed > 0) {
     const SPAN = vec2f(.445, .42);
@@ -137,14 +136,9 @@ fn ruined(s: Surface, wear: u32) -> Surface {
   if (bed > 0) {
     out.color = mix(color, stationDrowned_0(s.position, s.color, d.detail, d.stain, d.grain, d.runs, oxide, green), bed);
   }
-  out.roughness = clamp(.66 + d.detail.r * .27 - solid * .14, .47, 1.);
-  out.metalness *= .24 * (1 - d.state.y);
+  let finish = stationWeather_0(s.metalness, d.detail.r, d.state.y);
+  out.roughness = finish.x;
+  out.metalness = finish.y;
   out.normal = embossed(s.normal, s.position, height);
   return out;
-}
-
-// How much of a place belongs to the track bed, from 0 to 1.
-fn track_bed(position: vec3f) -> f32 {
-  let x = abs(position.x);
-  return smoothstep(.002, .03, min(x - 4.25, 8.35 - x)) * step(position.y, -1.07);
 }

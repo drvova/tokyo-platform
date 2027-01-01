@@ -33,7 +33,7 @@ uniform bool studs;
 uniform vec2 jitter,depthRange;
 uniform mat4 view;
 uniform bool reflectionPass;
-uniform float plant,time;
+uniform float plant,time,materialScan;
 flat out float scan;
 flat out int distant;
 out vec3 finish;
@@ -60,9 +60,11 @@ void main(){
   float depth=-local.z;
   gl_Position=vec4(local.xy*scale,depth*depthRange.x-depthRange.y,depth);
   gl_Position.xy-=jitter*depth;
+  // Street trees move in clip space but receive light at their resting positions.
+  if(crown)world=position+offset;
   albedo=color.rgb;
   finish=vec3(coating.xy,max(0.,coating.z));
-  scan=max(0.,-coating.z);
+  scan=max(materialScan,-coating.z);
   st=uv;
   if(skyPass){
     vec2 corner=vec2((gl_VertexID&1)*4-1,(gl_VertexID>>1)*4-1);
@@ -73,6 +75,7 @@ void main(){
 const shared=`#version 300 es
 precision highp float;
 precision highp int;
+precision highp sampler2D;
 uniform highp sampler2D shadow;
 // Slang and WebGPU use reversed depth. Interpolate depth comparisons, never raw depth.
 // Round in top-left coordinates before converting to the WebGL texture origin.
@@ -163,7 +166,7 @@ export function startWebGL(canvas,memory){
   const program=link(gl,vertex,shared+skyNoise+singularity+surface+reliefShader)
   gl.useProgram(program)
   const u={}
-  for(const name of ['eye','view','offset','studs','scans','tiles','jitter','right','up','forward','scale','tint','skyPass','sunMatrix','sun','power','fogColor','glow','density','fall','summer','night','lamps','shadow','probes','panorama','tile','plant','steel','crown','strength','measured','slides','transparent','cutoff','time','viewport','terrain','feet','wake','clipHeight','reflectionPass','linearFrames','mirrorStrength','trainNose','isTrain','eclipse','groundMaps','compressedTerrain','marks','normalMap','roughMap','painted','erosion','banks','dfgTable','avatarDepth','castsShadow','avatarProjection','wear','reflectionCube']){
+  for(const name of ['eye','view','offset','studs','scans','tiles','jitter','right','up','forward','scale','tint','skyPass','sunMatrix','sun','power','fogColor','glow','density','fall','summer','night','lamps','shadow','probes','panorama','tile','plant','steel','crown','strength','measured','materialScan','facade','slides','transparent','cutoff','time','viewport','terrain','feet','wake','clipHeight','reflectionPass','linearFrames','mirrorStrength','trainNose','isTrain','eclipse','groundMaps','compressedTerrain','marks','normalMap','roughMap','painted','erosion','banks','dfgTable','avatarDepth','castsShadow','avatarProjection','wear','reflectionCube']){
     u[name]=gl.getUniformLocation(program,name)
   }
   gl.enable(gl.DEPTH_TEST)
@@ -197,7 +200,7 @@ export function startWebGL(canvas,memory){
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
   }
   solid(white)
-  const detailsRenderer=detailsGL(gl,batches,white)
+  const detailsRenderer=detailsGL(gl,batches,white,filterSurface)
   gl.uniform1i(u.tiles,1)
   gl.uniform1i(u.scans,6)
   // Cap the diffuse atlases while both years and the avatar share GPU memory.
@@ -240,7 +243,7 @@ export function startWebGL(canvas,memory){
     return id
   }
   // Typed views must never survive a call back into Wasm (the heap can grow).
-  window.uploadWebGL=(train,ruins,pos,n,normals,colors,uv,indices,count,image,file,r,g,b,a,decal,roughness,metalness,glow,finishes,cutoff,floor,edge,twoSided,wear,casts,plant,normalFile,relief,steel,crown,anisotropy,srgb,repeats,painted,slides,transparent)=>{
+  window.uploadWebGL=(train,ruins,pos,n,normals,colors,uv,indices,count,image,file,r,g,b,a,decal,roughness,metalness,glow,finishes,cutoff,floor,edge,twoSided,wear,casts,plant,normalFile,relief,steel,crown,anisotropy,srgb,repeats,painted,slides,transparent,facadeSurface,facadeLights,materialScan)=>{
     const vao=gl.createVertexArray()
     gl.bindVertexArray(vao)
     function upload(target,data){
@@ -261,12 +264,16 @@ export function startWebGL(canvas,memory){
     image??=surfaces.get(file)
     if((image||plant>=0||steel||normalFile)&&uv)attribute(3,uv,2)
     upload(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(memory.buffer,indices,count))
+    // Facades have no normal map. Use that texture unit for the window lights.
+    const facade=!!facadeSurface
     const normal=surfaces.get(normalFile)??surfaces.get(file+'_nor_gl')
     const rough=surfaces.get(file+'_rough')
     const slab=bptc&&(floor||edge)?(floor?0:2):-1
-    const base=slab>=0?paving[slab]:bptc&&file==='marks'?dustMask:texture(image,srgb,anisotropy,repeats)
+    const base=slab>=0?paving[slab]:bptc&&file==='marks'?dustMask:texture(image,srgb,anisotropy,plant>=0?false:repeats)
     batches.push({vao,train,ruins,count,leaves:detailsRenderer.take(),texture:base,tint:[r,g,b,a],finish:[roughness,metalness,glow],
-      normal:slab>=0?paving[slab+1]:texture(normal),rough:slab>=0?white:texture(rough),strength:normal?relief:0,measured:!!rough,steel,crown,
+      normal:facade?texture(facadeLights,true,anisotropy,repeats):slab>=0?paving[slab+1]:texture(normal),
+      rough:facade?texture(facadeSurface,false,anisotropy,repeats):slab>=0?white:texture(rough),
+      strength:normal?relief:0,measured:facade||!!rough,steel,crown,facade,materialScan:facade?materialScan:0,
       wear,casts,plant,painted,slides,transparent,cutoff,twoSided,tile:floor?1:edge?2:0,decal})
   }
   const eddies=gl.createTexture()
@@ -368,10 +375,12 @@ export function startWebGL(canvas,memory){
       const map=gl.createTexture()
       gl.bindTexture(gl.TEXTURE_2D,map)
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,data)
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
       gl.generateMipmap(gl.TEXTURE_2D)
       return map
     }
     marks=repeating(scuffs,scuffsSize)
+    filterSurface(gl.TEXTURE_2D)
     erosionMap=repeating(erosion,erosionSize)
     banksMap=gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D,banksMap)
@@ -599,6 +608,8 @@ export function startWebGL(canvas,memory){
           gl.uniform1i(u.transparent,+transparent)
           gl.uniform1f(u.cutoff,batch.cutoff)
           gl.uniform1f(u.strength,batch.strength??0)
+          gl.uniform1f(u.materialScan,batch.materialScan??0)
+          gl.uniform1i(u.facade,batch.facade?1:0)
           gl.uniform1i(u.measured,batch.measured?1:0)
           gl.uniform1i(u.crown,batch.crown?1:0)
           gl.uniform1i(u.steel,batch.steel?1:0)

@@ -219,13 +219,12 @@ fn reflected_light(to_eye: vec3f, normal: vec3f, roughness: f32) -> vec3f {
 // `position`, as the probes know it. The cube map was taken from one place in the light. Sharp
 // reflections keep what they show.
 fn seen_shine(position: vec3f, toward: vec3f, roughness: f32) -> f32 {
-  const BRIGHTNESS = vec3f(.2126, .7152, .0722);
   if (stationLocalShine_0(position, roughness) == 0) {
     return 1;
   }
   let whole = f32(textureNumLevels(reflections) - 1);
-  let there = dot(textureSampleLevel(reflections, clamped, vec3f(-toward.x, toward.yz), whole).rgb, BRIGHTNESS);
-  let here = dot(probe_light(position, toward), BRIGHTNESS);
+  let there = textureSampleLevel(reflections, clamped, vec3f(-toward.x, toward.yz), whole).rgb;
+  let here = probe_light(position, toward);
   return stationSpecularOpen_0(here, there, roughness);
 }
 

@@ -85,7 +85,7 @@ The code says plainly what it does. This is what others call it, and where it is
 | Procedural PBR material | Bark grown by simulating how a trunk splits as it widens, with its own normals and roughness | `limb` in `model/wild_trees.odin`, [credits](CREDITS.md) |
 | Height blending | The height of grown mud and plaster decides where one covers the paving, and the other has come off the walls | `overgrown`, `ruined` in `ruin.wgsl` |
 | Anti-tiling, texture bombing | The mud is put together from different places of its picture | `scattered` in `ruin.wgsl` |
-| Interior mapping | Furnished rooms behind the windows of the city, by a ray into a box without geometry | `rooms.wgsl` |
+| Interior mapping | Furnished rooms behind the windows of the city, by a ray into a box without geometry | `rooms.slang` |
 | Clear coat | A second, sharper specular lobe over plastic and lacquered steel | `coated` in `paint.wgsl` |
 | Specular anti-aliasing | Bumps finer than a pixel spread the highlight, after Tokuyoshi and Kaplanyan | `reflected_with` in `station.wgsl` |
 | Foliage translucency, spherical normals | Leaves that let the sun through, and crowns lit as if they were round | `leaves.wgsl`, `round_off` in `model/street.odin` |
@@ -133,7 +133,7 @@ Both backends call `render/lighting.slang` for directional light probes, doorway
 
 The radiance kernels share GGX sampling and integration, specular occlusion, light scattering, bounce directions and depth-aware filtering. Both backends capture a cube map for each era and trace nearby indirect light against the screen and the station voxel grid. WebGL 2 stores signed light differences and reprojection data in two half-resolution RGBA8 attachments. The foliage kernels drive wind, tree crowns, river grass and bending around the player.
 
-Both browsers use `render/surface.slang` for tile selection, glass reflections and sliding display coordinates. With HDR, `render/radiance.slang` stores the diffuse color in scene alpha for indirect lighting. Transparent geometry preserves that value. They use `render/relief.slang` to trace surface depth and local shadows for paving tiles and scanned materials. WebGL 2 loads the same BC7 concrete and BC5 normal maps on devices with BPTC support. It decodes BC5 when RGTC is unavailable and retains the image fallback without BPTC. With floating-point render targets, WebGL 2 uses RGBA16F for scene lighting and R11G11B10F for temporal history and bloom.
+Both browsers use `render/surface.slang` for tile selection, weathering, leaf lighting, glass reflections and sliding display coordinates. Both use `render/rooms.slang` for window coverage, interiors and room lighting. WebGL 2 decodes each authored BC5 mip level for the surface scans and tile relief. With HDR, `render/radiance.slang` stores the diffuse color in scene alpha for indirect lighting. Transparent geometry preserves that value. They use `render/relief.slang` to trace surface depth and local shadows for paving tiles and scanned materials. WebGL 2 loads the same BC7 concrete and BC5 normal maps on devices with BPTC support. It decodes BC5 when RGTC is unavailable and retains the image fallback without BPTC. With floating-point render targets, WebGL 2 uses RGBA16F for scene lighting and R11G11B10F for temporal history and bloom.
 
 The floating-point paths store ambient occlusion and distance in RG16F. They use `render/bounces.slang` to store the age and log distance of indirect light samples in the history alpha channel.
 
