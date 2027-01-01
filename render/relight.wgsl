@@ -9,7 +9,7 @@ fn bounced(place: vec2f, away: f32) -> vec3f {
   let middle = floor(flip(place) * size);
   // What has just come into view is noisier.
   let age = textureLoad(bounces, vec2u(clamp(middle, vec2f(), size - 1)), 0).a % 8;
-  let stride = 1 + (f32(OLDEST) - age) * .3;
+  let stride = 1 + (7. - age) * .3;
   let slope = max(fwidth(away) * 2, away * .012);
   var sum = vec3f();
   var weights = 0.;
@@ -34,5 +34,5 @@ fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let more = bounced(place, away);
   let clear = haze((post.camera * vec4f(seen(place), 1)).xyz).clear;
   // Something always gets in.
-  return vec4f(stationRelight_0(here.rgb, unpack_color(here.a), more, clear, frame.night), 1);
+  return vec4f(stationRelight_0(here.rgb, stationUnpackDiffuse_0(here.a), more, clear, frame.night), 1);
 }

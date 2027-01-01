@@ -18,7 +18,7 @@ struct Variation {
 // `at` is in meters on the body that the surface moves with. `kind` tells materials apart.
 fn varied(at: vec3f, kind: f32) -> Variation {
   let v = stationVariation_0(at, kind, SEED);
-  return Variation(seeded(vec2f(v.x, kind)).xy, seeded(vec2f(v.x + 1, kind)).xy, v.y, v.z);
+  return Variation(stationSeeded_0(vec2f(v.x, kind)).xy, stationSeeded_0(vec2f(v.x + 1, kind)).xy, v.y, v.z);
 }
 
 fn scan_at(uv: vec2f, varies: Variation, layer: u32, channel: u32, dx: vec2f, dy: vec2f) -> f32 {

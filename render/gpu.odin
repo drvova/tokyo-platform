@@ -205,7 +205,7 @@ create_pipeline :: proc(
 	if !colors {
 		write_mask = {}
 	} else if depth && blend != .None {
-		// The alpha is the packed color of what is behind. See `pack_color` in station.wgsl.
+		// The alpha is the packed color of what is behind. See `stationPackDiffuse` in radiance.slang.
 		write_mask -= {.Alpha}
 	}
 	color_scale: wgpu.BlendFactor = .One if blend == .Add else .OneMinusSrcAlpha

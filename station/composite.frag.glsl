@@ -30,9 +30,14 @@ ivec2 depthTexel(vec2 place){
   ivec2 at=ivec2(floor(place*vec2(size)+vec2(.001,-.001)));
   return clamp(at,ivec2(0),size-1);
 }
-float distanceAt(vec2 place){
-  float z=texelFetch(sceneDepth,depthTexel(place),0).r;
+float distanceAtTexel(ivec2 at){
+  float z=texelFetch(sceneDepth,at,0).r;
   return depthRange.y/(depthRange.x-(2.*z-1.));
+}
+float distanceAt(vec2 place){return distanceAtTexel(depthTexel(place));}
+float resolveDepth_0(vec2 place,vec2 offset){
+  ivec2 size=textureSize(sceneDepth,0);
+  return distanceAtTexel(clamp(depthTexel(place)+ivec2(offset),ivec2(0),size-1));
 }
 float screenDistance_0(vec2 place){return distanceAt(place);}
 vec3 sight(vec2 place){
@@ -75,6 +80,7 @@ vec3 unpackBounce(vec3 encoded){
 }
 float stationRemember_0(float away,float age);
 vec2 stationRecall_0(float code);
+float stationBounceAge_0(vec2 known,float depth);
 vec2 historyAt(ivec2 at){
   if(linearFrames)return stationRecall_0(texelFetch(occlusion,at,0).a);
   vec2 data=texelFetch(shafts,at,0).gb;
@@ -83,35 +89,27 @@ vec2 historyAt(ivec2 at){
 vec4 openness(){
   info=vec4(1,1,0,1);
   vec2 size=vec2(textureSize(sceneDepth,0));
-  vec2 stepUV=1./size;
   vec3 p=viewPoint(uv);
   if(linearFrames)info.g=-p.z;
   if(-p.z>90.||(!linearFrames&&-p.z>40.))
     return linearFrames?vec4(0,0,0,stationRemember_0(-p.z,0.)):vec4(vec3(128./255.),1);
-  vec3 normal=stationFacing_0(p-viewPoint(uv-vec2(stepUV.x,0)),viewPoint(uv+vec2(stepUV.x,0))-p,
-                             viewPoint(uv+vec2(0,stepUV.y))-p,p-viewPoint(uv-vec2(0,stepUV.y)));
-  float turn=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.283;
-  vec2 d=vec2(cos(turn),sin(turn));
-  float blocked=0.;
-  for(int i=0;i<18;i++){
-    vec2 offset=stationRay_0(d,float(i),size.y,-p.z);
-    blocked+=stationBlock_0(normal,viewPoint(uv+offset*stepUV)-p);
-    d=stationTurn_0(d);
-  }
+  vec3 normal=stationViewNormal_0(uv,p,size,1./scale);
+  float noise=stationPixelNoise_0(gl_FragCoord.xy);
+  float blocked=stationBlocked_0(uv,p,normal,noise,size,1./scale);
   vec3 position=eye+camera*vec3(p.xy,-p.z);
   vec3 bounce=vec3(0);
   float age=0.;
   if(abs(position.x)<7.6&&abs(position.z)<55.5&&position.y>-.95&&position.y<4.8){
     vec3 n=normalize(camera*vec3(normal.xy,-normal.z));
-    vec2 seed=vec2(turn/6.283,fract(52.9829189*fract(dot(gl_FragCoord.yx+vec2(47,17),vec2(.06711056,.00583715)))));
+    vec2 seed=vec2(noise,stationPixelNoise_0(gl_FragCoord.yx+vec2(47,17)));
     vec3 prior=vec3(0);
     if(!firstFrame){
       vec3 before=(position-previousEye)*previousCamera;
       vec2 at=.5+.5*before.xy*previousScale/max(.01,before.z);
       if(before.z>.01&&all(lessThan(abs(at-.5),vec2(.5)))){
         vec2 known=historyAt(ivec2(at*vec2(textureSize(occlusion,0))));
-        if(abs(known.x-before.z)<.04+before.z*.06){
-          age=min(7.,known.y+1.);
+        age=stationBounceAge_0(known,before.z);
+        if(age>0.){
           prior=unpackBounce(textureLod(occlusion,at,0.).rgb);
         }
       }
@@ -120,12 +118,12 @@ vec4 openness(){
     vec3 start=position+n*.375;
     for(int i=0;i<rays;i++){
       float number=mod(floor(time*60.),64.)*6.+float(i);
-      vec3 dir=stationBounceRay_0(n,seed,number);
-      vec2 pair=fract(seed+number*vec2(.7548777,.5698403));
+      vec4 ray=stationBounceRay_0(n,seed,number);
+      vec3 dir=ray.xyz;
       vec3 toward=dir*camera;
       vec2 interval=summer?vec2(0):stationTrainRange_0(start,dir,train.y);
       bounce+=stationFollow_0(p+normal*(.004-p.z*.002),vec3(toward.xy,-toward.z),start,dir,
-        stationEntered_0(dir),fract(pair.x*7.13+pair.y),scale,interval,summer?1.28:1.);
+        stationEntered_0(dir),ray.w,scale,interval,summer?1.28:1.);
     }
     bounce=mix(prior,bounce/float(rays)-bakedLight(position,n),1./(1.+age*2.2));
   }
@@ -156,7 +154,8 @@ vec3 enlarge(highp sampler2D smallMap,vec2 place,float away,bool air){
   return sum/max(weights,1e-12);
 }
 vec3 relight(vec2 place){
-  vec3 color=frameLight(textureLod(dry,place,0.).rgb);
+  vec4 scene=texelFetch(dry,ivec2(gl_FragCoord.xy),0);
+  vec3 color=frameLight(scene.rgb);
   float away=distanceAt(place);
   if(away>(linearFrames?90.:40.))return color;
   vec2 size=vec2(textureSize(occlusion,0));
@@ -174,8 +173,7 @@ vec3 relight(vec2 place){
     total+=weight;
   }
   vec3 clear=stationAir_0(sight(place)*away,eye.y,sun,density,fall).xyz;
-  // Unit four holds the diffuse attachment until the history pass.
-  vec3 albedo=textureLod(currentFrame,place,0.).rgb;
+  vec3 albedo=linearFrames?stationUnpackDiffuse_0(scene.a):texelFetch(currentFrame,ivec2(gl_FragCoord.xy),0).rgb;
   return stationRelight_0(color,albedo,sum/max(total,.001),clear,night);
 }
 vec3 shaded(highp sampler2D map,vec2 place,float away,vec3 color){
@@ -183,47 +181,32 @@ vec3 shaded(highp sampler2D map,vec2 place,float away,vec3 color){
   return stationOccluded_0(color,enlarge(map,place,away,false).r,true);
 }
 
-// Five bilinear taps reconstruct the previous frame at a subpixel position.
-vec3 remembered(vec2 source,vec2 size){
-  vec2 pos=source*size;
-  vec2 center=floor(pos-.5)+.5;
-  vec2 f=pos-center;
-  vec4 x=stationCubic_0(f.x),y=stationCubic_0(f.y);
-  vec2 middle=vec2(x.y+x.z,y.y+y.z);
-  vec2 mid=(center+vec2(x.z,y.z)/middle)/size;
-  vec2 low=(center-1.)/size,high=(center+2.)/size;
-  vec3 sum=frameLight(textureLod(history,mid,0.).rgb)*middle.x*middle.y
-    +frameLight(textureLod(history,vec2(low.x,mid.y),0.).rgb)*x.x*middle.y
-    +frameLight(textureLod(history,vec2(high.x,mid.y),0.).rgb)*x.w*middle.y
-    +frameLight(textureLod(history,vec2(mid.x,low.y),0.).rgb)*y.x*middle.x
-    +frameLight(textureLod(history,vec2(mid.x,high.y),0.).rgb)*y.w*middle.x;
-  return max(sum/(middle.x+middle.y-middle.x*middle.y),vec3(0));
-}
 vec3 previousClip(vec3 world){
   if(!summer&&abs(world.x-train.x)<1.55&&world.y>-.9&&world.y<3.99&&world.z<train.y&&world.z>train.y-240.)world.z-=train.z;
   vec3 previous=(world-previousEye)*previousCamera;
   return vec3(previous.xy*previousScale,previous.z);
 }
+// Temporal sampling uses the same top-left texels and pixel centres as WebGPU.
+ivec2 temporalTexel(ivec2 at){
+  return ivec2(at.x,textureSize(sceneDepth,0).y-1-at.y);
+}
+vec3 currentRead_0(ivec2 at){
+  return frameLight(texelFetch(currentFrame,temporalTexel(at),0).rgb);
+}
+float temporalDepth_0(ivec2 at){
+  return distanceAtTexel(temporalTexel(at));
+}
+vec3 historyRead_0(vec2 at){
+  return frameLight(textureLod(history,vec2(at.x,1.-at.y),0.).rgb);
+}
+vec3 beforeClip_0(vec3 p){
+  return previousClip(eye+camera*vec3(p.xy,-p.z));
+}
+vec3 stationResolve_0(vec2 pixel,vec2 extent,vec2 halfView,vec2 shift,bool reset);
 vec3 temporal(){
-  vec3 color=frameLight(textureLod(currentFrame,uv,0.).rgb);
-  if(firstFrame)return color;
   vec2 size=vec2(textureSize(sceneDepth,0));
-  vec3 mean=vec3(0),squares=vec3(0);
-  float nearest=1e9;
-  vec2 followed=uv;
-  for(int y=1;y>=-1;y--)for(int x=-1;x<=1;x++){
-    vec2 at=uv+vec2(x,y)/size;
-    float z=distanceAt(at);
-    if(z<nearest){nearest=z;followed=at;}
-    vec3 c=stationCompress_0(frameLight(textureLod(currentFrame,at,0.).rgb));
-    mean+=c/9.;
-    squares+=c*c/9.;
-  }
-  vec3 previous=previousClip(eye+sight(followed-jitter*.5)*nearest);
-  vec2 motion=stationMotion_0(followed,jitter,previous);
-  vec2 source=uv-motion;
-  if(previous.z<=.01||any(greaterThanEqual(abs(source-.5),vec2(.5))))return color;
-  return stationTemporal_0(color,remembered(source,size),mean,squares,motion*size);
+  vec2 pixel=vec2(gl_FragCoord.x,size.y-gl_FragCoord.y);
+  return stationResolve_0(pixel,size,1./scale,jitter,firstFrame);
 }
 
 vec3 waveRead_0(vec2 at){return textureLod(waves,at,0.).rgb;}

@@ -33,5 +33,5 @@ fn fragment(in: Seen) -> @location(0) vec4f {
     let light = lamplight(in.position, vec3f(0, 1, 0), .5) + probe_light(in.position, vec3f(0, 1, 0));
     color = mix(mix(color * .6, vec3f(.16, .15, .11) * light, .2 + .4 * stain.g), vec3f(.05, .045, .035) * light, bare);
   }
-  return vec4f(color, pack_color(vec3f(), in.clip.xy));
+  return vec4f(color, 0.);
 }

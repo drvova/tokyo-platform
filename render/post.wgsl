@@ -56,6 +56,10 @@ fn texel_at(place: vec2f) -> vec2f {
   return floor(flip(place) * frame.viewport + .001);
 }
 
+fn resolveDepth_0(place: vec2f, offset: vec2f) -> f32 {
+  return distance_at(texel_at(place) + vec2f(offset.x, -offset.y));
+}
+
 // The surface seen at `place`, in view space.
 fn seen(place: vec2f) -> vec3f {
   let d = distance_at(texel_at(place));

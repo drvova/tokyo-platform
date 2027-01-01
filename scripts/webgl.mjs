@@ -29,7 +29,7 @@ try{
     }
     window.drawWebGL=(...args)=>{
       draw(...args)
-      const [x,,z,,,,,,age]=args
+      const [x,,z,,,,age]=args
       window.view={x,z,age}
       if(window.sample===true){
         const pixels=new Uint8Array(gl.drawingBufferWidth*4)

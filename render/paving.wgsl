@@ -13,23 +13,14 @@ struct Finish {
 @group(1) @binding(3) var abrasions: texture_2d<f32>;
 @group(1) @binding(4) var tiles: texture_2d<f32>; // Sculpted: the height, and how open to the sky.
 
-const TILE_SIDE = 4.; // Tiles along each side of their picture.
 const TILE_TEXEL = 1. / 512; // Of one tile.
-
-fn tile_random(cell: vec2f) -> f32 {
-  return fract(fract(dot(cell, vec2f(.06711, .5306))) * 52.982);
-}
 
 // The sculpt at `grid`, which counts tiles. Each place has one of them, always the same, and mirrored
 // and pressed into its bed in its own way.
 fn tile_at(grid: vec2f, dx: vec2f, dy: vec2f) -> vec2f {
-  let cell = floor(grid);
-  let own = seeded(cell);
-  let pick = floor(own.x * TILE_SIDE * TILE_SIDE);
-  let corner = vec2f(pick % TILE_SIDE, floor(pick / TILE_SIDE));
-  let turn = sign(own.yz - .5);
-  let inside = (grid - cell - .5) * turn + .5;
-  return textureSampleGrad(tiles, repeating, (corner + inside) / TILE_SIDE, dx * turn / TILE_SIDE, dy * turn / TILE_SIDE).rg
+  let own = stationSeeded_0(floor(grid));
+  let atlas = stationTileUV_0(grid, own);
+  return textureSampleGrad(tiles, repeating, atlas.xy, dx * atlas.zw, dy * atlas.zw).rg
     * vec2f(mix(.94, 1., own.w), 1);
 }
 
@@ -65,14 +56,14 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let moved = (ground - flat_ground) / finish.span;
   // Each tile was cast from another part of the concrete. The joints hide where they meet.
   let cell = floor(grid);
-  let cast_from = seeded(cell).zw;
+  let cast_from = stationSeeded_0(cell).zw;
   let uv = in.uv + vec2f(moved.x, -moved.y) + cast_from;
   let base = textureSampleGrad(color_map, repeating, uv, uv_dx, uv_dy);
   let pits = textureSampleGrad(asphalt, repeating, flat_ground * .525 + cast_from, dpdx(flat_ground) * .525, dpdy(flat_ground) * .525).g;
   let dirt = textureSample(asphalt, repeating, flat_ground * .089).g;
   let scuffs = textureSample(abrasions, repeating, flat_ground * .126).r;
 
-  let random = tile_random(cell);
+  let random = stationTileVariation_0(cell);
   let grout = stationGrout_0(grid, abs(grid_dx) + abs(grid_dy));
   let tile = stationPaving_0(finish.tint * base.rgb, finish.roughness * base.a, ground.x,
     random, grout, pits, dirt, scuffs, sculpt.xy);

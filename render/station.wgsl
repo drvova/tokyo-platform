@@ -89,29 +89,6 @@ struct Placement {
 @group(0) @binding(17) var banks: texture_2d<f32>; // How far inside a puddle, in meters.
 @group(0) @binding(18) var tiled: sampler; // For generated maps.
 
-// A diffuse color as a whole number that half a float holds exactly, for bounces.wgsl to know
-// what it lights. It goes in the alpha of what is drawn, which nothing else reads. One or less
-// is for what has none. The noise hides the steps, as each frame has its own.
-fn pack_color(color: vec3f, pixel: vec2f) -> f32 {
-  let steps = vec3f(15, 15, 7);
-  let c = floor(sqrt(saturate(color)) * steps + pixel_noise(pixel + 5.588238 * floor(fract(frame.time) * 60)));
-  return dot(min(c, steps), vec3f(128, 8, 1));
-}
-
-fn unpack_color(packed: f32) -> vec3f {
-  if (packed <= 1) {
-    return vec3f();
-  }
-  let bits = u32(packed + .5);
-  let c = vec3f(vec3u(bits >> 7, (bits >> 3) & 15, bits & 7)) / vec3f(15, 15, 7);
-  return c * c;
-}
-
-// Interleaved gradient noise, which any few neighboring pixels spread evenly.
-fn pixel_noise(pixel: vec2f) -> f32 {
-  return fract(52.9829189 * fract(dot(pixel, vec2f(.06711056, .00583715))));
-}
-
 fn project(position: vec3f) -> vec4f {
   return frame.projection * (frame.view * vec4f(position, 1));
 }
@@ -270,15 +247,6 @@ fn speckle(at: vec2f) -> f32 {
 // What has happened to each place of a repeating surface follows from this. Another number is another station.
 const SEED = 2026.;
 
-// Four numbers from 0 to 1 for a `cell`, for the price of one.
-fn seeded(cell: vec2f) -> vec4f {
-  return fract(scramble(cell + SEED) * vec4f(.9999, 57.31, 911.7, 7919.3));
-}
-
-fn scramble(cell: vec2f) -> f32 {
-  return stationScramble_0(cell);
-}
-
 // Share of the sun that the clouds of 2126 let through as they drift over.
 fn cloud_shade(position: vec3f) -> f32 {
   if (frame.is_future == 0) {
@@ -342,7 +310,7 @@ fn leaving(s: Surface, light: Lit) -> vec3f {
 // spread over the picture through all that is filtered.
 fn seen_surface(color: vec3f, s: Surface, clip: vec4f) -> vec4f {
   const BRIGHTEST_HIGHLIGHT = 128.;
-  return vec4f(min(color, vec3f(BRIGHTEST_HIGHLIGHT)), pack_color(s.color * (1 - s.metalness), clip.xy));
+  return vec4f(min(color, vec3f(BRIGHTEST_HIGHLIGHT)), stationPackDiffuse_0(s.color * (1 - s.metalness), clip.xy, frame.time));
 }
 
 // How much of the sun gets past the relief of the surface that is being shaded.

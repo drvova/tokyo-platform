@@ -87,7 +87,7 @@ fn place_at(uv: vec2f, varies: Variation, dx: vec2f, dy: vec2f) -> Place {
   if (finish.cells.x > 0) {
     let grid = uv * finish.cells;
     let cell = floor(grid);
-    let random = seeded(cell);
+    let random = stationSeeded_0(cell);
     let column = floor(random.x * finish.cells.x);
     let turn = sign(random.yz - .5);
     let own = (vec2f(column, cell.y) + (grid - cell - .5) * turn + .5) / finish.cells;

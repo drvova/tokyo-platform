@@ -43,11 +43,11 @@ bounces_init :: proc(b: ^Bounces) {
 		texture_entry(4, ._3D),
 	})
 	b.gather = create_pipeline(
-		POST_SHADER + #load("facing.wgsl", string) + #load("generated/bounces.wgsl", string) + #load("bounces.wgsl", string),
+		POST_SHADER + #load("generated/bounces.wgsl", string) + #load("bounces.wgsl", string),
 		{r.frame_layout, b.layout}, {}, SCENE_FORMAT, false, "gather",
 	)
 	b.relight = create_pipeline(
-		POST_SHADER + #load("facing.wgsl", string) + #load("relight.wgsl", string),
+		POST_SHADER + #load("relight.wgsl", string),
 		{r.frame_layout, r.post.antialias_layout}, {}, SCENE_FORMAT, false,
 	)
 	for &texture, era in b.cubes {

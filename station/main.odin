@@ -187,6 +187,11 @@ open :: proc() {
 	if viewport := web.get(web.global, "visualViewport"); viewport != nil {
 		web.listen(viewport, "resize", on_resize)
 	}
+	// WebGPU already primed its temporal history in rehearse. Start WebGL on
+	// the same jitter sample with a previous frame at the initial camera.
+	if s.webgl {
+		draw(0)
+	}
 	frame(web.now())
 	show_progress(100)
 	s.is_ready = true
@@ -205,7 +210,6 @@ fit_window :: proc() {
 		fit := screen.fit({width, height}, web.get_number(web.global, "devicePixelRatio"), chosen_ratio(), s.is_phone)
 		s.fov = fit.fov
 		render.webgl_fit(fit)
-		web.call(web.global, "resizeWebGL", f64(fit.size.x), f64(fit.size.y), s.fov)
 		return
 	}
 	s.fov = render.fit_window(width, height, web.get_number(web.global, "devicePixelRatio"), chosen_ratio())
@@ -226,18 +230,11 @@ frame :: proc(now: f64) {
 			goods.drink = o.carried.?.drink
 		}
 		show(ui.display(t.time, t.age, t.future, goods))
-		if s.webgl {
-			walk(dt)
-			render.walk_to({f32(o.x), f32(o.y), f32(o.z)}, f32(dt))
-			render.set_eclipse(f32(t.seconds), f32(t.night), f32(t.disk), f32(t.impact_z))
-			render.webgl_pose({o.camera_x, o.camera_y + o.shake_y, o.camera_z},
-			                  o.camera_yaw + o.shake_yaw, o.camera_pitch + o.shake_pitch, o.camera_roll + o.shake_roll, t.age)
-			web.call(web.global, "drawWebGL", o.camera_x, o.camera_y + o.shake_y, o.camera_z,
-			         o.camera_yaw + o.shake_yaw, o.camera_pitch + o.shake_pitch, o.camera_roll + o.shake_roll,
-			         model.TRAIN_X, t.nose, t.age, t.night, t.time, s.mirrors, t.seconds, t.disk, t.impact_z, o.motion)
-		} else {
+		if !s.webgl {
 			render.perf_begin(now)
-			draw(dt)
+		}
+		draw(dt)
+		if !s.webgl {
 			render.perf_end(now, used_memory(), t.age >= .5)
 		}
 	}
@@ -251,8 +248,15 @@ draw :: proc(dt: f64) {
 	walk(dt)
 	t, o := &s.world.timeline, &s.world.output
 	render.set_eclipse(f32(t.seconds), f32(t.night), f32(t.disk), f32(t.impact_z))
-	render.use_mirrors(s.mirrors)
 	render.walk_to({f32(o.x), f32(o.y), f32(o.z)}, f32(dt))
+	if s.webgl {
+		camera := render.webgl_pose({o.camera_x, o.camera_y + o.shake_y, o.camera_z},
+		                            o.camera_yaw + o.shake_yaw, o.camera_pitch + o.shake_pitch, o.camera_roll + o.shake_roll, t.age)
+		web.call(web.global, "drawWebGL", o.camera_x, o.camera_y + o.shake_y, o.camera_z, camera[:],
+		         model.TRAIN_X, t.nose, t.age, t.night, t.time, s.mirrors, t.seconds, t.disk, t.impact_z, o.motion)
+		return
+	}
+	render.use_mirrors(s.mirrors)
 	render.draw_frame(
 		f32(o.camera_x),
 		f32(o.camera_y + o.shake_y),

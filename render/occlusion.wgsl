@@ -1,7 +1,5 @@
 // Ambient occlusion at half resolution, with the distance it was found at.
 
-const RAYS = 18;
-
 @fragment
 fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let size = ceil(frame.viewport / 2);
@@ -16,16 +14,9 @@ fn openness(place: vec2f, p: vec3f, pixel: vec2f) -> f32 {
   if (-p.z > 40) {
     return 1;
   }
-  let normal = facing(place, p);
+  let normal = stationViewNormal_0(place, p, frame.viewport, post.half_extent);
 
-  let turn = pixel_noise(pixel) * 6.283;
-  var direction = vec2f(cos(turn), sin(turn));
-  var blocked = 0.;
-  for (var i = 0; i < RAYS; i++) {
-    let offset = stationRay_0(direction, f32(i), frame.viewport.y, -p.z);
-    blocked += stationBlock_0(normal, towards(p, place, offset));
-    direction = stationTurn_0(direction);
-  }
+  let blocked = stationBlocked_0(place, p, normal, stationPixelNoise_0(pixel), frame.viewport, post.half_extent);
   let position = (post.camera * vec4f(p, 1)).xyz;
   // Splats are seen with their own shade, and their depth is rough.
   let is_splat = all(position > frame.splats_low) && all(position < frame.splats_high);

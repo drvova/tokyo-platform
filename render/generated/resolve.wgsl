@@ -1,3 +1,9 @@
+fn stationTowards_0( uv_1 : vec2<f32>,  offset_1 : vec2<f32>,  p_0 : vec3<f32>,  extent_0 : vec2<f32>,  halfView_0 : vec2<f32>) -> vec3<f32>
+{
+    var _S2 : vec2<f32> = vec2<f32>(2.0f);
+    return vec3<f32>((uv_1 * _S2 - vec2<f32>(1.0f) + offset_1 * _S2 / extent_0) * halfView_0, -1.0f) * vec3<f32>(resolveDepth_0(uv_1, offset_1)) - p_0;
+}
+
 fn stationFacing_0( left_0 : vec3<f32>,  right_0 : vec3<f32>,  above_0 : vec3<f32>,  below_0 : vec3<f32>) -> vec3<f32>
 {
     var across_0 : vec3<f32>;
@@ -22,10 +28,15 @@ fn stationFacing_0( left_0 : vec3<f32>,  right_0 : vec3<f32>,  above_0 : vec3<f3
     return n_0 * vec3<f32>(inverseSqrt(max(dot(n_0, n_0), 9.99999968265522539e-21f)));
 }
 
+fn stationViewNormal_0( uv_2 : vec2<f32>,  p_1 : vec3<f32>,  extent_1 : vec2<f32>,  halfView_1 : vec2<f32>) -> vec3<f32>
+{
+    return stationFacing_0(- stationTowards_0(uv_2, vec2<f32>(-1.0f, 0.0f), p_1, extent_1, halfView_1), stationTowards_0(uv_2, vec2<f32>(1.0f, 0.0f), p_1, extent_1, halfView_1), stationTowards_0(uv_2, vec2<f32>(0.0f, 1.0f), p_1, extent_1, halfView_1), - stationTowards_0(uv_2, vec2<f32>(0.0f, -1.0f), p_1, extent_1, halfView_1));
+}
+
 fn stationRay_0( direction_0 : vec2<f32>,  tap_0 : f32,  height_0 : f32,  distance_0 : f32) -> vec2<f32>
 {
-    var _S1 : f32 = tap_0 + 0.5f;
-    return round(direction_0 * vec2<f32>((1.5f + min(128.0f, 0.37999999523162842f * height_0 / distance_0) / 324.0f * _S1 * _S1)));
+    var _S3 : f32 = tap_0 + 0.5f;
+    return round(direction_0 * vec2<f32>((1.5f + min(128.0f, 0.37999999523162842f * height_0 / distance_0) / 324.0f * _S3 * _S3)));
 }
 
 fn stationBlock_0( n_1 : vec3<f32>,  v_0 : vec3<f32>) -> f32
@@ -36,69 +47,56 @@ fn stationBlock_0( n_1 : vec3<f32>,  v_0 : vec3<f32>) -> f32
 
 fn stationTurn_0( d_0 : vec2<f32>) -> vec2<f32>
 {
-    var _S2 : f32 = d_0.x;
-    var _S3 : f32 = d_0.y;
-    return vec2<f32>(-0.73737001419067383f * _S2 + 0.67549002170562744f * _S3, -0.67549002170562744f * _S2 - 0.73737001419067383f * _S3);
+    var _S4 : f32 = d_0.x;
+    var _S5 : f32 = d_0.y;
+    return vec2<f32>(-0.73737001419067383f * _S4 + 0.67549002170562744f * _S5, -0.67549002170562744f * _S4 - 0.73737001419067383f * _S5);
 }
 
-fn stationCompress_0( color_0 : vec3<f32>) -> vec3<f32>
+fn stationBlocked_0( uv_3 : vec2<f32>,  p_2 : vec3<f32>,  n_2 : vec3<f32>,  noise_0 : f32,  extent_2 : vec2<f32>,  halfView_2 : vec2<f32>) -> f32
 {
-    var c_0 : vec3<f32> = color_0 / vec3<f32>((1.0f + max(dot(color_0, vec3<f32>(0.2125999927520752f, 0.71520000696182251f, 0.072200000286102295f)), 0.0f)));
-    var _S4 : f32 = c_0.z;
-    var orange_0 : f32 = c_0.x - _S4;
-    var middle_0 : f32 = _S4 + orange_0 * 0.5f;
-    var green_0 : f32 = c_0.y - middle_0;
-    return vec3<f32>(middle_0 + green_0 * 0.5f, orange_0, green_0);
+    var _S6 : f32 = - p_2.z;
+    if((_S6 > 40.0f))
+    {
+        return 0.0f;
+    }
+    var turn_0 : f32 = noise_0 * 6.2829999923706055f;
+    var d_1 : vec2<f32> = vec2<f32>(cos(turn_0), sin(turn_0));
+    var i_0 : i32 = i32(0);
+    var blocked_0 : f32 = 0.0f;
+    loop
+    {
+        if((i_0 < i32(18)))
+        {
+        }
+        else
+        {
+            break;
+        }
+        var blocked_1 : f32 = blocked_0 + stationBlock_0(n_2, stationTowards_0(uv_3, stationRay_0(d_1, f32(i_0), extent_2.y, _S6), p_2, extent_2, halfView_2));
+        var _S7 : vec2<f32> = stationTurn_0(d_1);
+        var _S8 : i32 = i_0 + i32(1);
+        d_1 = _S7;
+        i_0 = _S8;
+        blocked_0 = blocked_1;
+    }
+    return blocked_0;
 }
 
-fn stationMotion_0( followed_0 : vec2<f32>,  jitter_1 : vec2<f32>,  before_0 : vec3<f32>) -> vec2<f32>
+fn stationOpen_0( blocked_2 : f32,  soften_0 : f32) -> f32
 {
-    var _S5 : vec2<f32> = vec2<f32>(0.5f);
-    return followed_0 - jitter_1 * _S5 - (before_0.xy / vec2<f32>(max(before_0.z, 9.9999997473787516e-05f)) * _S5 + _S5);
+    return mix(clamp(1.0f - blocked_2 * 0.12800000607967377f, 0.34000000357627869f, 1.0f), 1.0f, soften_0);
 }
 
-fn stationCubic_0( f_0 : f32) -> vec4<f32>
+fn stationOccluded_0( color_0 : vec3<f32>,  found_0 : f32,  bounced_0 : bool) -> vec3<f32>
 {
-    var _S6 : f32 = f_0 * f_0;
-    var _S7 : f32 = _S6 * f_0;
-    var _S8 : f32 = _S7 * 0.5f;
-    var a_0 : f32 = _S6 - _S8 - f_0 * 0.5f;
-    var b_0 : f32 = _S7 * 1.5f - _S6 * 2.5f + 1.0f;
-    var d_1 : f32 = _S8 - _S6 * 0.5f;
-    return vec4<f32>(a_0, b_0, 1.0f - a_0 - b_0 - d_1, d_1);
-}
-
-fn stationExpand_0( c_1 : vec3<f32>) -> vec3<f32>
-{
-    var _S9 : f32 = c_1.z;
-    var middle_1 : f32 = c_1.x - _S9 * 0.5f;
-    var _S10 : f32 = c_1.y;
-    var blue_0 : f32 = middle_1 - _S10 * 0.5f;
-    var _S11 : vec3<f32> = max(vec3<f32>(blue_0 + _S10, _S9 + middle_1, blue_0), vec3<f32>(0.0f));
-    return _S11 / vec3<f32>(max(1.0f - dot(_S11, vec3<f32>(0.2125999927520752f, 0.71520000696182251f, 0.072200000286102295f)), 0.0010000000474974513f));
-}
-
-fn stationTemporal_0( color_1 : vec3<f32>,  history_0 : vec3<f32>,  mean_0 : vec3<f32>,  squares_0 : vec3<f32>,  motionPixels_0 : vec2<f32>) -> vec3<f32>
-{
-    var spread_0 : vec3<f32> = sqrt(max(squares_0 - mean_0 * mean_0, vec3<f32>(0.0f))) * vec3<f32>(1.25f);
-    return stationExpand_0(mix(clamp(stationCompress_0(history_0), mean_0 - spread_0, mean_0 + spread_0), stationCompress_0(color_1), vec3<f32>(mix(0.079999998211860657f, 0.2199999988079071f, saturate(length(motionPixels_0) * 0.25f)))));
-}
-
-fn stationOpen_0( blocked_0 : f32,  soften_0 : f32) -> f32
-{
-    return mix(clamp(1.0f - blocked_0 * 0.12800000607967377f, 0.34000000357627869f, 1.0f), 1.0f, soften_0);
-}
-
-fn stationOccluded_0( color_2 : vec3<f32>,  found_0 : f32,  bounced_0 : bool) -> vec3<f32>
-{
-    var _S12 : f32;
+    var _S9 : f32;
     if(bounced_0)
     {
-        _S12 = 0.75f;
+        _S9 = 0.75f;
     }
     else
     {
-        _S12 = 0.0f;
+        _S9 = 0.0f;
     }
-    return color_2 * vec3<f32>(mix(mix(found_0, 1.0f, _S12), 1.0f, smoothstep(0.34999999403953552f, 1.0f, dot(color_2, vec3<f32>(0.33000001311302185f)))));
+    return color_0 * vec3<f32>(mix(mix(found_0, 1.0f, _S9), 1.0f, smoothstep(0.34999999403953552f, 1.0f, dot(color_0, vec3<f32>(0.33000001311302185f)))));
 }

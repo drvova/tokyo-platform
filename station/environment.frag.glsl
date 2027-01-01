@@ -76,16 +76,10 @@ vec3 skyColor(vec3 ray){
   return sky;
 }
 
-vec4 seeded(vec2 cell){
-  return fract(stationScramble_0(cell+2026.)*vec4(.9999,57.31,911.7,7919.3));
-}
 vec2 sculptAt(vec2 grid,vec2 dx,vec2 dy){
-  vec4 own=seeded(floor(grid));
-  float pick=floor(own.x*16.);
-  vec2 corner=vec2(mod(pick,4.),floor(pick/4.));
-  vec2 turn=sign(own.yz-.5);
-  vec2 at=(corner+(fract(grid)-.5)*turn+.5)*.25;
-  return textureGrad(tiles,at,dx*turn*.25,dy*turn*.25).rg*vec2(mix(.94,1.,own.w),1);
+  vec4 own=stationSeeded_0(floor(grid));
+  vec4 atlas=stationTileUV_0(grid,own);
+  return textureGrad(tiles,atlas.xy,dx*atlas.zw,dy*atlas.zw).rg*vec2(mix(.94,1.,own.w),1);
 }
 float heightAt(vec2 uv,vec2 dx,vec2 dy,float layer,int channel,vec4 shifts,float share){
   float a=0.,b=0.;
@@ -107,7 +101,7 @@ float scanned(vec3 varies,inout vec3 color,inout vec3 n,inout float roughness){
   vec3 up=flatFace?vec3(0,0,1):vec3(0,1,0);
   vec2 uv=vec2(dot(at,right),dot(at,up))/1.4;
   vec2 dx=dFdx(uv),dy=dFdy(uv);
-  vec4 shifts=vec4(seeded(vec2(varies.x,scan)).xy,seeded(vec2(varies.x+1.,scan)).xy);
+  vec4 shifts=vec4(stationSeeded_0(vec2(varies.x,scan)).xy,stationSeeded_0(vec2(varies.x+1.,scan)).xy);
   float share=varies.y;
   float kind=summer&&scan>=107.&&scan<=108.?scan+2.:scan;
   float layer=floor((kind-1.)*.5);
@@ -200,8 +194,8 @@ void main(){
     vec2 tilt=stationTileSlope_0(heights,reach,span);
     float grout=stationGrout_0(grid,abs(gx)+abs(gy));
     vec2 cell=floor(grid);
-    float variation=fract(fract(dot(cell,vec2(.06711,.5306)))*52.982);
-    vec2 castFrom=fract(stationScramble_0(cell+2026.)*vec2(911.7,7919.3));
+    float variation=stationTileVariation_0(cell);
+    vec2 castFrom=stationSeeded_0(cell).zw;
     bool farPlatform=world.x< -8.35;
     float repeatSize=farPlatform?2.94:(tile==1?3.54:2.32);
     vec2 ground=vec2(world.x+(farPlatform?12.075:0.),-world.z)/repeatSize;
@@ -216,7 +210,6 @@ void main(){
     float scuffs=texture(marks,world.xz*.126).r;
     vec4 base=textureGrad(picture,uv,dx,dy);
     color=tint.rgb*base.rgb;
-    if(tile==2&&!farPlatform)color*=2.35;
     float rough=compressedTerrain?base.a:textureGrad(roughMap,uv,dx,dy).g;
     vec4 paving=stationPaving_0(color,roughness*rough,hit.x,variation,grout,pits,dirt,scuffs,sculpt);
     color=paving.rgb;
@@ -322,6 +315,11 @@ void main(){
   vec3 radiance=mix(fogColor+glow*air.w,lit,air.xyz);
   if(transparent){
     vec4 pane=stationGlass_0(radiance,shine*(1.-.8*inside),tex.a*tint.a,roughness,dot(n,-ray));
+    diffuse=vec4(0);
     pixel=vec4(encode(pane.rgb),pane.a);
-  }else pixel=vec4(encode(min(radiance,vec3(128))),1);
+  }else{
+    vec2 at=vec2(gl_FragCoord.x,viewport.y-gl_FragCoord.y);
+    float code=linearFrames&&!reflectionPass?stationPackDiffuse_0(diffuse.rgb,at,time):1.;
+    pixel=vec4(encode(min(radiance,vec3(128))),code);
+  }
 }

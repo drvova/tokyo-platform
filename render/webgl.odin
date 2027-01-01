@@ -135,8 +135,8 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 	pending, on_ready, on_failure = 2 * len(Era) + 2, ready, failed
 	web.call(web.global, "stationProjection", slice.reinterpret([]f32, jitters[:]), f64(NEAR), f64(FAR))
 	if web.ask_bool(web.global, "stationBPTC") {
-		// Two terrain arrays followed by the platform and edge color/normal pairs.
-		@(static, rodata) maps := [?]Asset{.Asphalt, .Mud, .Moss, .Rust, .Concrete, .Concrete_Normal, .Worn_Concrete, .Worn_Concrete_Normal}
+		// Two terrain arrays followed by the platform and edge color/normal pairs, then the dust mask.
+		@(static, rodata) maps := [?]Asset{.Asphalt, .Mud, .Moss, .Rust, .Concrete, .Concrete_Normal, .Worn_Concrete, .Worn_Concrete_Normal, .Marks}
 		pending += len(maps)
 		for asset, layer in maps {
 			web.load(asset_names[asset], rawptr(uintptr(layer)), proc(data: rawptr, file: web.Value) {
@@ -256,6 +256,8 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 webgl_fit :: proc(fit: screen.Fit) {
 	r.target.size = linalg.array_cast(fit.size, f32)
 	r.fov = f32(fit.fov * math.PI / 180)
+	projection := projection_matrix(r.fov, r.target.size.x / r.target.size.y, NEAR, FAR)
+	web.call(web.global, "resizeWebGL", f64(fit.size.x), f64(fit.size.y), f64(projection[0, 0]), f64(projection[1, 1]))
 }
 
 @(private)
@@ -290,7 +292,8 @@ webgl_avatar :: proc(a: ^Avatar, images: web.Value) {
 	}
 }
 
-webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age: f64) {
+webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age: f64) -> [16]f32 {
+	camera := view_matrix(linalg.array_cast(eye, f32), f32(yaw), f32(pitch), f32(roll))
 	if age >= .5 {
 		view := cull.View{eye = linalg.array_cast(eye, f32), tolerance = 2 * math.tan(r.fov / 2) / r.target.size.y, floor = min(f32)}
 		for plants, i in webgl_plants {
@@ -304,7 +307,7 @@ webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age: f64) {
 	web.call(gl, "begin", f64(a.pose.opacity), slice.reinterpret([]f32, projection[:]),
 	         frame.avatar_key[:], f64(frame.avatar_fill), r.feet[:], r.wake[:], frame.eyes[:], frame.neck[:])
 	if a.model == nil {
-		return
+		return transmute([16]f32)camera
 	}
 	numbers := make([]Toon, len(a.model.materials), context.temp_allocator)
 	for m, i in a.model.materials {
@@ -312,8 +315,9 @@ webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age: f64) {
 	}
 	web.call(gl, "toons", slice.reinterpret([]f32, numbers))
 	if sleeves_seen(a) {
-		sleeves_move(a, view_matrix(linalg.array_cast(eye, f32), f32(yaw), f32(pitch), f32(roll)))
+		sleeves_move(a, camera)
 	} else if a.pose.opacity > 0 && !a.is_sleeves {
 		web.call(gl, "pose", 0.0, slice.reinterpret([]f32, a.pose.joints))
 	}
+	return transmute([16]f32)camera
 }

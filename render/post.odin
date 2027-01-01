@@ -148,9 +148,9 @@ post_init :: proc(p: ^Post) {
 	})
 	p.fade_layout = bind_group_layout({uniform_entry(0), depth_texture_entry(1), texture_entry(2, ._2D)})
 
-	OCCLUSION :: POST_SHADER + #load("facing.wgsl", string) + #load("occlusion.wgsl", string)
+	OCCLUSION :: POST_SHADER + #load("occlusion.wgsl", string)
 	SHAFTS :: POST_SHADER + #load("shafts.wgsl", string)
-	ANTIALIAS :: POST_SHADER + #load("antialias.wgsl", string)
+	ANTIALIAS :: POST_SHADER + #load("generated/temporal.wgsl", string) + #load("antialias.wgsl", string)
 	BLOOM :: #load("generated/bloom.wgsl", string) + #load("bloom.wgsl", string)
 	FILM :: POST_SHADER + #load("generated/film.wgsl", string) + #load("film.wgsl", string)
 	CROSSING :: POST_SHADER + #load("crossing.wgsl", string)

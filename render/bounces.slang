@@ -74,11 +74,16 @@ float2 stationRecall(float code) {
     return float2((exp2((bin+.5)/24)-1)/8,code-bin*8);
 }
 
+// Reject reprojected samples on a different surface. Age zero starts a new sequence.
+float stationBounceAge(float2 known,float depth) {
+    return abs(known.x-depth)<.04+depth*.06?min(known.y+1,7.):0;
+}
+
 [shader("fragment")]
 float4 bouncesFragment(float3 p:TEXCOORD0,float3 toward:TEXCOORD1,float3 start:TEXCOORD2,
                        float3 dir:TEXCOORD3,float3 face:TEXCOORD4,float offset:TEXCOORD5,
                        float2 trainRange:TEXCOORD6,float2 history:TEXCOORD7):SV_Target {
     float2 known=stationRecall(history.x);
-    float age=abs(known.x-history.y)<.04+history.y*.06?min(known.y+1,7.):0;
+    float age=stationBounceAge(known,history.y);
     return float4(stationFollow(p,toward,start,dir,face,offset,projection,trainRange,gain),stationRemember(-p.z,age));
 }

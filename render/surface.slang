@@ -10,6 +10,20 @@ float compareShadow(float2 uv,float z) { return depthMap.SampleCmpLevelZero(dept
 
 #include "normal.slang"
 
+// All material passes derive their choices from the same station and cell.
+float4 stationSeeded(float2 cell) {
+    return frac(stationScramble(cell+2026.)*float4(.9999,57.31,911.7,7919.3));
+}
+float stationTileVariation(float2 cell) {
+    return frac(frac(dot(cell,float2(.06711,.5306)))*52.982);
+}
+// Atlas coordinates and signed gradient scale for one of sixteen mirrored tiles.
+float4 stationTileUV(float2 grid,float4 own) {
+    float pick=floor(own.x*16);
+    float2 corner=float2(pick-4*floor(pick*.25),floor(pick*.25));
+    float2 turn=sign(own.yz-.5);
+    return float4(corner+((frac(grid)-.5)*turn+.5),turn)*.25;
+}
 float stationGrout(float2 grid,float2 footprint) {
     float2 blur=min(footprint,.28)*.5;
     float2 gap=.5-abs(frac(grid)-.5);
@@ -200,6 +214,7 @@ cbuffer SurfaceView {
     float slides;
     float opacity;
 };
+Texture2D<float2> tileMap;
 Texture2D<float4> soilMap;
 TextureCube<float4> environmentMap;
 SamplerState environmentSampler;
@@ -218,8 +233,15 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
     float visibility=stationShadow(clip,n,sunRows[0].xyz,sunRows[1].xyz,sunRows[2].xyz,depthSize,s.position.xy,-1.);
     if(s.finish.w>=2)visibility*=stationCloud(s.world,sunDirection.xyz,time);
     float grout=stationGrout(s.uv,fwidth(s.uv));
+    float2 sculpt=float2(1);
+    if(s.finish.w>0&&s.finish.w<2){
+        float4 own=stationSeeded(floor(s.uv));
+        float4 atlas=stationTileUV(s.uv,own);
+        sculpt=tileMap.SampleGrad(environmentSampler,atlas.xy,ddx(s.uv)*atlas.zw,ddy(s.uv)*atlas.zw);
+        sculpt.x*=lerp(.94,1.,own.w);
+    }
     float4 surface=s.finish.w>0?
-        stationPaving(s.albedo,s.finish.x,s.world.x,s.wear.w,grout,s.wear.x,s.wear.y,s.wear.z,float2(1,1)):
+        stationPaving(s.albedo,s.finish.x,s.world.x,stationTileVariation(floor(s.uv)),grout,s.wear.x,s.wear.y,s.wear.z,sculpt):
         stationPaint(s.albedo,s.finish.x,s.finish.y,s.world.y,s.wear.x,s.wear.y,s.wear.z,s.finish.x);
     if(s.finish.w==0&&s.finish.z>0){
         float scan=s.finish.z;

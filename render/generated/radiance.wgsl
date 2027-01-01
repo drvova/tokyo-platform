@@ -34,7 +34,7 @@ fn stationRough_0( rough_0 : f32,  curvature_0 : vec3<f32>,  dx_0 : vec3<f32>,  
     return sqrt(sqrt(min(pow(min(max(rough_0, 0.045000001788139343f) + max(curvature_0.x, max(curvature_0.y, curvature_0.z)), 1.0f), 4.0f) + min(0.5f * (dot(dx_0, dx_0) + dot(dy_0, dy_0)), 0.18000000715255737f), 1.0f)));
 }
 
-fn stationBounceRay_0( normal_1 : vec3<f32>,  seed_0 : vec2<f32>,  number_0 : f32) -> vec3<f32>
+fn stationBounceRay_0( normal_1 : vec3<f32>,  seed_0 : vec2<f32>,  number_0 : f32) -> vec4<f32>
 {
     var _S8 : vec3<f32>;
     if(((abs(normal_1.y)) > 0.69999998807907104f))
@@ -47,39 +47,40 @@ fn stationBounceRay_0( normal_1 : vec3<f32>,  seed_0 : vec2<f32>,  number_0 : f3
     }
     var across_1 : vec3<f32> = normalize(cross(normal_1, _S8));
     var sampleUV_0 : vec2<f32> = fract(seed_0 + vec2<f32>(number_0) * vec2<f32>(0.75487768650054932f, 0.56984031200408936f));
-    var turn_1 : f32 = sampleUV_0.y * 6.2831854820251465f;
-    var _S9 : f32 = sampleUV_0.x;
-    return vec3<f32>(sqrt(_S9)) * (across_1 * vec3<f32>(cos(turn_1)) + cross(normal_1, across_1) * vec3<f32>(sin(turn_1))) + normal_1 * vec3<f32>(sqrt(1.0f - _S9));
+    var _S9 : f32 = sampleUV_0.y;
+    var turn_1 : f32 = _S9 * 6.2831854820251465f;
+    var _S10 : f32 = sampleUV_0.x;
+    return vec4<f32>(vec3<f32>(sqrt(_S10)) * (across_1 * vec3<f32>(cos(turn_1)) + cross(normal_1, across_1) * vec3<f32>(sin(turn_1))) + normal_1 * vec3<f32>(sqrt(1.0f - _S10)), fract(_S10 * 7.130000114440918f + _S9));
 }
 
 fn stationEntered_0( direction_0 : vec3<f32>) -> vec3<f32>
 {
     var size_0 : vec3<f32> = abs(direction_0);
-    var _S10 : f32 = size_0.x;
-    var _S11 : f32 = size_0.y;
-    var _S12 : bool;
-    if((_S10 > _S11))
+    var _S11 : f32 = size_0.x;
+    var _S12 : f32 = size_0.y;
+    var _S13 : bool;
+    if((_S11 > _S12))
     {
-        _S12 = (_S10 > (size_0.z));
+        _S13 = (_S11 > (size_0.z));
     }
     else
     {
-        _S12 = false;
+        _S13 = false;
     }
-    if(_S12)
+    if(_S13)
     {
         return vec3<f32>(f32(- (i32(sign((direction_0.x))))), 0.0f, 0.0f);
     }
-    var _S13 : vec3<f32>;
-    if((_S11 > (size_0.z)))
+    var _S14 : vec3<f32>;
+    if((_S12 > (size_0.z)))
     {
-        _S13 = vec3<f32>(0.0f, f32(- (i32(sign((direction_0.y))))), 0.0f);
+        _S14 = vec3<f32>(0.0f, f32(- (i32(sign((direction_0.y))))), 0.0f);
     }
     else
     {
-        _S13 = vec3<f32>(0.0f, 0.0f, f32(- (i32(sign((direction_0.z))))));
+        _S14 = vec3<f32>(0.0f, 0.0f, f32(- (i32(sign((direction_0.z))))));
     }
-    return _S13;
+    return _S14;
 }
 
 fn stationGGX_0( n_1 : vec3<f32>,  x_0 : f32,  phi_0 : f32,  a2_0 : f32) -> vec4<f32>
@@ -94,11 +95,11 @@ fn stationGGX_0( n_1 : vec3<f32>,  x_0 : f32,  phi_0 : f32,  a2_0 : f32) -> vec4
         up_0 = vec3<f32>(1.0f, 0.0f, 0.0f);
     }
     var tangent_0 : vec3<f32> = normalize(cross(up_0, n_1));
-    var _S14 : f32 = 1.0f - x_0;
-    var _S15 : f32 = a2_0 * x_0;
-    var q_0 : f32 = 1.0f / (_S14 + _S15);
-    var nl_0 : f32 = (_S14 - _S15) * q_0;
-    return vec4<f32>(n_1 * vec3<f32>(nl_0) + (tangent_0 * vec3<f32>(cos(phi_0)) + cross(n_1, tangent_0) * vec3<f32>(sin(phi_0))) * vec3<f32>((2.0f * sqrt(_S15 * _S14) * q_0)), max(0.0f, nl_0));
+    var _S15 : f32 = 1.0f - x_0;
+    var _S16 : f32 = a2_0 * x_0;
+    var q_0 : f32 = 1.0f / (_S15 + _S16);
+    var nl_0 : f32 = (_S15 - _S16) * q_0;
+    return vec4<f32>(n_1 * vec3<f32>(nl_0) + (tangent_0 * vec3<f32>(cos(phi_0)) + cross(n_1, tangent_0) * vec3<f32>(sin(phi_0))) * vec3<f32>((2.0f * sqrt(_S16 * _S15) * q_0)), max(0.0f, nl_0));
 }
 
 fn stationFilterLevel_0( x_1 : f32,  a2_1 : f32,  size_1 : f32,  samples_0 : f32) -> f32
@@ -124,23 +125,45 @@ fn stationSpecularOpen_0( here_0 : f32,  there_0 : f32,  rough_1 : f32) -> f32
 
 fn stationMultiple_0( f0_0 : vec3<f32>,  dfg_0 : vec2<f32>) -> vec3<f32>
 {
-    var _S16 : f32 = dfg_0.x;
-    var _S17 : f32 = dfg_0.y;
-    var _S18 : vec3<f32> = vec3<f32>(1.0f);
-    var average_0 : vec3<f32> = f0_0 + (_S18 - f0_0) * vec3<f32>(0.04761900007724762f);
-    var _S19 : vec3<f32> = vec3<f32>((1.0f - (_S16 + _S17)));
-    return (f0_0 * vec3<f32>(_S16) + vec3<f32>(_S17)) * average_0 / (_S18 - _S19 * average_0) * _S19;
+    var _S17 : f32 = dfg_0.x;
+    var _S18 : f32 = dfg_0.y;
+    var _S19 : vec3<f32> = vec3<f32>(1.0f);
+    var average_0 : vec3<f32> = f0_0 + (_S19 - f0_0) * vec3<f32>(0.04761900007724762f);
+    var _S20 : vec3<f32> = vec3<f32>((1.0f - (_S17 + _S18)));
+    return (f0_0 * vec3<f32>(_S17) + vec3<f32>(_S18)) * average_0 / (_S19 - _S20 * average_0) * _S20;
 }
 
 fn stationIndirect_0( color_0 : vec3<f32>,  metal_0 : f32,  dfg_1 : vec2<f32>,  irradiance_0 : vec3<f32>,  reflection_0 : vec3<f32>,  above_0 : f32,  inside_1 : f32,  visibility_0 : f32) -> vec3<f32>
 {
     var dielectric_0 : vec3<f32> = vec3<f32>(0.039999999105930328f);
     var multiple_0 : vec3<f32> = stationMultiple_0(dielectric_0, dfg_1);
-    var _S20 : vec3<f32> = vec3<f32>(metal_0);
-    var _S21 : vec3<f32> = vec3<f32>(dfg_1.x);
-    var _S22 : vec3<f32> = vec3<f32>(dfg_1.y);
-    var _S23 : vec3<f32> = vec3<f32>(saturate(1.0f + 1.2999999523162842f * above_0));
-    return irradiance_0 * (color_0 * vec3<f32>((1.0f - metal_0)) * (vec3<f32>(1.0f) - (dielectric_0 * _S21 + _S22) - multiple_0) + mix(multiple_0, stationMultiple_0(color_0, dfg_1), _S20)) + reflection_0 * (mix(dielectric_0, color_0, _S20) * _S21 + _S22) * _S23 * _S23 * vec3<f32>((1.0f - 0.80000001192092896f * inside_1)) * vec3<f32>(visibility_0);
+    var _S21 : vec3<f32> = vec3<f32>(metal_0);
+    var _S22 : vec3<f32> = vec3<f32>(dfg_1.x);
+    var _S23 : vec3<f32> = vec3<f32>(dfg_1.y);
+    var _S24 : vec3<f32> = vec3<f32>(saturate(1.0f + 1.2999999523162842f * above_0));
+    return irradiance_0 * (color_0 * vec3<f32>((1.0f - metal_0)) * (vec3<f32>(1.0f) - (dielectric_0 * _S22 + _S23) - multiple_0) + mix(multiple_0, stationMultiple_0(color_0, dfg_1), _S21)) + reflection_0 * (mix(dielectric_0, color_0, _S21) * _S22 + _S23) * _S24 * _S24 * vec3<f32>((1.0f - 0.80000001192092896f * inside_1)) * vec3<f32>(visibility_0);
+}
+
+fn stationPixelNoise_0( pixel_0 : vec2<f32>) -> f32
+{
+    return fract(52.982917785644531f * fract(dot(pixel_0, vec2<f32>(0.067110560834407806f, 0.0058371499180793762f))));
+}
+
+fn stationPackDiffuse_0( color_1 : vec3<f32>,  pixel_1 : vec2<f32>,  seconds_0 : f32) -> f32
+{
+    const steps_0 : vec3<f32> = vec3<f32>(15.0f, 15.0f, 7.0f);
+    return dot(min(floor(sqrt(saturate(color_1)) * steps_0 + vec3<f32>(stationPixelNoise_0(pixel_1 + vec2<f32>((5.5882377624511719f * floor(fract(seconds_0) * 60.0f)))))), steps_0), vec3<f32>(128.0f, 8.0f, 1.0f));
+}
+
+fn stationUnpackDiffuse_0( code_0 : f32) -> vec3<f32>
+{
+    if((code_0 <= 1.0f))
+    {
+        return vec3<f32>(vec3<i32>(i32(0)));
+    }
+    var bits_0 : u32 = u32(code_0 + 0.5f);
+    var c_0 : vec3<f32> = vec3<f32>(f32((bits_0 >> (u32(7)))), f32((((bits_0 >> (u32(3)))) & (u32(15)))), f32((bits_0 & (u32(7))))) / vec3<f32>(15.0f, 15.0f, 7.0f);
+    return c_0 * c_0;
 }
 
 fn stationRelight_0( here_1 : vec3<f32>,  albedo_0 : vec3<f32>,  bounce_0 : vec3<f32>,  clear_0 : vec3<f32>,  night_0 : f32) -> vec3<f32>

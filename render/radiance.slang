@@ -46,17 +46,38 @@ float stationWeight(float nl,float nearness,float a2) {
     float d=a2+1+(a2-1)*nl;
     return nl*nearness*nearness*nearness/(d*d);
 }
-float3 stationBounceRay(float3 normal,float2 seed,float number) {
+// Direction and ray-march offset come from the same low-discrepancy sample.
+float4 stationBounceRay(float3 normal,float2 seed,float number) {
     float3 across=normalize(cross(normal,abs(normal.y)>.7?float3(1,0,0):float3(0,1,0)));
     float2 sampleUV=frac(seed+number*float2(.7548777,.5698403));
     float turn=sampleUV.y*6.28318530718;
-    return sqrt(sampleUV.x)*(across*cos(turn)+cross(normal,across)*sin(turn))+normal*sqrt(1-sampleUV.x);
+    float3 direction=sqrt(sampleUV.x)*(across*cos(turn)+cross(normal,across)*sin(turn))+normal*sqrt(1-sampleUV.x);
+    return float4(direction,frac(sampleUV.x*7.13+sampleUV.y));
 }
 float3 stationEntered(float3 direction) {
     float3 size=abs(direction);
     if(size.x>size.y&&size.x>size.z)return float3(-sign(direction.x),0,0);
     return size.y>size.z?float3(0,-sign(direction.y),0):float3(0,0,-sign(direction.z));
 }
+float stationPixelNoise(float2 pixel) {
+    return frac(52.9829189*frac(dot(pixel,float2(.06711056,.00583715))));
+}
+
+// Eleven bits of diffuse color fit exactly in the half-float scene alpha.
+// Reserve zero and one for surfaces that receive no additional bounced light.
+float stationPackDiffuse(float3 color,float2 pixel,float seconds) {
+    float3 steps=float3(15,15,7);
+    float noise=stationPixelNoise(pixel+5.588238*floor(frac(seconds)*60));
+    float3 c=floor(sqrt(saturate(color))*steps+noise);
+    return dot(min(c,steps),float3(128,8,1));
+}
+float3 stationUnpackDiffuse(float code) {
+    if(code<=1)return float3(0);
+    uint bits=uint(code+.5);
+    float3 c=float3(bits>>7,(bits>>3)&15,bits&7)/float3(15,15,7);
+    return c*c;
+}
+
 float3 stationRelight(float3 here,float3 albedo,float3 bounce,float3 clear,float night) {
     return max(here+albedo*bounce*clear*(1-.9*night),here*.2);
 }
@@ -74,7 +95,7 @@ Texture2D<float4> matcap;
 TextureCube<float4> radiance;
 SamplerState filtered;
 [shader("fragment")]
-float4 radianceFragment(LightInput s):SV_Target {
+float4 radianceFragment(LightInput s,float4 pixel:SV_Position,float seconds:TEXCOORD8):SV_Target {
     float3 n=normalize(s.normal),v=normalize(s.view);
     if(s.finish.w<0){
         float2 ball=stationScroll(stationBall(v,n),s.uv,0.,1.);
@@ -82,7 +103,7 @@ float4 radianceFragment(LightInput s):SV_Target {
           matcap.Sample(filtered,ball).rgb,s.reflection,0.,3.,0.,1.,0.),1);
     }
     float r=stationRough(s.finish.x,fwidth(n),ddx(n),ddy(n));
-    float3 ray=stationBounceRay(n,s.uv,s.finish.y);
+    float3 ray=stationBounceRay(n,s.uv,s.finish.y).xyz;
     float3 bounce=radiance.SampleLevel(filtered,ray,4).rgb*max(dot(stationEntered(ray),s.sun),0.);
     float a2=max(.0001,r*r*r*r);
     float4 sampleRay=stationGGX(n,s.uv.x,s.uv.y*6.28318530718,a2);
@@ -92,5 +113,6 @@ float4 radianceFragment(LightInput s):SV_Target {
     float weight=stationWeight(sampleRay.w,1.,a2);
     float open=stationSpecularOpen(s.irradiance.g,s.reflection.g,r);
     float3 light=stationIndirect(s.color,s.finish.y,s.finish.zw,s.irradiance,lerp(s.reflection,reflected,saturate(weight)),1.,0.,open);
-    return float4(stationRelight(light,s.color,bounce,1.,0.),1.);
+    float code=stationPackDiffuse(s.color*(1-s.finish.y),pixel.xy,seconds);
+    return float4(stationRelight(light,stationUnpackDiffuse(code),bounce,1.,0.),code);
 }

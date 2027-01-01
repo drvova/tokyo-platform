@@ -26,85 +26,49 @@ float3 stationOccluded(float3 color,float found,bool bounced) {
     return color*lerp(open,1.,smoothstep(.35,1.,dot(color,float3(.33))));
 }
 
-// Compress highlights before measuring the 3x3 neighborhood in luminance and two hues.
-float3 stationCompress(float3 color) {
-    float3 c=color/(1+max(dot(color,float3(.2126,.7152,.0722)),0.));
-    float orange=c.r-c.b;
-    float middle=c.b+orange*.5;
-    float green=c.g-middle;
-    return float3(middle+green*.5,orange,green);
-}
-float3 stationExpand(float3 c) {
-    float middle=c.x-c.z*.5;
-    float blue=middle-c.y*.5;
-    float3 color=max(float3(blue+c.y,c.z+middle,blue),0.);
-    return color/max(1-dot(color,float3(.2126,.7152,.0722)),.001);
-}
-float4 stationCubic(float f) {
-    float a=f*f-f*f*f*.5-f*.5;
-    float b=f*f*f*1.5-f*f*2.5+1;
-    float d=f*f*f*.5-f*f*.5;
-    return float4(a,b,1-a-b-d,d);
-}
-float2 stationMotion(float2 followed,float2 jitter,float3 before) {
-    return followed-jitter*.5-(before.xy/max(before.z,.0001)*.5+.5);
-}
-float3 stationTemporal(float3 color,float3 history,float3 mean,float3 squares,float2 motionPixels) {
-    float3 spread=sqrt(max(squares-mean*mean,0.))*1.25;
-    float3 past=clamp(stationCompress(history),mean-spread,mean+spread);
-    float share=lerp(.08,.22,saturate(length(motionPixels)*.25));
-    return stationExpand(lerp(past,stationCompress(color),share));
-}
-
-Texture2D<float4> currentColor,previousColor;
+Texture2D<float4> currentColor;
 Texture2D<float> distanceMap;
 SamplerState clamped;
 cbuffer ResolveFrame {
     float2 size;
     float2 halfExtent;
-    float2 jitter;
-    float4 previousRows[3];
-    bool first;
 };
-float3 towards(float2 uv,float2 offset,float3 p) {
-    float2 at=uv+offset/size;
-    float z=distanceMap.SampleLevel(clamped,at,0);
-    return float3((at*2-1)*halfExtent,-1)*z-p;
+// Resolve half-resolution ties in top-left texel space before offsetting.
+float resolveDepth(float2 uv,float2 offset) {
+    float2 texel=floor(float2(uv.x,1-uv.y)*size+.001)+float2(offset.x,-offset.y);
+    return distanceMap.Load(int3(int2(clamp(texel,0.,size-1)),0));
 }
-[shader("fragment")]
-float4 resolveFragment(float4 position:SV_Position):SV_Target {
-    float2 uv=position.xy/size;
-    float distance=distanceMap.SampleLevel(clamped,uv,0);
-    float3 p=float3((uv*2-1)*halfExtent,-1)*distance;
-    float3 n=stationFacing(-towards(uv,float2(-1,0),p),towards(uv,float2(1,0),p),
-                           towards(uv,float2(0,1),p),-towards(uv,float2(0,-1),p));
-    float turn=frac(52.9829189*frac(dot(position.xy,float2(.06711056,.00583715))))*6.283;
+float3 stationTowards(float2 uv,float2 offset,float3 p,float2 extent,float2 halfView) {
+    float z=resolveDepth(uv,offset);
+    return float3((uv*2-1+offset*2/extent)*halfView,-1)*z-p;
+}
+float3 stationViewNormal(float2 uv,float3 p,float2 extent,float2 halfView) {
+    return stationFacing(-stationTowards(uv,float2(-1,0),p,extent,halfView),
+                          stationTowards(uv,float2(1,0),p,extent,halfView),
+                          stationTowards(uv,float2(0,1),p,extent,halfView),
+                         -stationTowards(uv,float2(0,-1),p,extent,halfView));
+}
+float stationBlocked(float2 uv,float3 p,float3 n,float noise,float2 extent,float2 halfView) {
+    if(-p.z>40)return 0;
+    float turn=noise*6.283;
     float2 d=float2(cos(turn),sin(turn));
     float blocked=0;
     for(int i=0;i<18;i++){
-        blocked+=stationBlock(n,towards(uv,stationRay(d,i,size.y,distance),p));
+        float2 offset=stationRay(d,i,extent.y,-p.z);
+        blocked+=stationBlock(n,stationTowards(uv,offset,p,extent,halfView));
         d=stationTurn(d);
     }
-    float3 color=currentColor.SampleLevel(clamped,uv,0).rgb;
-    if(!first){
-        float3 mean=0,squares=0;
-        for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-            float3 c=stationCompress(currentColor.SampleLevel(clamped,uv+float2(x,y)/size,0).rgb);
-            mean+=c/9;
-            squares+=c*c/9;
-        }
-        float4 point=float4(p,1);
-        float3 before=float3(dot(previousRows[0],point),dot(previousRows[1],point),dot(previousRows[2],point));
-        float2 motion=stationMotion(uv,jitter,before);
-        float2 source=uv-motion;
-        if(all(source>0)&&all(source<1)&&before.z>.01){
-            float2 at=source*size-.5;
-            float4 wx=stationCubic(frac(at.x)),wy=stationCubic(frac(at.y));
-            float3 past=0;
-            for(int j=0;j<4;j++)for(int k=0;k<4;k++)
-                past+=previousColor.SampleLevel(clamped,(floor(at)+float2(k,j)-.5)/size,0).rgb*wx[k]*wy[j];
-            color=stationTemporal(color,max(past,0.),mean,squares,motion*size);
-        }
-    }
+    return blocked;
+}
+[shader("fragment")]
+float4 resolveFragment(float4 position:SV_Position):SV_Target {
+    float2 at=position.xy/size;
+    float2 uv=float2(at.x,1-at.y);
+    float distance=resolveDepth(uv,float2(0));
+    float3 p=float3((uv*2-1)*halfExtent,-1)*distance;
+    float3 n=stationViewNormal(uv,p,size,halfExtent);
+    float noise=frac(52.9829189*frac(dot(uv*size,float2(.06711056,.00583715))));
+    float blocked=stationBlocked(uv,p,n,noise,size,halfExtent);
+    float3 color=currentColor.SampleLevel(clamped,at,0).rgb;
     return float4(stationOccluded(color,stationOpen(blocked,step(40.,distance)),false),1);
 }
