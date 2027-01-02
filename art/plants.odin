@@ -66,10 +66,23 @@ broad_leaf :: proc(c: Canvas, rand: ^Random, is_ivy: bool) {
 	vein(c, 259, 450, 259, 21, 2, 0x4a582964)
 }
 
+// Thin cutout edges acquire different coverage on different Canvas implementations.
+// Bake the seeded atlases once so color mips, shadows and far cells share the same mask.
+bake_foliage :: proc(sprays: bool) -> Canvas {
+	picture := pictures[.Leaf_Sprays] if sprays else pictures[.Foliage]
+	c := new_canvas(picture.width, picture.height)
+	if sprays {
+		leaf_sprays(c)
+	} else {
+		foliage(c)
+	}
+	return c
+}
+
 // Four species at the same texel density. Veins and variations are baked
 // once; the actual leaves are bent along the midrib in model/overgrowth.odin.
 @(private)
-foliage :: proc(c: Canvas, _: ^Random) {
+foliage :: proc(c: Canvas) {
 	seed := Random(2618)
 	rand := &seed
 	broad_leaf(c, rand, true)
@@ -200,7 +213,7 @@ twig :: proc(s: Spray, x, y, angle, length: f64, rank: int) {
 // Sprays with visible petioles, bifurcating twigs and two-tone blades. The origin of
 // each is on the lower edge, where the 3D twig terminates.
 @(private)
-leaf_sprays :: proc(c: Canvas, _: ^Random) {
+leaf_sprays :: proc(c: Canvas) {
 	rand := Random(21621)
 	for hue, i in ([4]f64{85, 77, 97, 81}) {
 		save(c)

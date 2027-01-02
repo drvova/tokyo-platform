@@ -15,7 +15,3 @@ fn eclipsed(s: Surface, light: Lit) -> vec3f {
   return stationEclipse_0(s.position, s.normal, s.color, light.key, light.bounce,
     vec3f(frame.seconds, frame.disk, frame.crossing_z));
 }
-
-fn electricity(position: vec3f) -> vec3f {
-  return stationElectricity_0(position, vec3f(frame.seconds, frame.disk, frame.crossing_z));
-}

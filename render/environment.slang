@@ -93,6 +93,19 @@ float4 stationGrade(float3 color,float edge,bool summer) {
     return float4(max(tone,0.),luma);
 }
 
+float3 stationLeaving(float3 p,float3 n,float3 color,float3 key,float3 bounce,float3 emission,
+                      float3 eclipse,float4 air,float3 fog,float3 glow) {
+    float3 lit=stationEclipse(p,n,color,key,bounce,eclipse)+emission*stationElectricity(p,eclipse);
+    return lerp(fog+glow*air.w,lit,air.xyz);
+}
+
+// Return linear color and pre-tint luminance so both film paths use the same grain amplitude.
+float4 stationDevelop(float3 color,float3 glow,float3 air,float3 glare,bool summer,float night,
+                      float disk,float flash,float3 ray,float3 sun,float metered,float edge) {
+    color+=stationFilmLight(glow,air,glare,summer,night,disk,flash,ray,sun);
+    return stationGrade(color*metered,edge,summer);
+}
+
 // Standalone forward pass for renderers without the station's deferred effects.
 struct SurfaceInput {
     float3 path : TEXCOORD0;
@@ -141,8 +154,7 @@ float4 environmentFragment(SurfaceInput s) : SV_Target {
     float3 indirect=incoming+stationInside(p)*stationLamp(p,n,0.,s.lamp,lampEnd,lampColor.rgb,summer);
     float3 shine=stationLampShine(p,n,v,.04,.65,s.lamp,lampEnd,lampColor.rgb,summer);
     float3 lit=direct+indirect*s.albedo+shine*stationInside(p)+s.irradiance*lerp(1.,lampColor.w,stationLocalShine(p,.65));
-    lit=stationEclipse(p,n,s.albedo,direct,lit-direct,eclipse)+emission*stationElectricity(p,eclipse);
-    float3 color=lerp(s.fog.xyz+s.glow.xyz*air.w,lit,air.xyz);
+    float3 color=stationLeaving(p,n,s.albedo,direct,lit-direct,emission,eclipse,air,s.fog.xyz,s.glow.xyz);
     if(s.eye.w<0){
         float3 ray=normalize(s.path);
         float2 uv=stationPanorama(ray,s.sun,summer);
@@ -150,6 +162,7 @@ float4 environmentFragment(SurfaceInput s) : SV_Target {
     }
     float4 lens=stationLens(lensUV*2-1,sunPlace,aspect,eclipse.x,eclipse.y);
     float weight=stationDepthWeight(depthFilter.x,length(s.path),depthFilter.yz,.5,.004,120.);
-    color+=stationFilmLight(bloom.rgb,shafts.rgb*weight/max(shafts.w,.0001),glare.rgb,summer,bloom.w,eclipse.y,lens.z,-v,s.sun);
-    return float4(stationEncode(stationGrade(color,0,summer).rgb),1);
+    float4 grade=stationDevelop(color,bloom.rgb,shafts.rgb*weight/max(shafts.w,.0001),glare.rgb,
+                                summer,bloom.w,eclipse.y,lens.z,-v,s.sun,1.,0.);
+    return float4(stationEncode(grade.rgb),1);
 }

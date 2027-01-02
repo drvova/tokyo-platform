@@ -301,7 +301,9 @@ fn leaving(s: Surface, light: Lit) -> vec3f {
   if (is_cut(s.position)) {
     discard;
   }
-  return add_fog(eclipsed(s, light) + (s.emission + button_light(s.position)) * electricity(s.position), s.position);
+  let air = stationAir_0(s.position - frame.eye, frame.eye.y, frame.sun, frame.fog_density, frame.fog_fall);
+  return stationLeaving_0(s.position, s.normal, s.color, light.key, light.bounce, s.emission + button_light(s.position),
+    vec3f(frame.seconds, frame.disk, frame.crossing_z), air, frame.fog_color, frame.fog_glow);
 }
 
 // What a surface looks like in `color`, with what the light around it can color. The highlight of

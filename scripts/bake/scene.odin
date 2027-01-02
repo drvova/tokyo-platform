@@ -33,7 +33,14 @@ source_files := [?][2]string{
 one_pixel: web.Value
 
 main :: proc() {
-	canvas := web.ask(web.get(web.global, "document"), "createElement", "canvas")
+	query := web.get_text(web.get(web.global, "location"), "search")
+	document := web.get(web.global, "document")
+	if query == "?foliage" || query == "?sprays" || query == "?scuffs" {
+		picture := art.bake_scuffs() if query == "?scuffs" else art.bake_foliage(query == "?sprays")
+		web.call(web.get(document, "body"), "appendChild", art.element(picture))
+		return
+	}
+	canvas := web.ask(document, "createElement", "canvas")
 	options := web.construct("Object")
 	web.set(options, "willReadFrequently", true)
 	one_pixel = web.keep(web.ask(canvas, "getContext", "2d", options))

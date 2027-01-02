@@ -5,10 +5,17 @@ import "core:math"
 SCUFFS_SIZE :: 2048
 EROSION_SIZE :: 1024
 
-// Long skid arcs, dragged luggage, old tape marks, oily footprints and dark aggregate, in
-// gray on white. Returns RGBA rows, from the top.
 @(require_results)
 scuffs :: proc() -> []byte {
+	c := new_canvas(SCUFFS_SIZE, SCUFFS_SIZE)
+	draw_photo(c, .Scuffs, 0, 0, SCUFFS_SIZE, SCUFFS_SIZE)
+	return read_canvas(c)
+}
+
+// Long skid arcs, dragged luggage, old tape marks, oily footprints and dark aggregate, in
+// gray on white. Only the red channel is sampled.
+@(require_results)
+bake_scuffs :: proc() -> Canvas {
 	SIZE :: SCUFFS_SIZE
 	seed := Random(912)
 	rand := &seed
@@ -39,7 +46,7 @@ scuffs :: proc() -> []byte {
 		x, y := SIZE * random(rand), SIZE * random(rand)
 		fill_rect(c, x, y, .5 + math.pow(random(rand), 4) * 4, .8 + math.pow(random(rand), 3) * 4)
 	}
-	return read_canvas(c)
+	return c
 }
 
 // A seamless breakup field, in RGBA rows: how far each point has weathered, its cracks

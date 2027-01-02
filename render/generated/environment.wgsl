@@ -336,6 +336,11 @@ fn stationElectricity_0( position_0 : vec3<f32>,  eclipse_2 : vec3<f32>) -> vec3
     return mix(_S27, vec3<f32>(0.061000000685453415f, 0.11800000071525574f, 0.18000000715255737f), vec3<f32>(outage_0)) * mix(_S27, mix(vec3<f32>(0.045000001788139343f), vec3<f32>(1.1000000238418579f, 2.7699999809265137f, 3.2100000381469727f), vec3<f32>((step(1.5f, fract(floor(_S25 * 0.25f) / 3.0f) * 3.0f) * eclipse_2.y))), vec3<f32>((outage_0 * (step(3.1400001049041748f, _S26) * step(_S26, 3.25f)))));
 }
 
+fn stationLeaving_0( p_11 : vec3<f32>,  n_8 : vec3<f32>,  color_4 : vec3<f32>,  key_1 : vec3<f32>,  bounce_1 : vec3<f32>,  emission_1 : vec3<f32>,  eclipse_3 : vec3<f32>,  air_0 : vec4<f32>,  fog_0 : vec3<f32>,  glow_0 : vec3<f32>) -> vec3<f32>
+{
+    return mix(fog_0 + glow_0 * vec3<f32>(air_0.w), stationEclipse_0(p_11, n_8, color_4, key_1, bounce_1, eclipse_3) + emission_1 * stationElectricity_0(p_11, eclipse_3), air_0.xyz);
+}
+
 fn stationPanorama_0( ray_0 : vec3<f32>,  sun_4 : vec3<f32>,  summer_4 : bool) -> vec2<f32>
 {
     var elevation_0 : f32 = asin(clamp(ray_0.y, -1.0f, 1.0f));
@@ -404,7 +409,7 @@ fn stationDepthWeight_0( stored_0 : f32,  away_1 : f32,  share_1 : vec2<f32>,  n
     return share_1.x * share_1.y / (softness_0 + gap_0 * gap_0 * sharpness_0);
 }
 
-fn stationFilmLight_0( glow_0 : vec3<f32>,  air_0 : vec3<f32>,  glare_1 : vec3<f32>,  summer_6 : bool,  night_0 : f32,  disk_1 : f32,  flash_1 : f32,  ray_2 : vec3<f32>,  sun_6 : vec3<f32>) -> vec3<f32>
+fn stationFilmLight_0( glow_1 : vec3<f32>,  air_1 : vec3<f32>,  glare_1 : vec3<f32>,  summer_6 : bool,  night_0 : f32,  disk_1 : f32,  flash_1 : f32,  ray_2 : vec3<f32>,  sun_6 : vec3<f32>) -> vec3<f32>
 {
     var _S32 : vec3<f32> = vec3<f32>(disk_1);
     var hole_0 : f32 = night_0 * (1.0f - smoothstep(0.098999999463558197f, 0.14300000667572021f, length(ray_2 - normalize(sun_6 + vec3<f32>(0.041000001132488251f, 0.061000000685453415f, 0.029999999329447746f) * _S32)) / max(0.0010000000474974513f, disk_1)));
@@ -426,7 +431,7 @@ fn stationFilmLight_0( glow_0 : vec3<f32>,  air_0 : vec3<f32>,  glare_1 : vec3<f
     {
         _S33 = 0.10499999672174454f;
     }
-    var scattered_0 : vec3<f32> = glow_0 * vec3<f32>((_S33 + night_0 * 0.046000000089406967f)) + air_0 * shafts_1;
+    var scattered_0 : vec3<f32> = glow_1 * vec3<f32>((_S33 + night_0 * 0.046000000089406967f)) + air_1 * shafts_1;
     var _S34 : vec3<f32>;
     if(summer_6)
     {
@@ -449,7 +454,7 @@ fn stationAgx_0( light_0 : vec3<f32>) -> vec3<f32>
     return pow(saturate(vec3<f32>(_S35.x) * vec3<f32>(1.1968790292739868f, -0.052896853536367416f, -0.052971635013818741f) + vec3<f32>(_S35.y) * vec3<f32>(-0.098020881414413452f, 1.1519031524658203f, -0.098043449223041534f) + vec3<f32>(_S35.z) * vec3<f32>(-0.099029742181301117f, -0.098961174488067627f, 1.151073694229126f)), vec3<f32>(2.2000000476837158f));
 }
 
-fn stationGrade_0( color_4 : vec3<f32>,  edge_0 : f32,  summer_7 : bool) -> vec4<f32>
+fn stationGrade_0( color_5 : vec3<f32>,  edge_0 : f32,  summer_7 : bool) -> vec4<f32>
 {
     var exposure_0 : f32;
     if(summer_7)
@@ -460,7 +465,7 @@ fn stationGrade_0( color_4 : vec3<f32>,  edge_0 : f32,  summer_7 : bool) -> vec4
     {
         exposure_0 = 1.8200000524520874f;
     }
-    var _S36 : vec3<f32> = color_4 * vec3<f32>(exposure_0);
+    var _S36 : vec3<f32> = color_5 * vec3<f32>(exposure_0);
     if(summer_7)
     {
         exposure_0 = 0.10899999737739563f;
@@ -500,6 +505,11 @@ fn stationGrade_0( color_4 : vec3<f32>,  edge_0 : f32,  summer_7 : bool) -> vec4
         _S38 = vec3<f32>(0.001500000013038516f, 0.0060000000521540642f, 0.012000000104308128f);
     }
     return vec4<f32>(max(tone_2 + _S38 * vec3<f32>((1.0f - smoothstep(0.0f, 0.31999999284744263f, luma_0))), vec3<f32>(0.0f)), luma_0);
+}
+
+fn stationDevelop_0( color_6 : vec3<f32>,  glow_2 : vec3<f32>,  air_2 : vec3<f32>,  glare_2 : vec3<f32>,  summer_8 : bool,  night_1 : f32,  disk_2 : f32,  flash_2 : f32,  ray_3 : vec3<f32>,  sun_7 : vec3<f32>,  metered_0 : f32,  edge_1 : f32) -> vec4<f32>
+{
+    return stationGrade_0((color_6 + stationFilmLight_0(glow_2, air_2, glare_2, summer_8, night_1, disk_2, flash_2, ray_3, sun_7)) * vec3<f32>(metered_0), edge_1, summer_8);
 }
 
 fn stationEncode_0( light_1 : vec3<f32>) -> vec3<f32>

@@ -35,12 +35,18 @@ Baseline :: enum {
 Photo :: enum {
 	Train,
 	Ramen,
+	Foliage,
+	Sprays,
+	Scuffs,
 }
 
 @(private, rodata)
 photo_files := [Photo]string {
 	.Train = "station/train.webp",
 	.Ramen = "station/ramen.webp",
+	.Foliage = "station/foliage.png",
+	.Sprays = "station/sprays.png",
+	.Scuffs = "station/scuffs.png",
 }
 
 // The CanvasRenderingContext2D of each canvas, by number.

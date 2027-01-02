@@ -309,11 +309,10 @@ void main(){
     direct+=stationLeafLight_0(color,optics.x,n,sun,ray,incoming,probeLight(world,-n),scatteredLight);
     bounce+=scatteredLight;
   }
-  vec3 lit=stationEclipse_0(world,n,color,direct,bounce,eclipse)+emission*stationElectricity_0(world,eclipse);
   vec4 air=stationAir_0(path,eye.y,sun,density,fall);
   // Keep neighboring fragments alive until derivatives for leaf lighting are complete.
   if(cutoff>0.&&tex.a<=cutoff)discard;
-  vec3 radiance=mix(fogColor+glow*air.w,lit,air.xyz);
+  vec3 radiance=stationLeaving_0(world,n,color,direct,bounce,emission,eclipse,air,fogColor,glow);
   if(transparent){
     vec4 pane=stationGlass_0(radiance,shine*(1.-.8*inside),tex.a*tint.a,roughness,dot(n,-ray));
     diffuse=vec4(0);

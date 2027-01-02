@@ -51,8 +51,8 @@ fn develop(at: vec2f, metered: f32) -> Developed {
   let glow = stationGlow_0(place);
   let air = enlarge(shafts, 3, place, -p.z, .5, .004, 120);
   let ray = normalize((post.camera * vec4f(p, 0)).xyz);
-  color += stationFilmLight_0(glow, air, glare(place), frame.is_future != 0, frame.night, frame.disk, flash, ray, frame.sun);
-  let graded = stationGrade_0(color * metered, edge, frame.is_future != 0);
+  let graded = stationDevelop_0(color, glow, air, glare(place), frame.is_future != 0,
+    frame.night, frame.disk, flash, ray, frame.sun, metered, edge);
   let grain = stationGrain_0(vec2f(at.x, frame.viewport.y - at.y), post.time, frame.is_future != 0, graded.w);
   return Developed(graded.rgb, place, grain);
 }

@@ -312,9 +312,9 @@ void main(){
   if(!summer)color=shaded(occlusion,place,distanceAt(place),color);
   vec3 air=enlarge(shafts,place,distanceAt(place),true);
   vec3 glow=stationGlow_0(place);
-  color+=stationFilmLight_0(glow*(linearFrames?1.:8.31),air,glare(place),summer,night,eclipse.y,effect.z,normalize(sight(place)),sun);
   float exposure=textureLod(mirror,vec2(.5),0.).r*(linearFrames?1.:2.);
-  vec4 tone=stationGrade_0(color*light*exposure,dot(lens,lens),summer);
+  vec4 tone=stationDevelop_0(color,glow*(linearFrames?1.:8.31),air,glare(place),summer,night,
+    eclipse.y,effect.z,normalize(sight(place)*distanceAt(place)),sun,light*exposure,dot(lens,lens));
   float grain=stationGrain_0(gl_FragCoord.xy,time,summer,tone.w);
   pixel=vec4(stationEncode_0(tone.rgb)+grain,1);
   gl_FragDepth=.5+.5*(depthRange.x-depthRange.y/distanceAt(place));

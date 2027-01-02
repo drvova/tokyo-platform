@@ -505,6 +505,12 @@ vec3 stationElectricity_0(vec3 position_0, vec3 eclipse_2)
     return mix(_S25, vec3(0.061000000685453415, 0.11800000071525574, 0.18000000715255737), vec3(outage_0)) * mix(_S25, mix(vec3(0.045000001788139343), vec3(1.1000000238418579, 2.7699999809265137, 3.2100000381469727), vec3(step(1.5, fract(floor(_S23 * 0.25) / 3.0) * 3.0) * eclipse_2.y)), vec3(outage_0 * (step(3.1400001049041748, _S24) * step(_S24, 3.25))));
 }
 
+vec3 stationLeaving_0(vec3 p_11, vec3 n_8, vec3 color_4, vec3 key_1, vec3 bounce_1, vec3 emission_1, vec3 eclipse_3, vec4 air_0, vec3 fog_0, vec3 glow_0)
+{
+
+    return mix(fog_0 + glow_0 * air_0.w, stationEclipse_0(p_11, n_8, color_4, key_1, bounce_1, eclipse_3) + emission_1 * stationElectricity_0(p_11, eclipse_3), air_0.xyz);
+}
+
 vec2 stationPanorama_0(vec3 ray_0, vec3 sun_4, bool summer_4)
 {
 
@@ -603,7 +609,7 @@ float stationDepthWeight_0(float stored_0, float away_1, vec2 share_1, float nea
     return share_1.x * share_1.y / (softness_0 + gap_0 * gap_0 * sharpness_0);
 }
 
-vec3 stationFilmLight_0(vec3 glow_0, vec3 air_0, vec3 glare_1, bool summer_6, float night_0, float disk_1, float flash_1, vec3 ray_2, vec3 sun_6)
+vec3 stationFilmLight_0(vec3 glow_1, vec3 air_1, vec3 glare_1, bool summer_6, float night_0, float disk_1, float flash_1, vec3 ray_2, vec3 sun_6)
 {
     float hole_0 = night_0 * (1.0 - smoothstep(0.098999999463558197, 0.14300000667572021, length(ray_2 - normalize(sun_6 + vec3(0.041000001132488251, 0.061000000685453415, 0.029999999329447746) * disk_1)) / max(0.0010000000474974513, disk_1)));
 
@@ -635,7 +641,7 @@ vec3 stationFilmLight_0(vec3 glow_0, vec3 air_0, vec3 glare_1, bool summer_6, fl
 
     }
 
-    vec3 scattered_0 = glow_0 * (_S29 + night_0 * 0.046000000089406967) + air_0 * shafts_1;
+    vec3 scattered_0 = glow_1 * (_S29 + night_0 * 0.046000000089406967) + air_1 * shafts_1;
 
     vec3 _S30;
     if(summer_6)
@@ -669,7 +675,7 @@ vec3 stationAgx_0(vec3 light_0)
     return pow(environmentSaturate_0(_S31.x * vec3(1.1968790292739868, -0.052896853536367416, -0.052971635013818741) + _S31.y * vec3(-0.098020881414413452, 1.1519031524658203, -0.098043449223041534) + _S31.z * vec3(-0.099029742181301117, -0.098961174488067627, 1.151073694229126)), vec3(2.2000000476837158));
 }
 
-vec4 stationGrade_0(vec3 color_4, float edge_0, bool summer_7)
+vec4 stationGrade_0(vec3 color_5, float edge_0, bool summer_7)
 {
 
     float exposure_0;
@@ -685,7 +691,7 @@ vec4 stationGrade_0(vec3 color_4, float edge_0, bool summer_7)
         exposure_0 = 1.8200000524520874;
 
     }
-    vec3 _S32 = color_4 * exposure_0;
+    vec3 _S32 = color_5 * exposure_0;
 
     if(summer_7)
     {
@@ -747,6 +753,12 @@ vec4 stationGrade_0(vec3 color_4, float edge_0, bool summer_7)
 
     }
     return vec4(max(tone_2 + _S34 * (1.0 - smoothstep(0.0, 0.31999999284744263, luma_0)), vec3(0.0)), luma_0);
+}
+
+vec4 stationDevelop_0(vec3 color_6, vec3 glow_2, vec3 air_2, vec3 glare_2, bool summer_8, float night_1, float disk_2, float flash_2, vec3 ray_3, vec3 sun_7, float metered_0, float edge_1)
+{
+
+    return stationGrade_0((color_6 + stationFilmLight_0(glow_2, air_2, glare_2, summer_8, night_1, disk_2, flash_2, ray_3, sun_7)) * metered_0, edge_1, summer_8);
 }
 
 vec3 stationEncode_0(vec3 light_1)

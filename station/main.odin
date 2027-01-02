@@ -18,6 +18,7 @@ import "../web"
 Station :: struct {
 	using elements: Elements,
 	world:          sim.World,
+	limits:         render.Limits,
 	avatar:         Avatar,
 	shape_request:  int, // How many PLY files have been dropped.
 	camera:         Camera,
@@ -49,18 +50,26 @@ main :: proc() {
 	sim.world_init(&s.world)
 	page_init()
 
+	if s.is_phone {
+		s.limits += {.Memory}
+	}
+	if is_set(parameters, "nobc") {
+		s.limits += {.Blocks}
+	}
+	// Both renderers upload the paving mask during initialization.
+	art.load_photos(nil, start_renderer, proc(_: rawptr, error: web.Value) {
+		web.warn("Cannot load station artwork", error)
+		fail(.Mistake)
+	})
+}
+
+@(private="file")
+start_renderer :: proc(_: rawptr, _: web.Value) {
 	if !web.get_bool(web.global, "hasWebGPU") {
 		start_webgl()
 		return
 	}
-	limits: render.Limits
-	if s.is_phone {
-		limits += {.Memory}
-	}
-	if is_set(parameters, "nobc") {
-		limits += {.Blocks}
-	}
-	render.init(limits, {
+	render.init(s.limits, {
 		progress = proc(share: f32) {
 			show_progress(2 + 36 * f64(share))
 		},
@@ -110,12 +119,7 @@ prepare :: proc() {
 	if !s.webgl {
 		avatar_init()
 	}
-	art.load_photos(nil, proc(_: rawptr, _: web.Value) {
-		build()
-	}, proc(_: rawptr, error: web.Value) {
-		web.warn("Cannot load the posters", error)
-		fail(.Mistake)
-	})
+	build()
 }
 
 // Return control to the browser between batches, so that input and the loading sign can

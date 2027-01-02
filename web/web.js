@@ -101,6 +101,7 @@ export async function start(url,{imports={},started,failed}={}) {
   }
   // What Odin itself needs.
   const odin_env={
+    sin:Math.sin,cos:Math.cos,pow:Math.pow,exp:Math.exp,
     write:(_,at,length)=>console.error(text(at,length)),
     rand_bytes:(at,length)=>crypto.getRandomValues(new Uint8Array(exports.memory.buffer,at,length))
   }

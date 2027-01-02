@@ -62,7 +62,7 @@ function kernels(name,required,stage='Fragment'){
   native(compile)
 }
 
-kernels('environment',['Air','Lobe','Direct','Inside','Falloff','Room','Passage','LampColor','Lamp','LampShine','Ambient','ProbeCell','ProbeFace','Probe','TrainRange','TrainShadow','DepthWeight','LocalShine','FilmLight','Lens','Encode','Eclipse','Electricity','Sky','Agx','Grade','Panorama'])
+kernels('environment',['Air','Lobe','Direct','Inside','Falloff','Room','Passage','LampColor','Lamp','LampShine','Ambient','ProbeCell','ProbeFace','Probe','TrainRange','TrainShadow','DepthWeight','LocalShine','FilmLight','Lens','Encode','Eclipse','Electricity','Sky','Agx','Grade','Panorama','Leaving','Develop'])
 kernels('surface',['Shadow','Spiral','Paint','Paving','Seeded','TileVariation','TileUV','Grout','Decay','Ruin','TrackBed','Weather','WeatherUV','SoilFinish','Window','Growth','PatchIndex','Patches','Moss','Flakes','Soil','Tilt','Mirror','Shafts','Thickness','Lily','Transmission','Leaf','LeafOptics','LeafSun','LeafBounce','LeafLight','LeafUV','LeafFinish','Glare','Drowned','Scramble','Noise','Cloud','Exposure','Relief','Variation','Wear','Depth','ScanFrame','ScanRange','Scan','Emboss','TileSlope','TileNormal','Crown','Steel','Coat','Coating','Slide','Glass'])
 kernels('reflections',['FilterLevel','GGX','Weight','SampleLobe','IntegrateLobe','Prefilter'])
 kernels('weather',['BlendedPatch','Weathered'])
