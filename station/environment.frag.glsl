@@ -4,7 +4,8 @@ in vec3 world, direction, albedo;
 in vec2 st;
 uniform sampler2D tiles;
 uniform highp sampler2DArray scans;
-uniform vec3 offset,right,up,forward;
+uniform vec3 offset;
+uniform mat4 view;
 flat in float scan;
 flat in int distant;
 uniform highp samplerCube reflectionCube;
@@ -27,7 +28,6 @@ uniform float density, fall, night;
 uniform bool skyPass;
 uniform vec4 tint;
 in vec3 finish;
-uniform vec2 viewport;
 uniform int tile;
 uniform bool reflectionPass,linearFrames,isTrain,drifter;
 uniform float mirrorStrength,trainNose;
@@ -39,18 +39,24 @@ uniform float clipHeight;
 uniform sampler2D panorama;
 uniform highp sampler2DArray groundMaps,terrain;
 uniform bool compressedTerrain;
-vec4 scattered(highp sampler2DArray map,float layer,vec2 at,vec2 span){
-  float index=stationPatchIndex_0(at);
-  vec4 shifts=stationPatches_0(index);
-  float share=smoothstep(.42,.58,fract(index));
-  vec2 across=dFdx(at)*span,along=dFdy(at)*span;
-  vec4 value=vec4(0);
-  if(share<1.)value+=(1.-share)*textureGrad(map,vec3(at*span+shifts.xy,layer),across,along);
-  if(share>0.)value+=share*textureGrad(map,vec3(at*span+shifts.zw,layer),across,along);
-  return value;
+// Layer numbers follow weather.slang. The image fallback has no measured heights.
+vec4 weatherRead_0(int layer,vec2 at,vec2 dx,vec2 dy){
+  if(layer==5)return textureLod(banks,at,0.);
+  if(layer==4)return textureGrad(groundMaps,vec3(at,0),dx,dy);
+  if(layer==3)return textureGrad(erosion,at,dx,dy);
+  if(layer==0){
+    vec4 earth=textureGrad(groundMaps,vec3(at,1),dx,dy);
+    if(!compressedTerrain)earth.a=.5;
+    return earth;
+  }
+  vec4 sampleColor=textureGrad(terrain,vec3(at,float(layer-1)),dx,dy);
+  if(!compressedTerrain)sampleColor.a=1.;
+  return sampleColor;
 }
+vec4 stationWeathered_0(vec3 p,vec3 geometric,vec3 color,float metal,float wear,bool paving,
+                         vec2 at,vec2 dx,vec2 dy,out vec2 finish);
 vec3 reflected(vec3 dir,float lod){
-  vec3 c=textureLod(reflectionCube,dir,lod).rgb;
+  vec3 c=textureLod(reflectionCube,vec3(-dir.x,dir.yz),lod).rgb;
   return linearFrames?c:c/max(1.-c,vec3(.005));
 }
 uniform vec4 lamps[72];
@@ -67,7 +73,7 @@ float visibility(vec3 p, vec3 shaded){
   if(dot(lean,sun)<0.)return 0.;
   vec3 q=(sunMatrix*vec4(shaded,1)).xyz;
   mat3 axes=transpose(mat3(sunMatrix));
-  vec2 pixel=vec2(gl_FragCoord.x,viewport.y-gl_FragCoord.y);
+  vec2 pixel=gl_FragCoord.xy;
   float train=summer||isTrain?1.:stationTrainShadow_0(p,sun,trainNose);
   return train*playerShadow(avatarDepth,p)*stationShadow_0(q,lean,axes[0],axes[1],axes[2],vec2(textureSize(shadow,0)),pixel,-1.);
 }
@@ -163,8 +169,7 @@ void main(){
   vec3 path=world-eye;
   vec3 color=albedo*tint.rgb*tex.rgb;
   vec3 geometric=n;
-  float roughness=distant!=0?.8:finish.x;
-  if(crown)color=stationCrown_0(color,texture(erosion,world.xz*.047+world.yy*.031).r);
+  float roughness=finish.x;
   if(steel){
     float across=world.y-world.x*sign(n.x+.001);
     vec3 brushed=stationSteel_0(world,n,max(fwidth(world.z),fwidth(across)));
@@ -175,7 +180,7 @@ void main(){
   if(tile==0&&strength>0.){
     vec2 tilt=(textureGrad(normalMap,mapped.xy,mapDx,mapDy).xy*2.-1.)*mapped.zw;
     vec3 slope=vec3(tilt*normalScale,sqrt(max(0.,1.-dot(tilt,tilt))));
-    n=stationTilt_0(n,dFdx(world),dFdy(world),dFdx(st),dFdy(st),slope);
+    n=stationTilt_0(n,dFdx(world),-dFdy(world),dx,-dy,slope);
   }
   vec2 material=vec2(1);
   if(tile==0&&measured)material=textureGrad(roughMap,mapped.xy,mapDx,mapDy).gb;
@@ -185,10 +190,12 @@ void main(){
   vec3 varies=vec3(0,0,1);
   if(painted||scan>0.)varies=stationVariation_0(world-offset,scan,2026.);
   if(scan>0.&&plant<0.&&tile==0)reliefLight=scanned(varies,geometric,metal,color,n,roughness);
-  if(plant==3.&&distant==0){
-    vec4 lily=stationLily_0(color,texture(erosion,world.xz*4.47).rb);
-    color=lily.rgb;
-    roughness=lily.a;
+  if(plant>=0.){
+    vec2 variation=vec2(0);
+    if(distant==0&&(crown||plant==3.))variation=texture(erosion,stationLeafUV_0(world,crown)).rb;
+    vec4 leaf=stationLeafFinish_0(color,roughness,plant,crown,distant!=0,variation);
+    color=leaf.rgb;
+    roughness=leaf.a;
   }
   if(painted&&!summer&&finish.z==0.){
     vec3 facing=abs(geometric);
@@ -219,7 +226,7 @@ void main(){
     vec2 uv=st+(hit.xy-world.xz)*vec2(1,-1)/repeatSize+castFrom;
     vec2 slope=textureGrad(normalMap,uv,dx,dy).xy*2.-1.;
     vec3 bump=vec3(slope*strength,sqrt(max(0.,1.-dot(slope,slope))));
-    n=stationTilt_0(n,dFdx(world),dFdy(world),dx,dy,bump);
+    n=stationTilt_0(n,dFdx(world),-dFdy(world),dx,-dy,bump);
     n=stationTileNormal_0(n,heights,reach,span);
     float pits=textureGrad(groundMaps,vec3(world.xz*.525+castFrom,0),dFdx(world.xz)*.525,dFdy(world.xz)*.525).g;
     float dirt=texture(groundMaps,vec3(world.xz*.089,0)).g;
@@ -230,51 +237,16 @@ void main(){
     vec4 paving=stationPaving_0(color,roughness*rough,hit.x,variation,grout,pits,dirt,scuffs,sculpt);
     color=paving.rgb;
     roughness=paving.a;
-    if(summer){
-      float margin=all(lessThanEqual(abs(world.xz),vec2(4.25,54.)))?(textureLod(banks,world.xz/vec2(8.5,108.)+.5,0.).r-.5)*1.244:-.62;
-      float stain=texture(erosion,world.xz*.143).r;
-      vec3 detail=texture(erosion,world.xz*.851).rgb;
-      float grain=texture(groundMaps,vec3(world.xz*.7,0)).r;
-      float seam=texture(erosion,world.xz*.151).g;
-      float runs=texture(erosion,world.xz*vec2(2.64,.149)).r;
-      vec4 decay=stationDecay_0(detail,stain,runs,grain,metal,world.y,abs(geometric.y),1.);
-      vec4 earth=scattered(groundMaps,1.,world.xz,vec2(.77));
-      if(!compressedTerrain)earth.a=.5;
-      vec4 cover=stationGrowth_0(world.x,margin,stain,detail.r,grain,earth.a);
-      vec3 sprigs=scattered(terrain,0.,world.xz,vec2(.39)).rgb;
-      vec3 moss=stationMoss_0(sprigs,detail.r,grain);
-      vec4 soil=stationSoil_0(color,earth,moss,cover,detail.r,seam,stationFlakes_0(grain,detail.r,decay.y,seam));
-      color=soil.rgb;
-      float relief=soil.a;
-      if(!reflectionPass)n=stationEmboss_0(n,dFdx(world),dFdy(world),vec2(dFdx(relief),dFdy(relief)));
-      vec2 soilFinish=stationSoilFinish_0(metal,decay.y,cover.w);
-      roughness=soilFinish.x;
-      metal=soilFinish.y;
-    }
   }
-  if(plant<0.&&wear>0.&&tile==0&&(facade||finish.z==0.)){
-    vec2 at=stationWeatherUV_0(world,geometric);
-    float stain=texture(erosion,at*.143).r;
-    vec3 detail=texture(erosion,at*.851).rgb;
-    float runs=texture(erosion,at*vec2(2.64,.149)).r;
-    float seam=texture(erosion,at*.151).g;
-    float grain=texture(groundMaps,vec3(at*.7,0)).r;
-    vec4 decay=stationDecay_0(detail,stain,runs,grain,metal,world.y,abs(geometric.y),wear);
-    vec3 oxide=scattered(terrain,1.,at,vec2(.445,.42)).rgb;
-    vec3 green=stationMoss_0(scattered(terrain,0.,at,vec2(.39)).rgb,detail.r,grain);
-    float fallen=0.;
-    if(wear==3.&&compressedTerrain){
-      float left=scattered(terrain,0.,at,vec2(.4)).a+(.5-stain)*.5;
-      fallen=1.-smoothstep(.6,.72,left);
-    }
-    vec3 worn=stationRuin_0(color,decay,detail.r,grain,seam,max(decay.y*.94,fallen*.85),oxide,green,wear);
-    float bed=stationTrackBed_0(world);
-    color=mix(worn,stationDrowned_0(world,color,detail,stain,grain,runs,oxide,green),bed);
-    vec2 weather=stationWeather_0(metal,detail.r,decay.y);
-    roughness=weather.x;
-    float relief=stationFlakes_0(grain,detail.r,decay.y,seam)-fallen*.02;
-    if(!reflectionPass)n=stationEmboss_0(n,dFdx(world),dFdy(world),vec2(dFdx(relief),dFdy(relief)));
-    metal=weather.y;
+  bool paving=tile!=0;
+  if(paving?summer:plant<0.&&wear>0.&&(facade||finish.z==0.)){
+    vec2 at=paving?world.xz:stationWeatherUV_0(world,geometric);
+    vec2 coat;
+    vec4 worn=stationWeathered_0(world,geometric,color,metal,paving?1.:wear,paving,at,dFdx(at),dFdy(at),coat);
+    color=worn.rgb;
+    roughness=coat.x;
+    metal=coat.y;
+    if(!reflectionPass)n=stationEmboss_0(n,dFdx(world),dFdy(world),vec2(dFdx(worn.a),dFdy(worn.a)));
   }
   vec3 emission=(painted?albedo*tint.rgb:color)*finish.z;
   if(facade){
@@ -291,7 +263,7 @@ void main(){
   vec3 incoming=power*sunlit*reliefLight;
   vec3 f0=mix(vec3(.04),color,metal);
   vec3 ray=normalize(path);
-  vec3 bend=geometric*mat3(right,up,-forward);
+  vec3 bend=mat3(view)*geometric;
   roughness=stationRough_0(roughness,max(abs(dFdx(bend)),abs(dFdy(bend))),dFdx(n),dFdy(n));
   vec2 dfg=textureLod(dfgTable,vec2(roughness,max(dot(-ray,n),0.)),0.).rg;
   diffuse=vec4(color*(1.-metal),1);
@@ -347,7 +319,7 @@ void main(){
     diffuse=vec4(0);
     pixel=vec4(encode(pane.rgb),pane.a);
   }else{
-    vec2 at=vec2(gl_FragCoord.x,viewport.y-gl_FragCoord.y);
+    vec2 at=gl_FragCoord.xy;
     float code=linearFrames&&!reflectionPass&&!drifter?stationPackDiffuse_0(diffuse.rgb,at,time):1.;
     pixel=vec4(encode(min(radiance,vec3(128))),code);
     if(linearFrames&&!reflectionPass){

@@ -74,7 +74,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
   let varies = varied(in.position - placement.origin, f32(in.scan));
   let s = scanned(plain, in.position - placement.origin, in.scan, wear, varies);
   if (frame.is_future != 0) {
-    let old = ruined(s, RUINED);
+    let old = weathered(s, RUINED, false);
     return seen_surface(shade(old, in.clip), old, in.clip);
   }
   let facing = abs(normal);

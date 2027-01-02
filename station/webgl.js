@@ -13,6 +13,7 @@ import meterShader from '../render/generated/meter.glsl?raw'
 import film from '../render/generated/film.glsl?raw'
 import temporal from '../render/generated/temporal.glsl?raw'
 import resolve from '../render/generated/resolve.glsl?raw'
+import weather from '../render/generated/weather.glsl?raw'
 import detail from '../render/generated/surface.glsl?raw'
 import lighting from '../render/generated/environment.glsl?raw'
 import composite from './composite.frag.glsl?raw'
@@ -34,17 +35,17 @@ layout(location=9) in vec3 instanceTint;
 uniform bool studs,drifter;
 uniform vec2 jitter,depthRange;
 uniform mat4 view;
-uniform bool alternateView;
 uniform float plant,time,materialScan;
 flat out float scan;
 flat out int distant;
 out vec3 finish;
-uniform vec3 eye, offset, right, up, forward;
+uniform vec3 offset;
 uniform vec2 scale;
 uniform bool skyPass;
 out vec3 world, direction, albedo;
 out vec2 st;
 void main(){
+  mat3 axes=transpose(mat3(view));
   world=position+offset;
   direction=normal;
   distant=int(plant>=0.&&color.a<1.);
@@ -56,12 +57,11 @@ void main(){
     vec3 squared=vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
     direction=normalize(basis*(normal/squared));
   }else if(distant!=0){
-    world=stationPlantCell_0(world,color.a,uint(gl_VertexID),right,up);
+    world=stationPlantCell_0(world,color.a,uint(gl_VertexID),axes[0],axes[1]);
   }else if(plant>=0.){
     world=stationPlant_0(world,uv.y,time,crown?4.:plant,feet,wake);
   }
-  vec3 p=world-eye;
-  vec3 local=alternateView?vec3(dot(right,p),dot(up,p),-dot(forward,p)):(view*vec4(world,1)).xyz;
+  vec3 local=(view*vec4(world,1)).xyz;
   float depth=-local.z;
   gl_Position=vec4(local.xy*scale,depth*depthRange.x-depthRange.y,depth);
   gl_Position.xy-=jitter*depth;
@@ -74,9 +74,11 @@ void main(){
   if(skyPass){
     vec2 corner=vec2((gl_VertexID&1)*4-1,(gl_VertexID>>1)*4-1);
     vec2 ray=(corner+jitter)/scale;
-    direction=forward+right*ray.x+up*ray.y;
+    direction=axes*vec3(ray,-1);
     gl_Position=vec4(corner,1.,1.);
   }
+  // Match the top row of WebGPU's derivative quads before computing relief.
+  gl_Position.y=-gl_Position.y;
 }`
 const shared=`#version 300 es
 precision highp float;
@@ -169,10 +171,10 @@ export function startWebGL(canvas,memory){
     vec4 eddy_0(vec2 at){return textureLod(picture,at/256.,0.);}
     float cloudSample_0(vec2 at){return texture(picture,at/256.).r;}
   `
-  const program=link(gl,vertex,shared+skyNoise+singularity+surface+reliefShader+materialShader)
+  const program=link(gl,vertex,shared+skyNoise+singularity+surface+reliefShader+materialShader+weather)
   gl.useProgram(program)
   const u={}
-  for(const name of ['eye','view','offset','studs','drifter','alternateView','scans','tiles','jitter','right','up','forward','scale','tint','skyPass','sunMatrix','sun','power','fogColor','glow','density','fall','summer','night','lamps','shadow','probes','panorama','tile','plant','steel','crown','strength','measured','materialScan','materialShape','packedRoughness','facade','slides','transparent','cutoff','time','viewport','terrain','feet','wake','clipHeight','reflectionPass','linearFrames','mirrorStrength','trainNose','isTrain','eclipse','groundMaps','compressedTerrain','marks','normalMap','roughMap','painted','erosion','banks','dfgTable','avatarDepth','castsShadow','avatarProjection','wear','reflectionCube']){
+  for(const name of ['eye','view','offset','studs','drifter','depthRange','scans','tiles','jitter','scale','tint','skyPass','sunMatrix','sun','power','fogColor','glow','density','fall','summer','night','lamps','shadow','probes','panorama','tile','plant','steel','crown','strength','measured','materialScan','materialShape','packedRoughness','facade','slides','transparent','cutoff','time','terrain','feet','wake','clipHeight','reflectionPass','linearFrames','mirrorStrength','trainNose','isTrain','eclipse','groundMaps','compressedTerrain','marks','normalMap','roughMap','painted','erosion','banks','dfgTable','avatarDepth','castsShadow','avatarProjection','wear','reflectionCube']){
     u[name]=gl.getUniformLocation(program,name)
   }
   gl.enable(gl.DEPTH_TEST)
@@ -516,7 +518,6 @@ export function startWebGL(canvas,memory){
     if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Reflection target unavailable')
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.viewport(0,0,width,height)
-    gl.uniform2f(u.viewport,width,height)
     sx=scaleX
     vertical=scaleY
     gl.uniform2f(u.scale,sx,vertical)
@@ -524,7 +525,7 @@ export function startWebGL(canvas,memory){
   window.drawWebGL=(x,y,z,transforms,track,nose,age,night,time,planar,seconds,disk,crossingZ,walking,trainSpeed)=>{
     const view=transforms.subarray(0,16)
     const camera=transforms.subarray(16,32)
-    const clip=transforms.subarray(32)
+    const clip=transforms.subarray(32,48)
     const light=1-.85*Math.sin(Math.PI*age)
     if(age>=.5){seconds=-1;night=disk=0}
     const day=illuminate(age>=.5,night)
@@ -564,8 +565,6 @@ export function startWebGL(canvas,memory){
     const crossing=age>0&&age<1
     const index=frameIndex*2%jitters.length
     const jitter=crossing?[0,0]:[2*jitters[index]/canvas.width,2*jitters[index+1]/canvas.height]
-    // Reflect the eye and all three basis vectors. Reflected surfaces reverse winding.
-    gl.uniformMatrix4fv(u.view,false,view)
     const right=[view[0],view[4],view[8]]
     const up=[view[1],view[5],view[9]]
     const forward=[-view[2],-view[6],-view[10]]
@@ -573,25 +572,17 @@ export function startWebGL(canvas,memory){
       const detailView=face?'cube':!reflected?'main':level===plane?'mirror':'puddles'
       gl.uniform2fv(u.jitter,reflected?[0,0]:jitter)
       gl.uniform1f(u.clipHeight,level)
-      const sign=reflected?-1:1
-      gl.frontFace(reflected&&!face?gl.CW:gl.CCW)
-      // Cube faces use another camera, but retain full surface and leaf shading.
-      gl.uniform1i(u.alternateView,+reflected)
+      const matrix=face?face.view:!reflected?view:level===plane?transforms.subarray(48,64):transforms.subarray(64,80)
+      gl.uniformMatrix4fv(u.view,false,matrix)
+      gl.uniform2fv(u.depthRange,face?face.depth:depthRange)
+      gl.frontFace(gl.CW)
       gl.uniform1i(u.reflectionPass,+(reflected&&!face))
       gl.uniform3f(u.eclipse,face?-1:seconds,face?0:disk,crossingZ)
       gl.uniform1f(u.trainNose,face?-1000:nose)
       gl.uniform1f(u.time,face?0:time)
       gl.uniform1i(u.castsShadow,+(!face&&!!projection))
-      gl.uniform3f(u.eye,x,reflected?2*level-y:y,z)
-      for(const [location,[a,b,c]] of [[u.right,right],[u.up,up],[u.forward,forward]]){
-        gl.uniform3f(location,a,b*sign,c)
-      }
-      if(face){
-        gl.uniform3fv(u.eye,face.eye)
-        gl.uniform3fv(u.right,face.axes[0])
-        gl.uniform3fv(u.up,face.axes[1])
-        gl.uniform3fv(u.forward,face.axes[2])
-      }
+      if(face)gl.uniform3fv(u.eye,face.eye)
+      else gl.uniform3f(u.eye,x,reflected?2*level-y:y,z)
       gl.clear(gl.DEPTH_BUFFER_BIT)
       gl.vertexAttrib3f(2,1,1,1)
       gl.bindVertexArray(null)
@@ -662,32 +653,29 @@ export function startWebGL(canvas,memory){
     }
     const reflectionCube=illuminateSurfaces(+(age>=.5),scene)
     gl.viewport(0,0,canvas.width,canvas.height)
-    gl.uniform2f(u.viewport,canvas.width,canvas.height)
     gl.uniform2f(u.scale,sx,vertical)
     if(age>=.5&&planar){
       gl.bindFramebuffer(gl.FRAMEBUFFER,reflection)
       if(y>=0){
         gl.viewport(0,0,pw,ph)
-        gl.uniform2f(u.viewport,pw,ph)
         // Platform puddles sit above the flooded tracks.
         gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,puddles,0)
         scene(true,.008)
         gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,mirror,0)
       }
       gl.viewport(0,0,mw,mh)
-      gl.uniform2f(u.viewport,mw,mh)
       scene(true)
       gl.bindFramebuffer(gl.FRAMEBUFFER,null)
       gl.viewport(0,0,canvas.width,canvas.height)
-      gl.uniform2f(u.viewport,canvas.width,canvas.height)
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,sceneTarget)
     gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])
     scene(false)
     avatar.draw([x,y,z,depthRange[1],
       ...right.map((v,i)=>v*sx-forward[i]*jitter[0]),0,
-      ...up.map((v,i)=>v*vertical-forward[i]*jitter[1]),0,
+      ...up.map((v,i)=>forward[i]*jitter[1]-v*vertical),0,
       ...forward,depthRange[0]],avatarDepth)
+    gl.frontFace(gl.CCW)
     const next=frameIndex%2
     const first=!previous||previous.summer!==(age>=.5)||crossing
     gl.useProgram(post)

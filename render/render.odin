@@ -66,7 +66,7 @@ FAR  :: 420
 @(private)
 STATION_SHADER :: #load("generated/radiance.wgsl", string) + #load("generated/environment.wgsl", string) + #load("generated/surface.wgsl", string) + #load("station.wgsl", string) + #load("eclipse.wgsl", string)
 @(private)
-RUIN_SHADER    :: #load("ruin.wgsl", string)
+RUIN_SHADER    :: #load("generated/weather.wgsl", string) + #load("ruin.wgsl", string)
 
 // Matches `Frame` in station.wgsl.
 @(private)

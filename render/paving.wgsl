@@ -79,7 +79,7 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
 
   var s = Surface(in.position, geometry_normal, normal, tile.rgb, tile.a, 0, vec3f());
   if (frame.is_future != 0) {
-    s = overgrown(s);
+    s = weathered(s, RUINED, true);
   }
   return seen_surface(shade(s, in.clip), s, in.clip);
 }

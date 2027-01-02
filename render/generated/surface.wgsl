@@ -832,6 +832,20 @@ fn stationLeafOptics_0( kind_2 : f32,  uv_5 : vec2<f32>,  base_2 : vec3<f32>,  d
     return vec2<f32>(_S60, _S61);
 }
 
+fn stationLeafUV_0( p_4 : vec3<f32>,  crown_0 : bool) -> vec2<f32>
+{
+    var _S62 : vec2<f32>;
+    if(crown_0)
+    {
+        _S62 = p_4.xz * vec2<f32>(0.046999998390674591f) + p_4.yy * vec2<f32>(0.030999999493360519f);
+    }
+    else
+    {
+        _S62 = p_4.xz * vec2<f32>(4.4699997901916504f);
+    }
+    return _S62;
+}
+
 fn stationCrown_0( color_7 : vec3<f32>,  age_0 : f32) -> vec3<f32>
 {
     return color_7 * mix(vec3<f32>(0.62000000476837158f, 0.77999997138977051f, 0.55000001192092896f), vec3<f32>(1.4199999570846558f, 1.1599999666213989f, 0.81999999284744263f), vec3<f32>(smoothstep(0.15000000596046448f, 0.69999998807907104f, age_0)));
@@ -839,14 +853,31 @@ fn stationCrown_0( color_7 : vec3<f32>,  age_0 : f32) -> vec3<f32>
 
 fn stationLily_0( color_8 : vec3<f32>,  blotches_0 : vec2<f32>) -> vec4<f32>
 {
-    var _S62 : f32 = blotches_0.x;
-    var _S63 : f32 = blotches_0.y;
-    return vec4<f32>(color_8 * (vec3<f32>((0.68999999761581421f + _S62 * 0.47999998927116394f + _S63 * 0.11999999731779099f)) + vec3<f32>(0.37000000476837158f, -0.44999998807907104f, -0.25999999046325684f) * vec3<f32>(smoothstep(0.63999998569488525f, 0.87999999523162842f, _S62 + _S63 * 0.090000003576278687f))), 0.37000000476837158f + _S62 * 0.25999999046325684f);
+    var _S63 : f32 = blotches_0.x;
+    var _S64 : f32 = blotches_0.y;
+    return vec4<f32>(color_8 * (vec3<f32>((0.68999999761581421f + _S63 * 0.47999998927116394f + _S64 * 0.11999999731779099f)) + vec3<f32>(0.37000000476837158f, -0.44999998807907104f, -0.25999999046325684f) * vec3<f32>(smoothstep(0.63999998569488525f, 0.87999999523162842f, _S63 + _S64 * 0.090000003576278687f))), 0.37000000476837158f + _S63 * 0.25999999046325684f);
 }
 
-fn stationTransmission_0( color_9 : vec3<f32>,  thickness_0 : f32) -> vec3<f32>
+fn stationLeafFinish_0( color_9 : vec3<f32>,  rough_2 : f32,  kind_3 : f32,  crown_1 : bool,  distant_1 : bool,  variation_1 : vec2<f32>) -> vec4<f32>
 {
-    var pigment_0 : vec3<f32> = saturate(color_9);
+    if(distant_1)
+    {
+        return vec4<f32>(color_9, 0.80000001192092896f);
+    }
+    if(crown_1)
+    {
+        return vec4<f32>(stationCrown_0(color_9, variation_1.x), rough_2);
+    }
+    if(kind_3 == 3.0f)
+    {
+        return stationLily_0(color_9, variation_1);
+    }
+    return vec4<f32>(color_9, rough_2);
+}
+
+fn stationTransmission_0( color_10 : vec3<f32>,  thickness_0 : f32) -> vec3<f32>
+{
+    var pigment_0 : vec3<f32> = saturate(color_10);
     return mix(pigment_0, sqrt(pigment_0), vec3<f32>(0.54000002145767212f)) * exp(- vec3<f32>(0.81999999284744263f, 0.73000001907348633f, 1.9500000476837158f) * vec3<f32>(thickness_0));
 }
 
@@ -865,18 +896,18 @@ fn stationLeafSun_0( transmission_2 : vec3<f32>,  thickness_2 : f32,  normal_2 :
     return stationLeaf_0(transmission_2, thickness_2, - dot(normal_2, sun_1), dot(ray_2, sun_1));
 }
 
-fn stationLeafLight_0( color_10 : vec3<f32>,  thickness_3 : f32,  n_5 : vec3<f32>,  sun_2 : vec3<f32>,  ray_3 : vec3<f32>,  arriving_0 : vec3<f32>,  probe_0 : vec3<f32>,  bounce_0 : ptr<function, vec3<f32>>) -> vec3<f32>
+fn stationLeafLight_0( color_11 : vec3<f32>,  thickness_3 : f32,  n_5 : vec3<f32>,  sun_2 : vec3<f32>,  ray_3 : vec3<f32>,  arriving_0 : vec3<f32>,  probe_0 : vec3<f32>,  bounce_0 : ptr<function, vec3<f32>>) -> vec3<f32>
 {
-    var through_0 : vec3<f32> = stationTransmission_0(color_10, thickness_3);
+    var through_0 : vec3<f32> = stationTransmission_0(color_11, thickness_3);
     (*bounce_0) = stationLeafBounce_0(probe_0, through_0);
     return arriving_0 * stationLeafSun_0(through_0, thickness_3, n_5, sun_2, ray_3);
 }
 
 fn stationShafts_0( origin_0 : vec3<f32>,  stride_0 : vec3<f32>,  pixel_4 : vec2<f32>,  reach_2 : f32,  alignment_0 : f32,  summer_2 : bool) -> vec3<f32>
 {
-    var _S64 : vec3<f32> = origin_0 + stride_0 * vec3<f32>(fract(52.982917785644531f * fract(dot(pixel_4, vec2<f32>(0.067110560834407806f, 0.0058371499180793762f)))));
+    var _S65 : vec3<f32> = origin_0 + stride_0 * vec3<f32>(fract(52.982917785644531f * fract(dot(pixel_4, vec2<f32>(0.067110560834407806f, 0.0058371499180793762f)))));
     var i_2 : i32 = i32(0);
-    var at_5 : vec3<f32> = _S64;
+    var at_5 : vec3<f32> = _S65;
     var lit_3 : f32 = 0.0f;
     loop
     {
@@ -909,23 +940,23 @@ fn stationGlare_0( place_1 : vec2<f32>,  sun_3 : vec2<f32>,  aspect_0 : f32,  vi
 {
     var v_0 : vec2<f32> = (place_1 - sun_3) * vec2<f32>(aspect_0, 1.0f);
     var l_0 : f32 = length(v_0);
-    var _S65 : vec2<f32> = vec2<f32>(0.5f);
-    var ghost_0 : f32 = length(place_1 - _S65 + (sun_3 - _S65) * vec2<f32>(0.63999998569488525f));
+    var _S66 : vec2<f32> = vec2<f32>(0.5f);
+    var ghost_0 : f32 = length(place_1 - _S66 + (sun_3 - _S66) * vec2<f32>(0.63999998569488525f));
     return (vec3<f32>(1.0f, 0.46200001239776611f, 0.10400000214576721f) * vec3<f32>((exp(l_0 * -4.9000000953674316f) * 0.12800000607967377f + exp(l_0 * -24.0f) * 0.51999998092651367f)) + vec3<f32>(1.0f, 0.76999998092651367f, 0.4699999988079071f) * vec3<f32>((pow(abs(cos(atan2(v_0.y, v_0.x) * 5.0f + 0.32499998807907104f)), 68.0f) * exp(l_0 * -47.0f))) * vec3<f32>(3.4000000953674316f) + vec3<f32>(0.0020000000949949026f, 0.0030000000260770321f, 0.0010000000474974513f) * vec3<f32>((smoothstep(0.048000000417232513f, 0.071999996900558472f, ghost_0) * (1.0f - smoothstep(0.071999996900558472f, 0.085000000894069672f, ghost_0))))) * vec3<f32>(visible_0);
 }
 
 fn stationExposure_0( average_0 : f32,  summer_3 : bool,  night_0 : f32) -> f32
 {
-    var _S66 : f32;
+    var _S67 : f32;
     if(summer_3)
     {
-        _S66 = -3.5f;
+        _S67 = -3.5f;
     }
     else
     {
-        _S66 = -2.7000000476837158f;
+        _S67 = -2.7000000476837158f;
     }
-    return exp2(clamp((_S66 - average_0) * 0.34999999403953552f, -0.5f, 0.69999998807907104f) * (1.0f - night_0));
+    return exp2(clamp((_S67 - average_0) * 0.34999999403953552f, -0.5f, 0.69999998807907104f) * (1.0f - night_0));
 }
 
 fn stationGlass_0( lit_5 : vec3<f32>,  mirrored_0 : vec3<f32>,  opacity_1 : f32,  roughness_4 : f32,  facing_1 : f32) -> vec4<f32>

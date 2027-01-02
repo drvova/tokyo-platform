@@ -42,7 +42,7 @@ water_init :: proc(w: ^Water) {
 		texture_entry(6, ._2DArray),
 	})
 	w.pipeline = create_pipeline(
-		POST_SHADER + RUIN_SHADER + #load("generated/watertrace.wgsl", string) +
+		POST_SHADER + #load("generated/watertrace.wgsl", string) +
 		#load("water.wgsl", string),
 		{r.frame_layout, w.layout},
 		{},

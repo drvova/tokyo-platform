@@ -26,7 +26,7 @@ uniform bool firstFrame,linearFrames;
 ivec2 depthTexel(vec2 place){
   // Half-size pixels lie on texel boundaries. Match WebGPU's top-left tie break.
   ivec2 size=textureSize(sceneDepth,0);
-  ivec2 at=ivec2(floor(place*vec2(size)+vec2(.001,-.001)));
+  ivec2 at=ivec2(floor(vec2(place.x,1.-place.y)*vec2(size)+.001));
   return clamp(at,ivec2(0),size-1);
 }
 float distanceAtTexel(ivec2 at){
@@ -38,7 +38,7 @@ float distanceAtTexel(ivec2 at){
 float distanceAt(vec2 place){return distanceAtTexel(depthTexel(place));}
 float resolveDepth_0(vec2 place,vec2 offset){
   ivec2 size=textureSize(sceneDepth,0);
-  return distanceAtTexel(clamp(depthTexel(place)+ivec2(offset),ivec2(0),size-1));
+  return distanceAtTexel(clamp(depthTexel(place)+ivec2(offset.x,-offset.y),ivec2(0),size-1));
 }
 float screenDistance_0(vec2 place){return distanceAt(place);}
 vec3 previousClip(vec3 p){
@@ -160,7 +160,8 @@ vec3 enlarge(highp sampler2D smallMap,vec2 place,float away,bool air){
   return sum/max(weights,1e-12);
 }
 vec3 relight(vec2 place){
-  vec4 scene=texelFetch(dry,ivec2(gl_FragCoord.xy),0);
+  ivec2 texel=depthTexel(place);
+  vec4 scene=texelFetch(dry,texel,0);
   vec3 color=frameLight(scene.rgb);
   float away=distanceAt(place);
   if(away>(linearFrames?90.:40.))return color;
@@ -179,7 +180,7 @@ vec3 relight(vec2 place){
     total+=weight;
   }
   vec3 clear=stationAir_0(sight(place)*away,eye.y,sun,density,fall).xyz;
-  vec3 albedo=linearFrames?stationUnpackDiffuse_0(scene.a):texelFetch(currentFrame,ivec2(gl_FragCoord.xy),0).rgb;
+  vec3 albedo=linearFrames?stationUnpackDiffuse_0(scene.a):texelFetch(currentFrame,texel,0).rgb;
   return stationRelight_0(color,albedo,sum/max(total,.001),clear,night);
 }
 vec3 shaded(highp sampler2D map,vec2 place,float away,vec3 color){
@@ -195,7 +196,7 @@ vec3 currentRead_0(ivec2 at){
   return frameLight(texelFetch(currentFrame,temporalTexel(at),0).rgb);
 }
 float temporalDepth_0(ivec2 at){
-  return distanceAtTexel(temporalTexel(at));
+  return distanceAtTexel(at);
 }
 vec3 historyRead_0(vec2 at){
   return frameLight(textureLod(history,vec2(at.x,1.-at.y),0.).rgb);
@@ -218,7 +219,7 @@ float waterLight_0(vec3 point){
   // Unit 13 carries avatar depth until the bloom pyramid is built.
   return visible(point,0.)*playerShadow(avatarDepthOrBloom,point);
 }
-vec3 skyRead_0(vec3 dir,float level){return frameLight(textureLod(reflectionCube,dir,level).rgb);}
+vec3 skyRead_0(vec3 dir,float level){return frameLight(textureLod(reflectionCube,vec3(-dir.x,dir.yz),level).rgb);}
 vec3 mirrorRead_0(vec2 at,bool deep){
   return frameLight(deep?textureLod(mirror,at,0.).rgb:textureLod(puddles,at,0.).rgb);
 }

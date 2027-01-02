@@ -1,143 +1,25 @@
-// A century of weather on every surface that is not alive: faded and flaking paint,
-// rust, moss, and puddles in the paving.
-
-// How far `ground` is inside a puddle, in meters. Negative on dry land.
-fn puddle_margin(ground: vec2f) -> f32 {
-  let depth = (textureSampleLevel(banks, clamped, ground / vec2f(8.5, 108) + .5, 0).r - .5) * 1.244;
-  return select(depth, -.62, any(abs(ground) > vec2f(4.25, 54)));
-}
-
-// What both kinds of surface are stained by.
-struct Decay {
-  stain: f32,
-  detail: vec3f,
-  runs: f32, // Streaks down walls.
-  grain: f32,
-  seam: f32,
-  state: vec4f,
-}
-
-fn decay(at: vec2f, s: Surface, wear: u32) -> Decay {
-  let stain = textureSample(erosion, tiled, at * .143).r;
-  let detail = textureSample(erosion, tiled, at * .851).rgb;
-  let runs = textureSample(erosion, tiled, at * vec2f(2.64, .149)).r;
-  let seam = textureSample(erosion, tiled, at * .151).g;
-  let grain = textureSample(asphalt, repeating, at * .7).r;
-  let state = stationDecay_0(detail, stain, runs, grain, s.metalness, s.position.y, abs(s.geometry_normal.y), f32(wear));
-  return Decay(stain, detail, runs, grain, seam, state);
-}
-
-// The moss at `at`, which changes by `across` and `along` from pixel to pixel.
-fn mossy(d: Decay, at: vec2f, across: vec2f, along: vec2f, sources: Patches) -> vec3f {
-  let sprigs = scattered(moss, at * .39, across * .39, along * .39, sources).rgb;
-  return stationMoss_0(sprigs, d.detail.r, d.grain);
-}
-
-// Height of the flakes and cracks, in meters.
-fn flakes(d: Decay) -> f32 {
-  return stationFlakes_0(d.grain, d.detail.r, d.state.y, d.seam);
-}
-
-// Tilts `normal` along the slope of `height` across the screen, but not where it is only
-// seen in the water.
-fn embossed(normal: vec3f, position: vec3f, height: f32) -> vec3f {
-  let across = dpdx(position);
-  let along = dpdy(position);
-  let bumped = stationEmboss_0(normal, across, along, vec2f(dpdx(height), dpdy(height)));
-  return select(bumped, normal, is_reflection());
-}
-
-// Patches in which photographs that repeat are taken from other places, and how far the first has
-// blended into the second. After Quilez.
-struct Patches {
-  first: vec2f,
-  second: vec2f,
-  share: f32,
-}
-
-// All that grows and rusts at a place shares them. They blend within a narrow band, as each photograph
-// has to be looked up twice there.
-fn patches_at(at: vec2f) -> Patches {
-  let patch_at = stationPatchIndex_0(at);
-  let shifts = stationPatches_0(patch_at);
-  return Patches(shifts.xy, shifts.zw, smoothstep(.42, .58, fract(patch_at)));
-}
-
-// `at` changes by `across` and `along` from pixel to pixel, so that only what shows has to be looked up.
-fn scattered(map: texture_2d<f32>, at: vec2f, across: vec2f, along: vec2f, sources: Patches) -> vec4f {
-  var color = vec4f();
-  if (sources.share < 1) {
-    color += (1 - sources.share) * textureSampleGrad(map, repeating, at + sources.first, across, along);
+// Layer numbers follow weather.slang. Sampling gradients are taken before the
+// material branches so sparse patches keep the same level of detail.
+fn weatherRead_0(layer: i32, at: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
+  switch layer {
+    case 0: { return textureSampleGrad(mud, repeating, at, dx, dy); }
+    case 1: { return textureSampleGrad(moss, repeating, at, dx, dy); }
+    case 2: { return textureSampleGrad(rust, repeating, at, dx, dy); }
+    case 3: { return textureSampleGrad(erosion, tiled, at, dx, dy); }
+    case 4: { return textureSampleGrad(asphalt, repeating, at, dx, dy); }
+    default: { return textureSampleLevel(banks, clamped, at, 0); }
   }
-  if (sources.share > 0) {
-    color += sources.share * textureSampleGrad(map, repeating, at + sources.second, across, along);
-  }
-  return color;
 }
 
-fn overgrown(s: Surface) -> Surface {
-  let at = s.position.xz;
-  let across = dpdx(at);
-  let along = dpdy(at);
-  let sources = patches_at(at);
-  let d = decay(at, s, RUINED);
-  let earth = scattered(mud, at * .77, across * .77, along * .77, sources);
-  let cover = stationGrowth_0(at.x, puddle_margin(at), d.stain, d.detail.r, d.grain, earth.a);
-  var green = vec3f();
-  if (cover.x > 0 && cover.z < 1) {
-    green = mossy(d, at, across, along, sources);
-  }
-  let ground = stationSoil_0(s.color, earth, green, cover, d.detail.r, d.seam, flakes(d));
-
-  var out = s;
-  out.color = ground.rgb;
-  let finish = stationSoilFinish_0(s.metalness, d.state.y, cover.w);
-  out.roughness = finish.x;
-  out.metalness = finish.y;
-  out.normal = embossed(s.normal, s.position, ground.a);
-  return out;
-}
-
-// Matches `Wear` in textured.odin.
 const RUINED = 1u;
-const RUINED_ENAMEL = 2u; // Name plates keep more of their finish.
-const RUINED_PLASTER = 3u; // It has come off the walls in sheets.
 
-fn ruined(s: Surface, wear: u32) -> Surface {
-  let at = stationWeatherUV_0(s.position, s.geometry_normal);
-  let across = dpdx(at);
-  let along = dpdy(at);
-  let sources = patches_at(at);
-  let d = decay(at, s, wear);
-  let growth = d.state.z;
-  var flaked = d.state.y * .94;
-  var height = flakes(d);
-  if (wear == RUINED_PLASTER) {
-    let left = scattered(moss, at * .4, across * .4, along * .4, sources).a + (.5 - d.stain) * .5;
-    let fallen = 1 - smoothstep(.6, .72, left);
-    flaked = max(flaked, fallen * .85);
-    height -= fallen * .02;
-  }
-  let bed = stationTrackBed_0(s.position);
-  var oxide = vec3f();
-  if ((flaked > 0 && growth < 1) || bed > 0) {
-    const SPAN = vec2f(.445, .42);
-    oxide = scattered(rust, at * SPAN, across * SPAN, along * SPAN, sources).rgb;
-  }
-  var green = vec3f();
-  if (growth > 0 || bed > 0) {
-    green = mossy(d, at, across, along, sources);
-  }
-  let color = stationRuin_0(s.color, d.state, d.detail.r, d.grain, d.seam, flaked, oxide, green, f32(wear));
-
-  var out = s;
-  out.color = color;
-  if (bed > 0) {
-    out.color = mix(color, stationDrowned_0(s.position, s.color, d.detail, d.stain, d.grain, d.runs, oxide, green), bed);
-  }
-  let finish = stationWeather_0(s.metalness, d.detail.r, d.state.y);
-  out.roughness = finish.x;
-  out.metalness = finish.y;
-  out.normal = embossed(s.normal, s.position, height);
-  return out;
+fn weathered(s: Surface, wear: u32, paving: bool) -> Surface {
+  let at = select(stationWeatherUV_0(s.position, s.geometry_normal), s.position.xz, paving);
+  var finish: vec2f;
+  let material = stationWeathered_0(s.position, s.geometry_normal, s.color, s.metalness,
+    f32(wear), paving, at, dpdx(at), dpdy(at), &finish);
+  let slope = vec2f(dpdx(material.a), dpdy(material.a));
+  let bumped = stationEmboss_0(s.normal, dpdx(s.position), dpdy(s.position), slope);
+  return Surface(s.position, s.geometry_normal, select(bumped, s.normal, is_reflection()),
+    material.rgb, finish.x, finish.y, s.emission);
 }

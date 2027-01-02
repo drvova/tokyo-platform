@@ -82,6 +82,12 @@ reflect_station :: proc(era: Era, train_nose: f32) {
 	r.mirror[era] = MIRROR
 }
 
+@(private, require_results)
+capture_view :: proc(i: int) -> matrix[4, 4]f32 {
+	face := CUBE_FACES[i]
+	return linalg.matrix4_look_at_f32(CAPTURE_EYE, CAPTURE_EYE + face.forward, face.up)
+}
+
 @(private)
 capture_faces :: proc(capture: wgpu.Texture, era: Era, train_nose: f32) {
 	depth := create_texture(DEPTH_FORMAT, {CAPTURE_SIZE, CAPTURE_SIZE, 1}, usage = {.RenderAttachment})
@@ -89,12 +95,12 @@ capture_faces :: proc(capture: wgpu.Texture, era: Era, train_nose: f32) {
 	depth_view := wgpu.TextureCreateView(depth)
 	defer wgpu.TextureViewRelease(depth_view)
 	projection := projection_matrix(math.PI / 2, 1, CAPTURE_NEAR, CAPTURE_FAR)
-	for face, i in CUBE_FACES {
+	for i in 0 ..< len(CUBE_FACES) {
 		color_view := face_view(capture, u32(i), 0)
 		defer wgpu.TextureViewRelease(color_view)
 		encoder := wgpu.DeviceCreateCommandEncoder(r.device)
 		defer wgpu.CommandEncoderRelease(encoder)
-		view := linalg.matrix4_look_at_f32(CAPTURE_EYE, CAPTURE_EYE + face.forward, face.up)
+		view := capture_view(i)
 		draw_scene(encoder, color_view, depth_view, {
 			size       = CAPTURE_SIZE,
 			eye        = CAPTURE_EYE,

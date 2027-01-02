@@ -132,7 +132,7 @@ fn surface(in: Varyings, place: Place, base: vec4f, front: bool) -> Surface {
   if (finish.wear == 0) {
     return s;
   }
-  return ruined(s, finish.wear);
+  return weathered(s, finish.wear, false);
 }
 
 @fragment
@@ -188,10 +188,7 @@ fn rooms(in: Varyings) -> @location(0) vec4f {
 @fragment
 fn leaves(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(color_map, texels, in.uv);
-  var s = surface(in, plain(in.uv), base, front);
-  // No two sprays are as old, or see as much of the sun.
-  let age = textureSample(erosion, tiled, in.position.xz * .047 + in.position.yy * .031).r;
-  s.color = stationCrown_0(s.color, age);
+  let s = leaf_finish(surface(in, plain(in.uv), base, front), 1., true, false);
   let optics = stationLeafOptics_0(1., in.uv, base.rgb, false);
   let color = shade_leaf(s, optics.x, optics.y, in.clip);
   if (base.a <= finish.cutoff) {
@@ -214,7 +211,7 @@ fn steel(in: Varyings) -> @location(0) vec4f {
     finish.roughness + brushed.y, finish.metalness, vec3f());
   s.normal = normalize(normal + cross(vec3f(0, 0, 1), normal) * brushed.z);
   if (finish.wear != 0) {
-    s = ruined(s, RUINED);
+    s = weathered(s, RUINED, false);
   }
   s.emission = s.color * in.uv.y * LED;
   var light = reflected(s, sunlight(s.position, s.position + s.normal * .008, in.clip.xy));

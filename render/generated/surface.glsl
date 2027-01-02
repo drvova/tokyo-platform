@@ -1212,6 +1212,26 @@ vec2 stationLeafOptics_0(float kind_2, vec2 uv_5, vec3 base_2, bool distant_0)
     return vec2(_S58, _S59);
 }
 
+vec2 stationLeafUV_0(vec3 p_4, bool crown_0)
+{
+
+    vec2 _S60;
+    if(crown_0)
+    {
+
+        _S60 = p_4.xz * 0.046999998390674591 + p_4.yy * 0.030999999493360519;
+
+    }
+    else
+    {
+
+        _S60 = p_4.xz * 4.4699997901916504;
+
+    }
+
+    return _S60;
+}
+
 vec3 stationCrown_0(vec3 color_7, float age_0)
 {
 
@@ -1221,17 +1241,41 @@ vec3 stationCrown_0(vec3 color_7, float age_0)
 vec4 stationLily_0(vec3 color_8, vec2 blotches_0)
 {
 
-    float _S60 = blotches_0.x;
+    float _S61 = blotches_0.x;
 
-    float _S61 = blotches_0.y;
+    float _S62 = blotches_0.y;
 
-    return vec4(color_8 * (0.68999999761581421 + _S60 * 0.47999998927116394 + _S61 * 0.11999999731779099 + vec3(0.37000000476837158, -0.44999998807907104, -0.25999999046325684) * smoothstep(0.63999998569488525, 0.87999999523162842, _S60 + _S61 * 0.090000003576278687)), 0.37000000476837158 + _S60 * 0.25999999046325684);
+    return vec4(color_8 * (0.68999999761581421 + _S61 * 0.47999998927116394 + _S62 * 0.11999999731779099 + vec3(0.37000000476837158, -0.44999998807907104, -0.25999999046325684) * smoothstep(0.63999998569488525, 0.87999999523162842, _S61 + _S62 * 0.090000003576278687)), 0.37000000476837158 + _S61 * 0.25999999046325684);
 }
 
-vec3 stationTransmission_0(vec3 color_9, float thickness_0)
+vec4 stationLeafFinish_0(vec3 color_9, float rough_2, float kind_3, bool crown_1, bool distant_1, vec2 variation_1)
 {
 
-    vec3 pigment_0 = surfaceSaturate_0(color_9);
+    if(distant_1)
+    {
+
+        return vec4(color_9, 0.80000001192092896);
+    }
+
+    if(crown_1)
+    {
+
+        return vec4(stationCrown_0(color_9, variation_1.x), rough_2);
+    }
+
+    if(kind_3 == 3.0)
+    {
+
+        return stationLily_0(color_9, variation_1);
+    }
+
+    return vec4(color_9, rough_2);
+}
+
+vec3 stationTransmission_0(vec3 color_10, float thickness_0)
+{
+
+    vec3 pigment_0 = surfaceSaturate_0(color_10);
     return mix(pigment_0, sqrt(pigment_0), vec3(0.54000002145767212)) * exp(- vec3(0.81999999284744263, 0.73000001907348633, 1.9500000476837158) * thickness_0);
 }
 
@@ -1253,20 +1297,20 @@ vec3 stationLeafSun_0(vec3 transmission_2, float thickness_2, vec3 normal_2, vec
     return stationLeaf_0(transmission_2, thickness_2, - dot(normal_2, sun_1), dot(ray_2, sun_1));
 }
 
-vec3 stationLeafLight_0(vec3 color_10, float thickness_3, vec3 n_5, vec3 sun_2, vec3 ray_3, vec3 arriving_0, vec3 probe_0, out vec3 bounce_0)
+vec3 stationLeafLight_0(vec3 color_11, float thickness_3, vec3 n_5, vec3 sun_2, vec3 ray_3, vec3 arriving_0, vec3 probe_0, out vec3 bounce_0)
 {
-    vec3 through_0 = stationTransmission_0(color_10, thickness_3);
+    vec3 through_0 = stationTransmission_0(color_11, thickness_3);
     bounce_0 = stationLeafBounce_0(probe_0, through_0);
     return arriving_0 * stationLeafSun_0(through_0, thickness_3, n_5, sun_2, ray_3);
 }
 
 vec3 stationShafts_0(vec3 origin_0, vec3 stride_0, vec2 pixel_4, float reach_2, float alignment_0, bool summer_2)
 {
-    vec3 _S62 = origin_0 + stride_0 * fract(52.982917785644531 * fract(dot(pixel_4, vec2(0.067110560834407806, 0.0058371499180793762))));
+    vec3 _S63 = origin_0 + stride_0 * fract(52.982917785644531 * fract(dot(pixel_4, vec2(0.067110560834407806, 0.0058371499180793762))));
 
     int i_2 = 0;
 
-    vec3 at_5 = _S62;
+    vec3 at_5 = _S63;
 
     float lit_3 = 0.0;
 
@@ -1325,20 +1369,20 @@ vec3 stationGlare_0(vec2 place_1, vec2 sun_3, float aspect_0, float visible_0)
 float stationExposure_0(float average_0, bool summer_3, float night_0)
 {
 
-    float _S63;
+    float _S64;
     if(summer_3)
     {
 
-        _S63 = -3.5;
+        _S64 = -3.5;
 
     }
     else
     {
 
-        _S63 = -2.7000000476837158;
+        _S64 = -2.7000000476837158;
 
     }
-    return (exp2((clamp((_S63 - average_0) * 0.34999999403953552, -0.5, 0.69999998807907104) * (1.0 - night_0))));
+    return (exp2((clamp((_S64 - average_0) * 0.34999999403953552, -0.5, 0.69999998807907104) * (1.0 - night_0))));
 }
 
 vec4 stationGlass_0(vec3 lit_5, vec3 mirrored_0, float opacity_1, float roughness_4, float facing_1)

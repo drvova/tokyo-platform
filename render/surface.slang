@@ -216,6 +216,16 @@ float3 stationLeafLight(float3 color,float thickness,float3 n,float3 sun,float3 
 float3 stationCrown(float3 color,float age) {
     return color*lerp(float3(.62,.78,.55),float3(1.42,1.16,.82),smoothstep(.15,.7,age));
 }
+// Only the street canopy ages in place. Wild branches carry per-vertex color.
+float2 stationLeafUV(float3 p,bool crown) {
+    return crown?p.xz*.047+p.yy*.031:p.xz*4.47;
+}
+float4 stationLeafFinish(float3 color,float rough,float kind,bool crown,bool distant,float2 variation) {
+    if(distant)return float4(color,.8);
+    if(crown)return float4(stationCrown(color,variation.x),rough);
+    if(kind==3)return stationLily(color,variation);
+    return float4(color,rough);
+}
 float3 stationSteel(float3 p,float3 n,float pixel) {
     float across=p.y-p.x*sign(n.x+.001);
     float fine=stationNoise(float2(p.z*9,across*2900))-.5;
@@ -355,8 +365,9 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
     if(s.finish.w>=4){
         float kind=s.finish.w-4;
         float thickness=stationLeafOptics(kind,s.uv,s.albedo,false).x;
-        if(kind==1)base=stationCrown(base,s.wear.x);
-        if(kind==3)base=stationLily(base,s.wear.xy).rgb;
+        bool crown=kind==1;
+        float2 variation=erosionMap.Sample(environmentSampler,stationLeafUV(s.world,crown)).rb;
+        base=stationLeafFinish(base,surface.w,kind,crown,false,variation).rgb;
         float3 bounce;
         base+=stationLeafLight(s.albedo,thickness,n,sunDirection.xyz,ray,visibility,
                                environmentMap.SampleLevel(environmentSampler,-n,5).rgb,bounce);

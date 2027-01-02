@@ -70,6 +70,11 @@ mirrors_destroy :: proc(m: Mirrors) {
 	destroy_image(m.depth)
 }
 
+@(private, require_results)
+mirror_view :: proc(view: matrix[4, 4]f32, level: f32) -> matrix[4, 4]f32 {
+	return FLIP * view * linalg.matrix4_translate_f32({0, 2 * level, 0}) * FLIP
+}
+
 // Draw `scene` for each level of water in view, only as far as the water can reflect it.
 // The first also draws the avatar's shadow if it `needs_cast`.
 @(private)
@@ -91,7 +96,7 @@ mirrors_draw :: proc(m: Mirrors, scene: Scene, needs_cast: ^bool) {
 		below.size = sizes[i]
 		below.eye.y = 2 * level - scene.eye.y
 		// Upside down twice, so that front faces stay in front.
-		below.view = FLIP * scene.view * linalg.matrix4_translate_f32({0, 2 * level, 0}) * FLIP
+		below.view = mirror_view(scene.view, level)
 		below.cut = [4]f32{0, 1, 0, level}
 		below.area = cull.footprint(
 			pools[i],

@@ -174,8 +174,13 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 	r.bounces.enabled = true
 	r.feet, r.wake = FAR_BELOW, FAR_BELOW
 	capture := CAPTURE_EYE
+	faces: [len(CUBE_FACES)]matrix[4, 4]f32
+	for &face, i in faces {
+		face = capture_view(i)
+	}
 	web.call(web.global, "stationRadiance", slice.to_bytes(dfg[:]), f64(DFG_SIZE), capture[:], f64(REFLECTION_SIZE),
-	         f64(REFLECTION_LEVELS), f64(CAPTURE_SIZE), f64(INTEGRATED_LEVEL), f64(MIRROR))
+	         f64(REFLECTION_LEVELS), f64(CAPTURE_SIZE), f64(INTEGRATED_LEVEL), f64(MIRROR),
+	         slice.reinterpret([]f32, faces[:]), f64(CAPTURE_NEAR), f64(CAPTURE_FAR))
 	banks, erosion, scuffs := bank_texels(), art.erosion(), art.scuffs()
 	defer delete(banks)
 	defer delete(erosion)
@@ -386,12 +391,12 @@ webgl_detail_view :: proc(name: string, eye: [3]f32, level: f32, scale: f64, ver
 	}
 }
 
-webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age, time, nose: f64, mirrors: bool) -> [48]f32 {
+webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age, time, nose: f64, mirrors: bool) -> [80]f32 {
 	position := linalg.array_cast(eye, f32)
 	camera := view_matrix(position, f32(yaw), f32(pitch), f32(roll))
 	// Use the same inverse and unjittered clip transform as write_post_frame.
 	lens := projection_matrix(r.fov, r.target.size.x / r.target.size.y, NEAR, FAR)
-	transforms := [3]matrix[4, 4]f32{camera, linalg.inverse(camera), lens * camera}
+	transforms := [5]matrix[4, 4]f32{camera, linalg.inverse(camera), lens * camera, {}, {}}
 	vertical := lens[1, 1]
 	ranges := make([][2]f32, len(webgl_rows), context.temp_allocator)
 	for bounds, i in webgl_rows {
@@ -404,8 +409,10 @@ webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age, time, nose: f64, mirrors:
 		webgl_drifters(f32(time))
 		if mirrors {
 			level := HALL_LEVEL if eye.y < 0 else TRACK_LEVEL
+			transforms[3] = mirror_view(camera, f32(level))
 			webgl_detail_view("mirror", position, f32(level), TRACK_MIRROR, vertical, true)
 			if eye.y >= 0 {
+				transforms[4] = mirror_view(camera, PUDDLE_LEVEL)
 				webgl_detail_view("puddles", position, PUDDLE_LEVEL, PUDDLE_MIRROR, vertical, true)
 			}
 		}
@@ -417,7 +424,7 @@ webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age, time, nose: f64, mirrors:
 	web.call(gl, "begin", f64(a.pose.opacity), slice.reinterpret([]f32, projection[:]),
 	         frame.avatar_key[:], f64(frame.avatar_fill), r.feet[:], r.wake[:], frame.eyes[:], frame.neck[:])
 	if a.model == nil {
-		return transmute([48]f32)transforms
+		return transmute([80]f32)transforms
 	}
 	numbers := make([]Toon, len(a.model.materials), context.temp_allocator)
 	for m, i in a.model.materials {
@@ -429,5 +436,5 @@ webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age, time, nose: f64, mirrors:
 	} else if a.pose.opacity > 0 && !a.is_sleeves {
 		web.call(gl, "pose", 0.0, slice.reinterpret([]f32, a.pose.joints))
 	}
-	return transmute([48]f32)transforms
+	return transmute([80]f32)transforms
 }

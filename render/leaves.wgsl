@@ -1,3 +1,15 @@
+fn leaf_finish(s: Surface, kind: f32, crown: bool, distant: bool) -> Surface {
+  var variation = vec2f();
+  if (!distant && (crown || kind == 3)) {
+    variation = textureSample(erosion, tiled, stationLeafUV_0(s.position, crown)).rb;
+  }
+  let leaf = stationLeafFinish_0(s.color, s.roughness, kind, crown, distant, variation);
+  var out = s;
+  out.color = leaf.rgb;
+  out.roughness = leaf.a;
+  return out;
+}
+
 // Leaves let light through from behind, except in the water's reflections. `thickness`
 // is the tissue's optical one, and `mirror_shine` how much they shine there.
 

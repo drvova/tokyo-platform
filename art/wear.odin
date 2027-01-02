@@ -50,12 +50,11 @@ erosion :: proc() -> []byte {
 	SIZE :: EROSION_SIZE
 	seed := Random(101027)
 	rand := &seed
-	c := new_canvas(SIZE, SIZE)
+	texels := make([]byte, SIZE * SIZE * 4)
 	for _ in 0 ..< 22 {
 		x, y, angle := SIZE * random(rand), SIZE * random(rand), random(rand) * 6.28
-		fracture(c, rand, x, y, angle, 17 + 33 * random(rand), .97 + 3 * random(rand))
+		fracture(texels, rand, x, y, angle, 17 + 33 * random(rand), .97 + 3 * random(rand))
 	}
-	texels := read_canvas(c)
 
 	weathering := make([]f32, SIZE * SIZE)
 	defer delete(weathering)
@@ -88,7 +87,6 @@ erosion :: proc() -> []byte {
 	for value, i in weathering {
 		texel := texels[i * 4:][:4]
 		texel[0] = u8(clamp(128 + f64(value), 0, 255))
-		texel[1] = texel[3]
 		texel[2] = u8(random(rand) * 255)
 		texel[3] = 255
 	}
@@ -96,21 +94,55 @@ erosion :: proc() -> []byte {
 }
 
 @(private="file")
-fracture :: proc(c: Canvas, rand: ^Random, x, y, angle, length, width: f64) {
+fracture :: proc(texels: []byte, rand: ^Random, x, y, angle, length, width: f64) {
 	x, y, angle := x, y, angle
 	for i := 0.0; i < length; i += 1 {
 		angle += (random(rand) - .5) * 1.18
 		next_x := x + math.cos(angle) * (3 + 15 * random(rand))
 		next_y := y + math.sin(angle) * (3 + 15 * random(rand))
-		line_width(c, width * (1 - i / length) + .36)
-		begin_path(c)
-		move_to(c, x, y)
-		line_to(c, next_x, next_y)
-		stroke(c)
+		crack_segment(texels, x, y, next_x, next_y, width * (1 - i / length) + .36)
 		if width > 1.12 && random(rand) < .17 {
 			turn: f64 = -1 if random(rand) < .5 else 1
-			fracture(c, rand, next_x, next_y, angle + turn, 12 + random(rand) * 8, width * .52)
+			fracture(texels, rand, next_x, next_y, angle + turn, 12 + random(rand) * 8, width * .52)
 		}
 		x, y = next_x, next_y
+	}
+}
+
+// The green channel controls both albedo and the slope of the paving. Canvas
+// stroke coverage varies across browsers, so integrate the same butt-ended
+// segment on a fixed subpixel grid before the GPU builds the mip chain.
+@(private="file")
+crack_segment :: proc(texels: []byte, x, y, end_x, end_y, width: f64) {
+	SIZE :: EROSION_SIZE
+	SAMPLES :: 4
+	dx, dy := end_x - x, end_y - y
+	length_sq := dx * dx + dy * dy
+	if length_sq == 0 {
+		return
+	}
+	radius := width * .5
+	limit := radius * math.sqrt(length_sq)
+	x0 := max(0, int(math.floor(min(x, end_x) - radius)))
+	y0 := max(0, int(math.floor(min(y, end_y) - radius)))
+	x1 := min(SIZE, int(math.ceil(max(x, end_x) + radius)))
+	y1 := min(SIZE, int(math.ceil(max(y, end_y) + radius)))
+	for row := y0; row < y1; row += 1 {
+		for col := x0; col < x1; col += 1 {
+			hits := 0
+			for j in 0 ..< SAMPLES {
+				v := f64(row) - y + (f64(j) + .5) / SAMPLES
+				for i in 0 ..< SAMPLES {
+					u := f64(col) - x + (f64(i) + .5) / SAMPLES
+					along := u * dx + v * dy
+					if along >= 0 && along <= length_sq && abs(u * dy - v * dx) <= limit {
+						hits += 1
+					}
+				}
+			}
+			at := (row * SIZE + col) * 4 + 1
+			left := 255 - int(texels[at])
+			texels[at] += u8((left * hits + SAMPLES * SAMPLES / 2) / (SAMPLES * SAMPLES))
+		}
 	}
 }
