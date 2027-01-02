@@ -93,6 +93,14 @@ float stationTrackBed(float3 p) {
     float x=abs(p.x);
     return smoothstep(.002,.03,min(x-4.25,8.35-x))*step(p.y,-1.07);
 }
+// Project streaks down walls and across horizontal surfaces.
+float2 stationWeatherUV(float3 p,float3 normal) {
+    if(abs(normal.y)>.68)return p.xz;
+    return float2(abs(normal.x)>.7?p.z:p.x,-p.y);
+}
+float2 stationSoilFinish(float metal,float flaked,float cover) {
+    return float2(.9-cover*.5,metal*.24*(1-flaked));
+}
 // Roughness and remaining metal after weathering.
 float2 stationWeather(float metal,float detail,float flaked) {
     float solid=smoothstep(.08,.52,metal);
@@ -142,6 +150,18 @@ float stationWear(float scan,float roughness,float metal,bool summer) {
     if(scan<=41&&roughness<.5)return .3;
     return (scan<=63&&(scan>41||metal<=.2))?.5:1.;
 }
+// Project the scan along the unperturbed surface. A normal map must never
+// change which pair of axes the scan uses.
+float2 stationScanFrame(float3 at,float3 geometric,out float3 right,out float3 up) {
+    bool floorFace=abs(geometric.y)>.62;
+    right=abs(geometric.x)>.7&&!floorFace?float3(0,0,1):float3(1,0,0);
+    up=floorFace?float3(0,0,1):float3(0,1,0);
+    return float2(dot(at,right),dot(at,up))/1.4;
+}
+float stationScanRange(float2 dx,float2 dy,bool mirror) {
+    float pixel=min(length(dx),length(dy))*1.4;
+    return mirror?0.:1-smoothstep(.0025,.01,pixel);
+}
 float stationDepth(float strength,float near,float relief,float metal) {
     return .011*strength*near*relief*(1-.85*saturate(metal*1.6));
 }
@@ -168,6 +188,13 @@ float3 stationEmboss(float3 n,float3 across,float3 along,float2 gradient) {
 }
 float2 stationTileSlope(float3 heights,float2 reach,float2 tile) {
     return (heights.yz-heights.x)*.012/(reach*tile);
+}
+
+// Optical thickness and reflected shine. Distant cells represent many overlapping leaves.
+float2 stationLeafOptics(float kind,float2 uv,float3 base,bool distant) {
+    if(distant)return float2(.95,1);
+    if(kind==4)return float2(.86,1); // Falling leaves.
+    return float2(stationThickness(kind,uv,base),kind>=2?1.:0.);
 }
 
 // The underside receives both forward-scattered sun and diffuse probe light.
@@ -236,6 +263,7 @@ cbuffer SurfaceView {
 };
 Texture2D<float2> tileMap;
 Texture2D<float4> soilMap;
+Texture2D<float4> erosionMap;
 TextureCube<float4> environmentMap;
 SamplerState environmentSampler;
 
@@ -266,14 +294,19 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
     if(s.finish.w==0&&s.finish.z>0){
         float scan=s.finish.z;
         float strength=stationWear(scan,s.finish.x,s.finish.y,false)*stationVariation(s.world,scan,2026).z;
-        float depth=stationDepth(strength,1,stationRelief(scan),s.finish.y);
-        float4 sampled=stationScan(scan,s.wear.xyz,s.slope,strength,1,s.finish.y,s.finish.x);
+        float3 right,up;
+        float2 uv=stationScanFrame(s.world,normalize(s.normal),right,up);
+        float nearView=stationScanRange(ddx(uv),ddy(uv),false);
+        float depth=stationDepth(strength,nearView,stationRelief(scan),s.finish.y);
+        float4 sampled=stationScan(scan,s.wear.xyz,s.slope,strength,nearView,s.finish.y,s.finish.x);
         surface.rgb*=sampled.z;
         surface.w=sampled.w;
-        n=normalize(n-float3(sampled.x,depth,sampled.y));
+        n=normalize(n-right*sampled.x-up*sampled.y-normalize(s.normal)*depth);
     }
     if(s.finish.w<0){
-        float4 decay=stationDecay(s.wear.xyz,s.wear.x,s.wear.y,s.wear.z,s.finish.y,s.world.y,abs(n.y),-s.finish.w);
+        float2 at=stationWeatherUV(s.world,s.normal);
+        float stain=erosionMap.Sample(environmentSampler,at*.143).r;
+        float4 decay=stationDecay(s.wear.xyz,stain,s.wear.y,s.wear.z,s.finish.y,s.world.y,abs(n.y),-s.finish.w);
         surface.w=stationWeather(s.finish.y,s.wear.x,decay.y).x;
         surface.rgb=stationRuin(surface.rgb,decay,s.wear.x,s.wear.z,s.wear.w,decay.y*.94,s.albedo,s.slope,-s.finish.w);
     }
@@ -287,7 +320,7 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
         float3 moss=stationMoss(s.slope,s.wear.y,s.wear.z);
         float4 ground=stationSoil(surface.rgb,earth,moss,growth,s.wear.y,s.wear.w,stationFlakes(s.wear.z,s.wear.y,0,s.wear.w));
         surface.rgb=ground.rgb;
-        surface.w=.9-growth.w*.5;
+        surface.w=stationSoilFinish(s.finish.y,0,growth.w).x;
     }
     if(s.finish.w==1.5){
         float3 steel=stationSteel(s.world,n,max(fwidth(s.world.z),fwidth(s.world.y-s.world.x*sign(n.x+.001))));
@@ -313,7 +346,7 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
     }
     if(s.finish.w>=4){
         float kind=s.finish.w-4;
-        float thickness=stationThickness(kind,s.uv,s.albedo);
+        float thickness=stationLeafOptics(kind,s.uv,s.albedo,false).x;
         if(kind==1)base=stationCrown(base,s.wear.x);
         if(kind==3)base=stationLily(base,s.wear.xy).rgb;
         float3 transmission=stationTransmission(s.albedo,thickness);

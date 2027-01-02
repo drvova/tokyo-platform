@@ -708,7 +708,7 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
     vec3 delta_1 = p_3.x * r_2 + p_3.y * u_2 + p_3.z * b_3;
     vec3 bed_1 = viewer_0 + delta_1;
     vec4 crossing_1 = stationCrossing_0(viewer_0, delta_1, heights_0);
-    float level_1 = crossing_1.x;
+    float level_2 = crossing_1.x;
     bool track_2 = (crossing_1.z) > 0.0;
 
     bool hall_3 = (crossing_1.w) > 0.0;
@@ -826,7 +826,7 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
 
         }
 
-        reflection_1 = stationReflected_0(skyRead_0(reflected_0), dryRead_0(reflection_1.xy), reflection_1.z, hall_3);
+        reflection_1 = stationReflected_0(skyRead_0(reflected_0, 0.94999998807907104), dryRead_0(reflection_1.xy), reflection_1.z, hall_3);
 
     }
 
@@ -864,7 +864,7 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
             float d_0 = screenDistance_0(there_0);
             vec2 xy_0 = (there_0 * 2.0 - 1.0 + shift_1) / projection_2;
             vec3 candidate_0 = viewer_0 + (xy_0.x * r_2 + xy_0.y * u_2 - b_3) * d_0;
-            if((candidate_0.y) < level_1)
+            if((candidate_0.y) < level_2)
             {
 
                 _S34 = (abs(candidate_0.x)) <= 8.3599996566772461;
@@ -910,7 +910,7 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
 
         }
 
-        float depth_1 = clamp(level_1 - below_0.y, 0.0, 2.0);
+        float depth_1 = clamp(level_2 - below_0.y, 0.0, 2.0);
         vec4 coords_1 = stationCausticUV_0(below_0.xz + key_0.xz * depth_1 * 0.72000002861022949, seconds_1);
 
         below_0 = stationBed_0(bedRead_0(at_10, bedDepth_0), depth_1, bent_2, min(2.5999999046325684, stationCaustic_0(waveRead_0(coords_1.xy).z, waveRead_0(coords_1.zw).z) * 1.4299999475479126) * waterLight_0(below_0 + vec3(0.0, 0.045000001788139343, 0.0)), lit_0, stainRead_0(_S32 * 0.12300000339746475));

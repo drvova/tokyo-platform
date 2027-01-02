@@ -70,17 +70,45 @@ export function detailsGL(gl,batches,white,filterSurface){
     batches.push({vao,ruins,count:indices.length/4,instances:matrices.length/16,tint:[...tint,1],
       finish:[rough,metal,0],texture:white,wear:ruins?1:0,casts:true,plant:-1,tile:0,painted:true,cutoff:0})
   }
-  const groups=[]
-  let pending
-  window.stationLeaves=data=>{
+  // Drifter_Vertex contains position, normal and shade. Each Drifter supplies
+  // a transform followed by a linear tint. Both layouts come from drifters.odin.
+  const flocks={}
+  window.stationFlock=(kind,vertices,indices,count,vertexStride,poseStride,tintOffset)=>{
     const vao=gl.createVertexArray()
     gl.bindVertexArray(vao)
-    pending={vao,buffer:upload(gl.ARRAY_BUFFER,data)}
+    upload(gl.ARRAY_BUFFER,vertices)
+    attribute(0,3,gl.FLOAT,vertexStride,0)
+    attribute(1,3,gl.FLOAT,vertexStride,12)
+    const fish=kind==='fish'
+    if(fish)attribute(2,3,gl.FLOAT,vertexStride,24)
+    upload(gl.ELEMENT_ARRAY_BUFFER,indices)
+    const poses=gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER,poses)
+    gl.bufferData(gl.ARRAY_BUFFER,count*poseStride,gl.DYNAMIC_DRAW)
+    for(let i=0;i<4;i++)attribute(5+i,4,gl.FLOAT,poseStride,i*16,true)
+    attribute(9,3,gl.FLOAT,poseStride,tintOffset,true)
+    gl.bindVertexArray(null)
+    flocks[kind]={vao,poses,fish,ruins:true,instances:count,count:indices.length/2,
+      texture:white,tint:[1,1,1,1],finish:[fish ? .35 : .79,0,0],twoSided:true,plant:fish?-1:4,
+      tile:0,wear:0,cutoff:0,casts:false}
+    batches.push(flocks[kind])
+  }
+  window.stationDrifters=(fish,leaves)=>{
+    for(const [flock,data] of [[flocks.fish,fish],[flocks.leaf,leaves]]){
+      gl.bindBuffer(gl.ARRAY_BUFFER,flock.poses)
+      gl.bufferSubData(gl.ARRAY_BUFFER,0,data)
+    }
+  }
+  const groups=[]
+  let pending
+  window.stationLeaves=(data,near,far)=>{
+    const vao=gl.createVertexArray()
+    gl.bindVertexArray(vao)
+    pending={vao,buffer:upload(gl.ARRAY_BUFFER,data),cube:{near,far}}
     groups.push(pending)
   }
-  window.stationRanges=(i,near,far)=>{
-    groups[i].near=near
-    groups[i].far=far
+  window.stationRanges=(i,view,near,far)=>{
+    groups[i][view]={near,far}
   }
   return {
     scans,tiles,
@@ -89,8 +117,8 @@ export function detailsGL(gl,batches,white,filterSurface){
       pending=null
       return group
     },
-    draw(group){
-      const {near,far}=group
+    draw(group,view){
+      const {near,far}=group[view]
       for(let i=0;i<near.length;i+=2)gl.drawElements(gl.TRIANGLES,near[i+1],gl.UNSIGNED_INT,near[i]*4)
       if(!far.length)return
       gl.bindVertexArray(group.vao)

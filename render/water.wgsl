@@ -38,8 +38,8 @@ fn stainRead_0(uv: vec2f) -> f32 {
   return textureSampleLevel(erosion, tiled, uv, 0).r;
 }
 
-fn skyRead_0(direction: vec3f) -> vec3f {
-  return textureSampleLevel(reflections, clamped, vec3f(-direction.x, direction.yz), .95).rgb;
+fn skyRead_0(direction: vec3f, level: f32) -> vec3f {
+  return textureSampleLevel(reflections, clamped, vec3f(-direction.x, direction.yz), level).rgb;
 }
 
 // The reflected camera already inverted the rows.

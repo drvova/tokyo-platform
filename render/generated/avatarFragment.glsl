@@ -764,11 +764,35 @@ void main()
 
     AvatarPixel_0 pixel_1;
     pixel_1.diffuse_0 = vec4(0.0, 0.0, 0.0, 1.0);
+
+    bool _S32;
+    if((Material_0.drawInfo_0.w) > 0.0)
+    {
+
+        _S32 = (Camera_0.up_0.w) == 0.0;
+
+    }
+    else
+    {
+
+        _S32 = false;
+
+    }
+
+    if(_S32)
+    {
+
+        float distance_0 = 1.0 / gl_FragCoord.w;
+        float high_0 = (unpackHalf2x16(((packHalf2x16(vec2((distance_0),0.0))))).x);
+        pixel_1.diffuse_0.xy = vec2(high_0, distance_0 - high_0);
+
+    }
+
     vec2 uv_5 = moved_0(varying_uv_0);
     vec4 base_1 = (texture((picture_0), (mapUV_0(0, uv_5))));
-    float _S32 = base_1.w;
+    float _S33 = base_1.w;
 
-    if((_S32 * Material_0.toon_0[0].w) <= (Material_0.toon_0[8].x))
+    if((_S33 * Material_0.toon_0[0].w) <= (Material_0.toon_0[8].x))
     {
 
         discard;
@@ -779,19 +803,19 @@ void main()
 
         pixel_1.color_2 = vec4(ivec4(1));
 
-        AvatarPixel_0 _S33 = pixel_1;
+        AvatarPixel_0 _S34 = pixel_1;
 
         entryPointParam_avatarFragment_color_0 = pixel_1.color_2;
 
-        entryPointParam_avatarFragment_diffuse_0 = _S33.diffuse_0;
+        entryPointParam_avatarFragment_diffuse_0 = _S34.diffuse_0;
 
         return;
     }
 
-    vec3 _S34 = (texture((normalMap_0), (mapUV_0(1, uv_5)))).xyz * 2.0 - 1.0;
+    vec3 _S35 = (texture((normalMap_0), (mapUV_0(1, uv_5)))).xyz * 2.0 - 1.0;
 
-    vec3 slope_1 = _S34;
-    slope_1.xy = _S34.xy * Material_0.toon_0[6].xy;
+    vec3 slope_1 = _S35;
+    slope_1.xy = _S35.xy * Material_0.toon_0[6].xy;
 
     vec3 n_6;
     if((any(bvec2((notEqual(Material_0.toon_0[6].xy,vec2(0.0)))))))
@@ -829,29 +853,27 @@ void main()
         open_1 = open_0;
 
     }
-    float _S35 = dot(Sun_0.shadowRows_0[0], world_0);
+    float _S36 = dot(Sun_0.shadowRows_0[0], world_0);
 
-    float _S36 = dot(Sun_0.shadowRows_0[1], world_0);
+    float _S37 = dot(Sun_0.shadowRows_0[1], world_0);
 
-    float _S37 = dot(Sun_0.shadowRows_0[2], world_0);
+    float _S38 = dot(Sun_0.shadowRows_0[2], world_0);
 
-    vec3 q_0 = vec3(_S35, _S36, _S37);
-
-    bool _S38;
+    vec3 q_0 = vec3(_S36, _S37, _S38);
     if((Sun_0.mapSize_0.w) > 0.0)
     {
 
-        _S38 = (all(bvec3((lessThan(abs(q_0 - 0.5),vec3(0.5))))));
+        _S32 = (all(bvec3((lessThan(abs(q_0 - 0.5),vec3(0.5))))));
 
     }
     else
     {
 
-        _S38 = false;
+        _S32 = false;
 
     }
 
-    if(_S38)
+    if(_S32)
     {
 
         i_2 = 0;
@@ -869,7 +891,7 @@ void main()
 
                 break;
             }
-            float visible_1 = visible_0 + step(1.0 - _S37 - 0.0010000000474974513, (textureLod((bodyDepth_0), (vec2(_S35, _S36) + (vec2(float(i_2 & 1), float(i_2 >> 1)) - 0.5) / 512.0), (0.0))).x) * 0.25;
+            float visible_1 = visible_0 + step(1.0 - _S38 - 0.0010000000474974513, (textureLod((bodyDepth_0), (vec2(_S36, _S37) + (vec2(float(i_2 & 1), float(i_2 >> 1)) - 0.5) / 512.0), (0.0))).x) * 0.25;
 
             i_2 = i_2 + 1;
 
@@ -915,7 +937,7 @@ void main()
 
     }
 
-    pixel_1.color_2 = vec4(n_6, _S32 * Material_0.toon_0[0].w * Material_0.drawInfo_0.x);
+    pixel_1.color_2 = vec4(n_6, _S33 * Material_0.toon_0[0].w * Material_0.drawInfo_0.x);
     AvatarPixel_0 _S40 = pixel_1;
 
     entryPointParam_avatarFragment_color_0 = pixel_1.color_2;

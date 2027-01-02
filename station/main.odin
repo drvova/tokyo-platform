@@ -251,7 +251,7 @@ draw :: proc(dt: f64) {
 	render.walk_to({f32(o.x), f32(o.y), f32(o.z)}, f32(dt))
 	if s.webgl {
 		camera := render.webgl_pose({o.camera_x, o.camera_y + o.shake_y, o.camera_z},
-		                            o.camera_yaw + o.shake_yaw, o.camera_pitch + o.shake_pitch, o.camera_roll + o.shake_roll, t.age)
+		                            o.camera_yaw + o.shake_yaw, o.camera_pitch + o.shake_pitch, o.camera_roll + o.shake_roll, t.age, t.time, s.mirrors)
 		web.call(web.global, "drawWebGL", o.camera_x, o.camera_y + o.shake_y, o.camera_z, camera[:],
 		         model.TRAIN_X, t.nose, t.age, t.night, t.time, s.mirrors, t.seconds, t.disk, t.impact_z, o.motion)
 		return

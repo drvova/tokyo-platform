@@ -31,7 +31,9 @@ ivec2 depthTexel(vec2 place){
   return clamp(at,ivec2(0),size-1);
 }
 float distanceAtTexel(ivec2 at){
-  float z=texelFetch(sceneDepth,at,0).r;
+  vec2 data=texelFetch(sceneDepth,at,0).rg;
+  if(linearFrames&&data.x>0.)return data.x+data.y;
+  float z=linearFrames?1.:data.x;
   return depthRange.y/(depthRange.x-(2.*z-1.));
 }
 float distanceAt(vec2 place){return distanceAtTexel(depthTexel(place));}
@@ -217,7 +219,7 @@ float waterLight_0(vec3 point){
   // Unit 13 carries avatar depth until the bloom pyramid is built.
   return visible(point,0.)*playerShadow(avatarDepthOrBloom,point);
 }
-vec3 skyRead_0(vec3 dir){return frameLight(textureLod(reflectionCube,dir,.95).rgb);}
+vec3 skyRead_0(vec3 dir,float level){return frameLight(textureLod(reflectionCube,dir,level).rgb);}
 vec3 mirrorRead_0(vec2 at,bool deep){
   return frameLight(deep?textureLod(mirror,at,0.).rgb:textureLod(puddles,at,0.).rgb);
 }
@@ -309,5 +311,5 @@ void main(){
   vec4 tone=stationGrade_0(color*light*exposure,dot(lens,lens),summer);
   float grain=stationGrain_0(gl_FragCoord.xy,time,summer,tone.w);
   pixel=vec4(stationEncode_0(tone.rgb)+grain,1);
-  gl_FragDepth=textureLod(sceneDepth,place,0.).r;
+  gl_FragDepth=.5+.5*(depthRange.x-depthRange.y/distanceAt(place));
 }

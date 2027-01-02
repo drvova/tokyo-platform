@@ -77,7 +77,9 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 		cells, far := plants_fill(vertices, mesh.indices, chunks, rgba, color.size, f32(m.cutoff) if mapped else -1)
 		defer delete(cells)
 		append(&webgl_plants, WebGL_Plants{chunks, far[:]})
-		web.call(web.global, "stationLeaves", slice.to_bytes(cells[:]))
+		// All six cube faces share a fixed eye and a 90-degree projection.
+		capture := cull.View{eye = CAPTURE_EYE, tolerance = 2.0 / CAPTURE_SIZE, floor = min(f32)}
+		web.call(web.global, "stationLeaves", slice.to_bytes(cells[:]), webgl_ranges(capture, chunks), webgl_ranges(capture, far[:]))
 	}
 	foliage := f64(kind) if plant || m.look == .Crown else -1.0
 	tint := m.tint
@@ -114,8 +116,24 @@ webgl_ranges :: proc(view: cull.View, chunks: []cull.Chunk) -> []f32 {
 	return runs[:]
 }
 
+@(private)
+webgl_flock :: proc(kind: string, vertices: []Drifter_Vertex, indices: []u16, count: int) {
+	web.call(web.global, "stationFlock", kind, slice.to_bytes(vertices), slice.to_bytes(indices), f64(count),
+	         f64(size_of(Drifter_Vertex)), f64(size_of(Drifter)), f64(offset_of(Drifter, tint)))
+}
+
+@(private)
+webgl_drifters :: proc(time: f32) {
+	fish: [MOST_FISH]Drifter
+	leaves: [MOST_LEAVES]Drifter
+	web.call(web.global, "stationDrifters", slice.to_bytes(fish_instances(&r.drifters, fish[:], time)),
+	         slice.to_bytes(leaf_instances(&r.drifters, leaves[:], time)))
+}
+
 webgl_init :: proc(ready: proc(), failed: proc()) {
 	r.avatar.webgl = true
+	drifters_init(&r.drifters, webgl = true)
+	webgl_drifters(0)
 	r.bounces.enabled = true
 	r.feet, r.wake = FAR_BELOW, FAR_BELOW
 	capture := CAPTURE_EYE
@@ -303,12 +321,32 @@ webgl_avatar :: proc(a: ^Avatar, images: web.Value) {
 	}
 }
 
-webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age: f64) -> [16]f32 {
-	camera := view_matrix(linalg.array_cast(eye, f32), f32(yaw), f32(pitch), f32(roll))
+// A leaf can be a full mesh in the scene but a single cell in a smaller reflection.
+@(private)
+webgl_plant_view :: proc(name: string, eye: [3]f32, level: f32, scale: f64, vertical: f32) {
+	height := f32(math.ceil(f64(r.target.size.y) * scale))
+	view := cull.View{eye = eye, tolerance = 2 / (vertical * height), floor = level}
+	if level != min(f32) {
+		view.eye.y = 2 * level - eye.y
+	}
+	for plants, i in webgl_plants {
+		web.call(web.global, "stationRanges", f64(i), name, webgl_ranges(view, plants.near), webgl_ranges(view, plants.far))
+	}
+}
+
+webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age, time: f64, mirrors: bool) -> [16]f32 {
+	position := linalg.array_cast(eye, f32)
+	camera := view_matrix(position, f32(yaw), f32(pitch), f32(roll))
 	if age >= .5 {
-		view := cull.View{eye = linalg.array_cast(eye, f32), tolerance = 2 * math.tan(r.fov / 2) / r.target.size.y, floor = min(f32)}
-		for plants, i in webgl_plants {
-			web.call(web.global, "stationRanges", f64(i), webgl_ranges(view, plants.near), webgl_ranges(view, plants.far))
+		webgl_drifters(f32(time))
+		vertical := 1 / math.tan(r.fov / 2)
+		webgl_plant_view("main", position, min(f32), 1, vertical)
+		if mirrors {
+			level := HALL_LEVEL if eye.y < 0 else TRACK_LEVEL
+			webgl_plant_view("mirror", position, f32(level), TRACK_MIRROR, vertical)
+			if eye.y >= 0 {
+				webgl_plant_view("puddles", position, PUDDLE_LEVEL, PUDDLE_MIRROR, vertical)
+			}
 		}
 	}
 	a := &r.avatar

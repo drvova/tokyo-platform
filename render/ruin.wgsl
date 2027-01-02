@@ -91,8 +91,9 @@ fn overgrown(s: Surface) -> Surface {
 
   var out = s;
   out.color = ground.rgb;
-  out.roughness = .9 - cover.w * .5;
-  out.metalness *= .24 * (1 - d.state.y);
+  let finish = stationSoilFinish_0(s.metalness, d.state.y, cover.w);
+  out.roughness = finish.x;
+  out.metalness = finish.y;
   out.normal = embossed(s.normal, s.position, ground.a);
   return out;
 }
@@ -103,9 +104,7 @@ const RUINED_ENAMEL = 2u; // Name plates keep more of their finish.
 const RUINED_PLASTER = 3u; // It has come off the walls in sheets.
 
 fn ruined(s: Surface, wear: u32) -> Surface {
-  let facing = abs(s.geometry_normal);
-  let wall = select(s.position.xy, s.position.zy, facing.x > .7) * vec2f(1, -1);
-  let at = select(wall, s.position.xz, facing.y > .68);
+  let at = stationWeatherUV_0(s.position, s.geometry_normal);
   let across = dpdx(at);
   let along = dpdy(at);
   let sources = patches_at(at);

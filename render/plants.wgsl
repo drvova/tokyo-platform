@@ -10,9 +10,6 @@ struct Finish {
 @group(1) @binding(2) var texels: sampler;
 
 // Match `Plant_Kind` in plants.odin.
-const GROUND_COVER = 0;
-const BRANCH = 1;
-const PONDWEED = 2;
 const POND = 3;
 
 struct Varyings {
@@ -36,13 +33,13 @@ fn fragment(in: Varyings, @builtin(front_facing) front: bool) -> @location(0) ve
   let blotches = textureSample(erosion, tiled, in.position.xz * 4.47).rb;
   let normal = normalize(in.normal) * select(-1., 1., front);
   var s = Surface(in.position, normal, normal, base.rgb * in.color, finish.roughness, 0, vec3f());
-  let thickness = stationThickness_0(f32(finish.kind), in.uv, base.rgb);
+  let optics = stationLeafOptics_0(f32(finish.kind), in.uv, base.rgb, false);
   if (finish.kind == POND) {
     let lily = stationLily_0(s.color, blotches);
     s.color = lily.rgb;
     s.roughness = lily.a;
   }
-  let color = shade_leaf(s, thickness, select(0., 1., finish.kind >= PONDWEED), in.clip);
+  let color = shade_leaf(s, optics.x, optics.y, in.clip);
   if (base.a <= finish.cutoff) {
     discard;
   }

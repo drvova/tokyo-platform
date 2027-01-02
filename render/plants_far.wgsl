@@ -23,5 +23,6 @@ fn vertex(@builtin(vertex_index) i: u32, @location(0) position: vec3f, @location
 fn fragment(in: Varyings) -> @location(0) vec4f {
   let normal = normalize(in.normal);
   let s = Surface(in.position, normal, normal, in.color, .8, 0, vec3f());
-  return seen_surface(shade_leaf(s, .95, 1, in.clip), s, in.clip);
+  let optics = stationLeafOptics_0(0., vec2f(), in.color, true);
+  return seen_surface(shade_leaf(s, optics.x, optics.y, in.clip), s, in.clip);
 }

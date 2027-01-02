@@ -71,7 +71,7 @@ shoals := [?]struct {
 leaf_tints := [?]u32{0x927733, 0x899022, 0xaa5b17, 0x5e771d, 0xb4903a}
 
 @(private)
-drifters_init :: proc(d: ^Drifters) {
+drifters_init :: proc(d: ^Drifters, webgl := false) {
 	seed := model.Random(903761)
 	for shoal, i in shoals {
 		school := f32(i)
@@ -123,9 +123,9 @@ drifters_init :: proc(d: ^Drifters) {
 		{position = {0, .018, .042}},
 	}
 	leaf_indices := [?]u16{0, 1, 4, 0, 4, 2, 1, 3, 4, 2, 4, 5, 3, 6, 4, 4, 7, 5, 6, 8, 4, 4, 8, 7}
-	d.leaves = flock_create(leaf[:], leaf_indices[:], "leaf", len(d.falls))
+	d.leaves = flock_create(leaf[:], leaf_indices[:], "leaf", len(d.falls), webgl)
 	vertices, indices := fish_shape()
-	d.fish = flock_create(vertices[:], indices[:], "fish", len(d.swimmers))
+	d.fish = flock_create(vertices[:], indices[:], "fish", len(d.swimmers), webgl)
 }
 
 // Rings from the snout, at z = .5, back to the tail, and then the fins.
@@ -164,7 +164,7 @@ fish_shape :: proc() -> (vertices: [dynamic; 6 * 10 + 5 * 4]Drifter_Vertex, indi
 
 // Gives `vertices` smooth normals. `kind` names the entry points in drifters.wgsl.
 @(private, require_results)
-flock_create :: proc(vertices: []Drifter_Vertex, indices: []u16, $kind: string, count: int) -> (f: Flock) {
+flock_create :: proc(vertices: []Drifter_Vertex, indices: []u16, $kind: string, count: int, webgl: bool) -> (f: Flock) {
 	for i := 0; i < len(indices); i += 3 {
 		a, b, c := &vertices[indices[i]], &vertices[indices[i + 1]], &vertices[indices[i + 2]]
 		area := linalg.cross(b.position - a.position, c.position - a.position)
@@ -174,6 +174,10 @@ flock_create :: proc(vertices: []Drifter_Vertex, indices: []u16, $kind: string, 
 	}
 	for &v in vertices {
 		v.normal = linalg.normalize(v.normal)
+	}
+	if webgl {
+		webgl_flock(kind, vertices, indices, count)
+		return
 	}
 	shape := [?]wgpu.VertexAttribute {
 		{format = .Float32x3, offset = u64(offset_of(Drifter_Vertex, position)), shaderLocation = 0},
@@ -185,7 +189,7 @@ flock_create :: proc(vertices: []Drifter_Vertex, indices: []u16, $kind: string, 
 		{format = .Float32x3, offset = u64(offset_of(Drifter, tint)), shaderLocation = 7},
 	}
 	f.pipeline = create_pipeline(
-		STATION_SHADER + #load("leaves.wgsl", string) + #load("instance.wgsl", string) + #load("drifters.wgsl", string),
+		STATION_SHADER + #load("leaves.wgsl", string) + #load("instance.wgsl", string) + #load("generated/foliage.wgsl", string) + #load("drifters.wgsl", string),
 		{r.frame_layout},
 		{
 			{stepMode = .Vertex, arrayStride = size_of(Drifter_Vertex), attributeCount = len(shape), attributes = raw_data(&shape)},
@@ -205,21 +209,19 @@ flock_create :: proc(vertices: []Drifter_Vertex, indices: []u16, $kind: string, 
 }
 
 @(private)
-fish_draw :: proc(d: ^Drifters, pass: wgpu.RenderPassEncoder, time: f32) {
-	fish: [MOST_FISH]Drifter
+fish_instances :: proc(d: ^Drifters, fish: []Drifter, time: f32) -> []Drifter {
 	for f, i in d.swimmers {
 		fish[i] = {fish_pose(f, f32(i), time), f.tint}
 	}
-	flock_draw(d.fish, pass, fish[:len(d.swimmers)])
+	return fish[:len(d.swimmers)]
 }
 
 @(private)
-leaves_draw :: proc(d: ^Drifters, pass: wgpu.RenderPassEncoder, time: f32) {
-	leaves: [MOST_LEAVES]Drifter
+leaf_instances :: proc(d: ^Drifters, leaves: []Drifter, time: f32) -> []Drifter {
 	for f, i in d.falls {
 		leaves[i] = {fall_pose(f, time), f.tint}
 	}
-	flock_draw(d.leaves, pass, leaves[:len(d.falls)])
+	return leaves[:len(d.falls)]
 }
 
 @(private)

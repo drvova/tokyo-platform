@@ -32,9 +32,18 @@ float3 stationPlant(float3 p,float v,float time,float kind,float3 feet,float3 wa
     }
     return world;
 }
+// The snout is at z = .5. The beat travels toward the tail.
+float3 stationSwim(float3 position,float index,float time) {
+    float back=saturate(.46-position.z);
+    float beat=time*(7.4+frac(index*.732)*3.7)+index*1.798;
+    position.x+=(.014+back*back*.158)*sin(beat-back*4.6);
+    return position;
+}
 cbuffer Wind { float4 feetTime; float4 wakeKind; float4 rows[4]; };
 [shader("vertex")]
-float4 foliageVertex(float3 position:POSITION,float2 uv:TEXCOORD0):SV_Position {
-    float4 p=float4(stationPlant(position,uv.y,feetTime.w,wakeKind.w,feetTime.xyz,wakeKind.xyz),1);
+float4 foliageVertex(float3 position:POSITION,float2 uv:TEXCOORD0,uint index:SV_InstanceID):SV_Position {
+    float3 world=wakeKind.w==5?stationSwim(position,float(index),feetTime.w):
+        stationPlant(position,uv.y,feetTime.w,wakeKind.w,feetTime.xyz,wakeKind.xyz);
+    float4 p=float4(world,1);
     return float4(dot(rows[0],p),dot(rows[1],p),dot(rows[2],p),dot(rows[3],p));
 }

@@ -470,7 +470,7 @@ fn stationFlood_0( uv_5 : vec2<f32>,  projection_2 : vec2<f32>,  shift_1 : vec2<
     var delta_1 : vec3<f32> = vec3<f32>(p_3.x) * r_2 + vec3<f32>(p_3.y) * u_2 + vec3<f32>(p_3.z) * b_3;
     var bed_1 : vec3<f32> = viewer_0 + delta_1;
     var crossing_1 : vec4<f32> = stationCrossing_0(viewer_0, delta_1, heights_0);
-    var level_1 : f32 = crossing_1.x;
+    var level_2 : f32 = crossing_1.x;
     var track_2 : bool = ((crossing_1.z) > 0.0f);
     var hall_3 : bool = ((crossing_1.w) > 0.0f);
     var deep_2 : bool;
@@ -547,7 +547,7 @@ fn stationFlood_0( uv_5 : vec2<f32>,  projection_2 : vec2<f32>,  shift_1 : vec2<
         {
             reflection_1 = _S45;
         }
-        reflection_1 = stationReflected_0(skyRead_0(reflected_0), dryRead_0(reflection_1.xy), reflection_1.z, hall_3);
+        reflection_1 = stationReflected_0(skyRead_0(reflected_0, 0.94999998807907104f), dryRead_0(reflection_1.xy), reflection_1.z, hall_3);
     }
     var lit_0 : f32 = waterLight_0(hit_1 + vec3<f32>(0.0f, 0.018999999389052391f, 0.0f));
     var below_0 : vec3<f32>;
@@ -569,7 +569,7 @@ fn stationFlood_0( uv_5 : vec2<f32>,  projection_2 : vec2<f32>,  shift_1 : vec2<
             var d_0 : f32 = screenDistance_0(there_0);
             var xy_0 : vec2<f32> = (there_0 * _S37 - _S38 + shift_1) / projection_2;
             var candidate_0 : vec3<f32> = viewer_0 + (vec3<f32>(xy_0.x) * r_2 + vec3<f32>(xy_0.y) * u_2 - b_3) * vec3<f32>(d_0);
-            if(((candidate_0.y) < level_1))
+            if(((candidate_0.y) < level_2))
             {
                 _S43 = ((abs(candidate_0.x)) <= 8.3599996566772461f);
             }
@@ -596,7 +596,7 @@ fn stationFlood_0( uv_5 : vec2<f32>,  projection_2 : vec2<f32>,  shift_1 : vec2<
             at_10 = uv_5;
             bedDepth_0 = away_1;
         }
-        var depth_1 : f32 = clamp(level_1 - below_0.y, 0.0f, 2.0f);
+        var depth_1 : f32 = clamp(level_2 - below_0.y, 0.0f, 2.0f);
         var coords_1 : vec4<f32> = stationCausticUV_0(below_0.xz + key_0.xz * vec2<f32>(depth_1) * vec2<f32>(0.72000002861022949f), seconds_1);
         below_0 = stationBed_0(bedRead_0(at_10, bedDepth_0), depth_1, bent_2, min(2.5999999046325684f, stationCaustic_0(waveRead_0(coords_1.xy).z, waveRead_0(coords_1.zw).z) * 1.4299999475479126f) * waterLight_0(below_0 + vec3<f32>(0.0f, 0.045000001788139343f, 0.0f)), lit_0, stainRead_0(_S41 * vec2<f32>(0.12300000339746475f)));
     }

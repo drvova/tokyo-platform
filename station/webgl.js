@@ -29,10 +29,11 @@ layout(location=2) in vec4 color;
 layout(location=3) in vec2 uv;
 layout(location=4) in vec3 coating;
 layout(location=5) in mat4 instance;
-uniform bool studs;
+layout(location=9) in vec3 instanceTint;
+uniform bool studs,drifter;
 uniform vec2 jitter,depthRange;
 uniform mat4 view;
-uniform bool reflectionPass;
+uniform bool alternateView;
 uniform float plant,time,materialScan;
 flat out float scan;
 flat out int distant;
@@ -47,8 +48,12 @@ void main(){
   direction=normal;
   distant=int(plant>=0.&&color.a<1.);
   if(studs){
-    world=(instance*vec4(position,1)).xyz;
-    direction=mat3(instance)*normal;
+    vec3 point=position;
+    if(drifter&&plant<0.)point=stationSwim_0(position,float(gl_InstanceID),time);
+    world=(instance*vec4(point,1)).xyz;
+    mat3 basis=mat3(instance);
+    vec3 squared=vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
+    direction=normalize(basis*(normal/squared));
   }else if(distant!=0){
     vec2 corner=vec2((gl_VertexID==1||gl_VertexID>=4)?1.:0.,(gl_VertexID==2||gl_VertexID==3||gl_VertexID==5)?1.:0.)-.5;
     world+=(right*corner.x+up*corner.y)*color.a;
@@ -56,19 +61,20 @@ void main(){
     world=stationPlant_0(world,uv.y,time,crown?4.:plant,feet,wake);
   }
   vec3 p=world-eye;
-  vec3 local=reflectionPass?vec3(dot(right,p),dot(up,p),-dot(forward,p)):(view*vec4(world,1)).xyz;
+  vec3 local=alternateView?vec3(dot(right,p),dot(up,p),-dot(forward,p)):(view*vec4(world,1)).xyz;
   float depth=-local.z;
   gl_Position=vec4(local.xy*scale,depth*depthRange.x-depthRange.y,depth);
   gl_Position.xy-=jitter*depth;
   // Street trees move in clip space but receive light at their resting positions.
   if(crown)world=position+offset;
-  albedo=color.rgb;
+  albedo=drifter?color.rgb*instanceTint:color.rgb;
   finish=vec3(coating.xy,max(0.,coating.z));
   scan=max(materialScan,-coating.z);
   st=uv;
   if(skyPass){
     vec2 corner=vec2((gl_VertexID&1)*4-1,(gl_VertexID>>1)*4-1);
-    direction=forward+right*corner.x/scale.x+up*corner.y/scale.y;
+    vec2 ray=(corner+jitter)/scale;
+    direction=forward+right*ray.x+up*ray.y;
     gl_Position=vec4(corner,1.,1.);
   }
 }`
@@ -166,7 +172,7 @@ export function startWebGL(canvas,memory){
   const program=link(gl,vertex,shared+skyNoise+singularity+surface+reliefShader)
   gl.useProgram(program)
   const u={}
-  for(const name of ['eye','view','offset','studs','scans','tiles','jitter','right','up','forward','scale','tint','skyPass','sunMatrix','sun','power','fogColor','glow','density','fall','summer','night','lamps','shadow','probes','panorama','tile','plant','steel','crown','strength','measured','materialScan','facade','slides','transparent','cutoff','time','viewport','terrain','feet','wake','clipHeight','reflectionPass','linearFrames','mirrorStrength','trainNose','isTrain','eclipse','groundMaps','compressedTerrain','marks','normalMap','roughMap','painted','erosion','banks','dfgTable','avatarDepth','castsShadow','avatarProjection','wear','reflectionCube']){
+  for(const name of ['eye','view','offset','studs','drifter','alternateView','scans','tiles','jitter','right','up','forward','scale','tint','skyPass','sunMatrix','sun','power','fogColor','glow','density','fall','summer','night','lamps','shadow','probes','panorama','tile','plant','steel','crown','strength','measured','materialScan','facade','slides','transparent','cutoff','time','viewport','terrain','feet','wake','clipHeight','reflectionPass','linearFrames','mirrorStrength','trainNose','isTrain','eclipse','groundMaps','compressedTerrain','marks','normalMap','roughMap','painted','erosion','banks','dfgTable','avatarDepth','castsShadow','avatarProjection','wear','reflectionCube']){
     u[name]=gl.getUniformLocation(program,name)
   }
   gl.enable(gl.DEPTH_TEST)
@@ -410,8 +416,9 @@ export function startWebGL(canvas,memory){
   const avatar=window.avatarGL=avatarRenderer(gl,link,white,hdr)
   gl.useProgram(program)
   const reflection=gl.createFramebuffer(),mirror=gl.createTexture(),puddles=gl.createTexture(),depth=gl.createRenderbuffer()
-  // HDR stores diffuse color in scene alpha. The byte fallback needs a separate attachment.
-  const diffuse=hdr?null:gl.createTexture()
+  // HDR packs diffuse into scene alpha, leaving the second target for accurate distance.
+  // The byte path keeps diffuse here and samples the hardware depth buffer instead.
+  const surfaceData=gl.createTexture()
   const dry=gl.createTexture(),sceneDepth=gl.createTexture(),shafts=gl.createTexture()
   const sceneTarget=gl.createFramebuffer(),shaftTarget=gl.createFramebuffer()
   function target(buffer,color,width,height,z,second,format=colorFormat,auxiliary=gl.RGBA8){
@@ -460,7 +467,7 @@ export function startWebGL(canvas,memory){
     for(let i=0;i<2;i++)target(historyTargets[i],history[i],width,height,null,null,postFormat)
     target(currentTarget,currentFrame,width,height,null,null)
     for(const pass of indirect)target(pass.target,pass.light,Math.ceil(width/2),Math.ceil(height/2),null,pass.info,colorFormat,hdr?gl.RG16F:gl.RGBA8)
-    target(sceneTarget,dry,width,height,sceneDepth,diffuse)
+    target(sceneTarget,dry,width,height,sceneDepth,surfaceData,colorFormat,hdr?gl.RG16F:gl.RGBA8)
     // Reuse the scene color after relighting. Water reads the original depth, so it
     // needs a framebuffer without the depth attachment.
     gl.bindFramebuffer(gl.FRAMEBUFFER,waterTarget)
@@ -553,11 +560,14 @@ export function startWebGL(canvas,memory){
     const up=[view[1],view[5],view[9]]
     const forward=[-view[2],-view[6],-view[10]]
     function scene(reflected,level=plane,face=null){
+      const plantView=face?'cube':!reflected?'main':level===plane?'mirror':'puddles'
       gl.uniform2fv(u.jitter,reflected?[0,0]:jitter)
       gl.uniform1f(u.clipHeight,level)
       const sign=reflected?-1:1
       gl.frontFace(reflected&&!face?gl.CW:gl.CCW)
-      gl.uniform1i(u.reflectionPass,+reflected)
+      // Cube faces use another camera, but retain full surface and leaf shading.
+      gl.uniform1i(u.alternateView,+reflected)
+      gl.uniform1i(u.reflectionPass,+(reflected&&!face))
       gl.uniform3f(u.eclipse,face?-1:seconds,face?0:disk,crossingZ)
       gl.uniform1f(u.trainNose,face?-1000:nose)
       gl.uniform1f(u.time,face?0:time)
@@ -584,13 +594,14 @@ export function startWebGL(canvas,memory){
       gl.enable(gl.DEPTH_TEST)
       gl.depthFunc(gl.LEQUAL)
       for(const transparent of [false,true]){
-        if(reflected&&transparent)break
+        if(reflected&&!face&&transparent)break
         if(transparent){
           gl.enable(gl.BLEND)
           gl.colorMask(true,true,true,false)
         }
         gl.depthMask(!transparent)
         for(const batch of batches){
+          if(batch.fish&&reflected&&!face)continue
           if(batch.ruins!==(age>=.5)||!!batch.transparent!==transparent)continue
           if(face&&batch.train)continue
           gl.uniform1i(u.isTrain,+!!batch.train)
@@ -623,8 +634,9 @@ export function startWebGL(canvas,memory){
           gl.bindTexture(gl.TEXTURE_2D,batch.texture)
           gl.bindVertexArray(batch.vao)
           gl.uniform1i(u.studs,batch.instances?1:0)
-          if(batch.leaves&&batch.leaves.near)detailsRenderer.draw(batch.leaves)
-          else gl.drawElementsInstanced(gl.TRIANGLES,batch.count,gl.UNSIGNED_INT,0,batch.instances??1)
+          gl.uniform1i(u.drifter,+!!batch.poses)
+          if(batch.leaves)detailsRenderer.draw(batch.leaves,plantView)
+          else gl.drawElementsInstanced(gl.TRIANGLES,batch.count,batch.poses?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT,0,batch.instances??1)
           if(batch.decal)gl.disable(gl.POLYGON_OFFSET_FILL)
         }
       }
@@ -655,7 +667,7 @@ export function startWebGL(canvas,memory){
       gl.uniform2f(u.viewport,canvas.width,canvas.height)
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,sceneTarget)
-    if(diffuse)gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])
     scene(false)
     avatar.draw([x,y,z,depthRange[1],
       ...right.map((v,i)=>v*sx-forward[i]*jitter[0]),0,
@@ -706,7 +718,7 @@ export function startWebGL(canvas,memory){
     gl.activeTexture(gl.TEXTURE10)
     gl.bindTexture(gl.TEXTURE_CUBE_MAP,reflectionCube)
     gl.bindFramebuffer(gl.FRAMEBUFFER,shaftTarget)
-    for(const [unit,map] of [[0,dry],[1,sceneDepth],[3,white],[4,diffuse??white],[5,first?white:history[1-next]],[6,planar&&age>=.5?mirror:white],[7,planar&&age>=.5&&y>=0?puddles:white],[8,waves],[9,white],[11,erosionMap],[12,banksMap],[13,avatarDepth]]){
+    for(const [unit,map] of [[0,dry],[1,hdr?surfaceData:sceneDepth],[3,white],[4,hdr?white:surfaceData],[5,first?white:history[1-next]],[6,planar&&age>=.5?mirror:white],[7,planar&&age>=.5&&y>=0?puddles:white],[8,waves],[9,white],[11,erosionMap],[12,banksMap],[13,avatarDepth]]){
       gl.activeTexture(gl.TEXTURE0+unit)
       gl.bindTexture(gl.TEXTURE_2D,map)
     }

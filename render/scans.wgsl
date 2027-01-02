@@ -1,6 +1,5 @@
 // The scans of model/scans.odin, two to a layer. Whoever includes this declares `scans`.
 
-const SCAN_SPAN = 1.4; // Meters until it repeats.
 const SCAN_TEXEL = 1 / 384.;
 const SCAN_FINER = 4.3; // How much smaller the other scan of the layer lies in the first. It never lines up.
 // The first of `Sculpt` in model/scans.odin. In 2126 the fifth and sixth take the place of the two before.
@@ -44,11 +43,9 @@ fn reliefRead_0(uv: vec2f, dx: vec2f, dy: vec2f, selector: vec3f, shifts: vec4f)
 fn scanned(s: Surface, at: vec3f, kind: u32, full_strength: f32, varies: Variation) -> Surface {
   let is_sculpted = kind >= SCAN_SCULPTED;
   let scan = kind + select(0u, 2u, frame.is_future != 0 && (kind - SCAN_SCULPTED) / 2 == 1);
-  let facing = abs(s.geometry_normal);
-  let is_flat = facing.y > .62;
-  let right = select(vec3f(1, 0, 0), vec3f(0, 0, 1), facing.x > .7 && !is_flat);
-  let up = select(vec3f(0, 1, 0), vec3f(0, 0, 1), is_flat);
-  var uv = vec2f(dot(at, right), dot(at, up)) / SCAN_SPAN;
+  var right: vec3f;
+  var up: vec3f;
+  var uv = stationScanFrame_0(at, s.geometry_normal, &right, &up);
   let dx = dpdx(uv);
   let dy = dpdy(uv);
   if (scan == 0) {
@@ -59,8 +56,7 @@ fn scanned(s: Surface, at: vec3f, kind: u32, full_strength: f32, varies: Variati
   let strength = full_strength * varies.depth;
 
   // By the size of a pixel, so that a longer lens and a larger screen see it from farther.
-  let pixel = min(length(dx), length(dy)) * SCAN_SPAN;
-  let near = select(1 - smoothstep(.0025, .01, pixel), 0., is_reflection());
+  let near = stationScanRange_0(dx, dy, is_reflection());
   // Metal is only scratched.
   let relief = stationRelief_0(f32(scan));
   let depth = stationDepth_0(strength, near, relief, s.metalness);

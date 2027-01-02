@@ -119,6 +119,8 @@ export function radianceGL(gl,link,screen,program,u,hdr){
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,null)
     const source=allocate(size,1+Math.floor(Math.log2(size)))
     const result=allocate(size,levels)
+    // Scene alpha encodes diffuse reflectance, never coverage for the cube filter.
+    gl.disable(gl.BLEND)
     gl.useProgram(filter)
     gl.bindVertexArray(null)
     function filterLevel(input,output,j){
@@ -140,6 +142,7 @@ export function radianceGL(gl,link,screen,program,u,hdr){
     gl.deleteFramebuffer(target)
     gl.deleteRenderbuffer(depth)
     gl.deleteTexture(source)
+    gl.enable(gl.BLEND)
     gl.useProgram(program)
     return result
   }

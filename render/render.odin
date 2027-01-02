@@ -701,9 +701,11 @@ draw_scene :: proc(encoder: wgpu.CommandEncoder, color, depth: wgpu.TextureView,
 	if scene.era == .Future {
 		plants_draw(&r.plants, pass, view)
 		if !is_reflected {
-			fish_draw(&r.drifters, pass, scene.time)
+			fish: [MOST_FISH]Drifter
+			flock_draw(r.drifters.fish, pass, fish_instances(&r.drifters, fish[:], scene.time))
 		}
-		leaves_draw(&r.drifters, pass, scene.time)
+		leaves: [MOST_LEAVES]Drifter
+		flock_draw(r.drifters.leaves, pass, leaf_instances(&r.drifters, leaves[:], scene.time))
 	}
 	floats := scene.era == .Present && debris_floats(&r.debris)
 	if floats {

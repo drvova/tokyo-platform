@@ -203,6 +203,11 @@ float4 avatarFragment(Output input, bool front: SV_IsFrontFace) : SV_Target {
     // Toon lighting already includes fill. Mask the underlying surface during relighting.
     AvatarPixel pixel;
     pixel.diffuse=float4(0,0,0,1);
+    if(drawInfo.w>0 && up.w==0){
+        float distance=1/input.clip.w;
+        float high=f16tof32(f32tof16(distance));
+        pixel.diffuse.xy=float2(high,distance-high);
+    }
     float2 uv=moved(input.uv);
     float4 base=picture.Sample(mapUV(0,uv));
     if(base.a*toon[0].a<=toon[8].x)discard;

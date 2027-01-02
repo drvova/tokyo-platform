@@ -131,7 +131,7 @@ The environment kernels cover sky projection and radiance, atmospheric scatterin
 
 Both backends call `render/lighting.slang` for directional light probes, doorway spill, tube highlights, train shadows and the final combination of glare, bloom and light shafts. The eclipse uses `render/eclipse.slang` for surface lighting and `render/singularity.slang` for the sky, with the same seeded noise sheet. `render/bloom.slang` defines the nine-tap filter used for each of the five bloom levels.
 
-The radiance kernels share GGX sampling and integration, specular occlusion, light scattering, bounce directions and depth-aware filtering. Both backends capture a cube map for each era and trace nearby indirect light against the screen and the station voxel grid. WebGL 2 stores signed light differences and reprojection data in two half-resolution RGBA8 attachments. The foliage kernels drive wind, tree crowns, river grass and bending around the player.
+The radiance kernels share GGX sampling and integration, specular occlusion, light scattering, bounce directions and depth-aware filtering. Both backends capture a cube map for each era and trace nearby indirect light against the screen and the station voxel grid. WebGL 2 uses two half-resolution attachments for signed light differences and reprojection data. The byte fallback uses RGBA8 for both. The foliage kernels drive wind, tree crowns, river grass and bending around the player.
 
 Both browsers use `render/surface.slang` for tile selection, weathering, leaf lighting, glass reflections and sliding display coordinates. Both use `render/rooms.slang` for window coverage, interiors and room lighting. WebGL 2 decodes each authored BC5 mip level for the surface scans and tile relief. With HDR, `render/radiance.slang` stores the diffuse color in scene alpha for indirect lighting. Transparent geometry preserves that value. They use `render/relief.slang` to trace surface depth and local shadows for paving tiles and scanned materials. WebGL 2 loads the same BC7 concrete and BC5 normal maps on devices with BPTC support. It decodes BC5 when RGTC is unavailable and retains the image fallback without BPTC. With floating-point render targets, WebGL 2 uses RGBA16F for scene lighting and R11G11B10F for temporal history and bloom.
 
@@ -139,7 +139,9 @@ The floating-point paths store ambient occlusion and distance in RG16F. They use
 
 Both paths use the same view and projection calculations in Odin. The resolve shaders share the ambient occlusion sampling spiral. The temporal pass in `render/temporal.slang` selects the nearest surface in a 3×3 neighborhood, reprojects it and filters history with five taps. Both use the same eight jitter positions. Texture reads in this pass use top-left coordinates on both backends. WebGL 2 resets history on resize and era changes. It draws the avatar before temporal filtering and uses camera motion for reprojection. WebGPU also tracks avatar and held item motion.
 
-Both renderers read the same BC5 scan and paving maps. WebGL 2 expands the top level to RG8 and generates mipmaps locally. Both use `plants_fill` and the same distance thresholds to switch between leaf geometry and distant foliage cells.
+Both renderers use `plants_fill` to switch between leaf geometry and distant foliage cells. The main camera, cube capture and planar reflections each select detail using their own eye position and resolution. Falling leaves and fish share geometry and poses from `render/drifters.odin`. The fish animation uses `render/foliage.slang`.
+
+For HDR postprocessing, WebGL 2 writes view distance and its rounding residual into an RG16F attachment alongside scene color. This preserves distance precision for water, occlusion and temporal reprojection. The byte fallback reads the hardware depth buffer instead.
 
 To refresh the two 512 × 256 RGBE panoramas from the original Radiance files, run `node scripts/webgl-skies.mjs`.
 

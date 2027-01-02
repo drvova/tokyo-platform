@@ -127,7 +127,7 @@ float waterLight(float3 point) {
     float4 p=float4(point,1);
     return lightMap.SampleLevel(linearClamp,float2(dot(lightRows[0],p),dot(lightRows[1],p)),0).r;
 }
-float3 skyRead(float3 dir) { return surroundings.SampleLevel(linearClamp,dir,.95).rgb; }
+float3 skyRead(float3 dir,float level) { return surroundings.SampleLevel(linearClamp,dir,level).rgb; }
 float3 mirrorRead(float2 uv,bool deep) { return mirrors.SampleLevel(linearClamp,float3(uv,deep?0:1),0).rgb; }
 float3 dryRead(float2 uv) { return dry.SampleLevel(linearClamp,float2(uv.x,1-uv.y),0).rgb; }
 float3 bedRead(float2 uv,float away) {
@@ -180,7 +180,7 @@ float4 stationFlood(float2 uv,float2 projection,float2 shift,float3 r,float3 u,f
     }else{
         float3 traced=0;
         if(reflected.y>0)traced=stationTrace(p*crossing.y,stationView(reflected,r,u,b),projection,shift);
-        reflection=stationReflected(skyRead(reflected),dryRead(traced.xy),traced.z,hall);
+        reflection=stationReflected(skyRead(reflected,.95),dryRead(traced.xy),traced.z,hall);
     }
     float lit=waterLight(hit+float3(0,.019,0));
     float3 below;
