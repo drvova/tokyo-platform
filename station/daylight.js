@@ -1,3 +1,4 @@
+import {drawRanges} from './detail-gl.js'
 import foliage from '../render/generated/foliage.glsl?raw'
 // Depth and probes are constant for each era. Reuse one shadow target across crossings.
 export function daylight(gl,link,program,u,batches,bptc){
@@ -19,13 +20,20 @@ export function daylight(gl,link,program,u,batches,bptc){
     }`,`#version 300 es
     precision highp float;
     in vec2 st;
-    uniform sampler2D picture;
+    uniform highp sampler2D picture;
     uniform float cutoff;
     void main(){if(cutoff>0.&&texture(picture,st).a<=cutoff)discard;}`)
   const sway=gl.getUniformLocation(depthProgram,'sway')
   const studs=gl.getUniformLocation(depthProgram,'studs')
   const threshold=gl.getUniformLocation(depthProgram,'cutoff')
   const matrix=gl.getUniformLocation(depthProgram,'sunMatrix')
+  // Shadow silhouettes use the same clamped mask sampler for every leaf atlas.
+  const mask=gl.createSampler()
+  gl.samplerParameteri(mask,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+  gl.samplerParameteri(mask,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
+  gl.samplerParameteri(mask,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+  const aniso=gl.getExtension('EXT_texture_filter_anisotropic')
+  if(aniso)gl.samplerParameterf(mask,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)))
   const limit=gl.getParameter(gl.MAX_TEXTURE_SIZE)
   const width=Math.min(8192,limit),height=Math.min(4096,limit)
   const shadow=gl.createTexture(),target=gl.createFramebuffer()
@@ -89,17 +97,20 @@ export function daylight(gl,link,program,u,batches,bptc){
       gl.clear(gl.DEPTH_BUFFER_BIT)
       gl.depthFunc(gl.LEQUAL)
       gl.cullFace(gl.FRONT)
+      gl.bindSampler(0,mask)
       for(const batch of batches){
         if(batch.train||batch.ruins!==summer||!batch.casts)continue
         if(!batch.twoSided)gl.enable(gl.CULL_FACE)
-        gl.uniform1i(sway,+(batch.plant>=0))
+        gl.uniform1i(sway,+!!batch.sways)
         gl.uniform1f(threshold,batch.cutoff)
         gl.bindTexture(gl.TEXTURE_2D,batch.texture)
         gl.bindVertexArray(batch.vao)
         gl.uniform1i(studs,batch.instances?1:0)
-        gl.drawElementsInstanced(gl.TRIANGLES,batch.count,gl.UNSIGNED_INT,0,batch.instances??1)
+        if(batch.detail)drawRanges(gl,batch.detail.shadow)
+        else gl.drawElementsInstanced(gl.TRIANGLES,batch.count,gl.UNSIGNED_INT,0,batch.instances??1)
         gl.disable(gl.CULL_FACE)
       }
+      gl.bindSampler(0,null)
       gl.cullFace(gl.BACK)
       gl.depthFunc(gl.LESS)
       gl.bindFramebuffer(gl.FRAMEBUFFER,null)

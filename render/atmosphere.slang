@@ -72,11 +72,7 @@ float3 stationDrowned(float3 position,float3 color,float3 detail,float stain,flo
     return lerp(lerp(stone,timber,tie),green*float3(.84,1.17,.71),algae*.72);
 }
 
-float stationScramble(float2 cell) {
-    uint2 h=uint2(int2(cell))*uint2(0x9e3779b1u,0x85ebca77u);
-    h.x=(h.x^h.y^(h.x>>15))*0xc2b2ae3du;
-    return float((h.x^(h.x>>13))>>8)/16777215.;
-}
+#include "seed.slang"
 float stationNoise(float2 at) {
     float2 cell=floor(at);
     float2 f=frac(at);

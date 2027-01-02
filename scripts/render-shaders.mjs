@@ -44,7 +44,10 @@ function kernels(name,required,stage='Fragment'){
   const compile=compiler(name,name+stage)
   for(const target of ['glsl','wgsl']){
     const source=readFileSync(compile(target),'utf8').replaceAll('\r','').replace(/^#line .*\n/gm,'')
-    const functions=source.match(/^(?:fn|vec[234]|float) (?:station\w+|saturate|readBlocker|compareShadow)_\d+\([^\n]*\n\{[\s\S]*?^\}/gm)
+    let functions=source.match(/^(?:fn|vec[234]|float) (?:station\w+|saturate|readBlocker|compareShadow)_\d+\([^\n]*\n\{[\s\S]*?^\}/gm)
+    // Textured materials link with surface, which already owns the shared seed functions.
+    if(name==='radiance')functions=functions.filter(fn=>!/^\w+ station(GGX|Weight|FilterLevel)_/.test(fn))
+    if(name==='material')functions=functions.filter(fn=>fn.includes(' stationMaterial'))
     for(const key of required){
       if(!functions?.some(fn=>fn.includes(' station'+key+'_0(')))throw Error('Missing lighting function '+key)
     }
@@ -59,6 +62,8 @@ function kernels(name,required,stage='Fragment'){
 
 kernels('environment',['Air','Lobe','Direct','Inside','Falloff','Room','Passage','LampColor','Lamp','LampShine','Ambient','ProbeCell','ProbeFace','Probe','TrainRange','TrainShadow','DepthWeight','LocalShine','FilmLight','Lens','Encode','Eclipse','Electricity','Sky','Agx','Grade','Panorama'])
 kernels('surface',['Shadow','Spiral','Paint','Paving','Seeded','TileVariation','TileUV','Grout','Decay','Ruin','TrackBed','Weather','WeatherUV','SoilFinish','Window','Growth','PatchIndex','Patches','Moss','Flakes','Soil','Tilt','Mirror','Shafts','Thickness','Lily','Transmission','Leaf','LeafOptics','LeafSun','LeafBounce','Glare','Drowned','Scramble','Noise','Cloud','Exposure','Relief','Variation','Wear','Depth','ScanFrame','ScanRange','Scan','Emboss','TileSlope','Crown','Steel','Coat','Coating','Slide','Glass'])
+kernels('reflections',['FilterLevel','GGX','Weight','SampleLobe','IntegrateLobe','Prefilter'])
+kernels('material',['MaterialPlace','MaterialTrace'])
 kernels('relief',['March','TileDepth','ScanDepth'])
 kernels('bloom',['Bright','Bloom'])
 kernels('singularity',['Nebula','Stars','Plasma','NightSky'])
@@ -69,4 +74,4 @@ kernels('film',['Crisp','Toned','Focus','Shutter','Glow','SunVisibility','Grain'
 kernels('meter',['Meter'])
 kernels('foliage',['Flutter','Push','Stream','Rustle','Plant','Swim'],'Vertex')
 kernels('bounces',['Follow','Volume','Remember','Recall','BounceAge'])
-kernels('radiance',['Soften','FilterLevel','BlurWeight','Rough','Multiple','SpecularOpen','Indirect','GGX','Weight','BounceRay','Entered','PixelNoise','PackDiffuse','UnpackDiffuse','Relight','Scroll','Ball','Toon'])
+kernels('radiance',['Soften','BlurWeight','Rough','Multiple','SpecularOpen','Indirect','BounceRay','Entered','PixelNoise','PackDiffuse','UnpackDiffuse','Relight','Scroll','Ball','Toon'])

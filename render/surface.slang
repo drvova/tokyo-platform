@@ -11,10 +11,6 @@ float compareShadow(float2 uv,float z) { return depthMap.SampleCmpLevelZero(dept
 #include "normal.slang"
 #include "rooms.slang"
 
-// All material passes derive their choices from the same station and cell.
-float4 stationSeeded(float2 cell) {
-    return frac(stationScramble(cell+2026.)*float4(.9999,57.31,911.7,7919.3));
-}
 float stationTileVariation(float2 cell) {
     return frac(frac(dot(cell,float2(.06711,.5306)))*52.982);
 }

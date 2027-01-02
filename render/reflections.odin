@@ -52,7 +52,7 @@ reflect_station :: proc(era: Era, train_nose: f32) {
 	layout := bind_group_layout({texture_entry(0, .Cube), sampler_entry(1)})
 	defer wgpu.BindGroupLayoutRelease(layout)
 	filter :: proc(layout: wgpu.BindGroupLayout, entry: string) -> wgpu.RenderPipeline {
-		return create_pipeline(#load("generated/radiance.wgsl", string) + #load("reflections.wgsl", string), {layout}, {}, SCENE_FORMAT, false, entry)
+		return create_pipeline(#load("generated/reflections.wgsl", string) + #load("reflections.wgsl", string), {layout}, {}, SCENE_FORMAT, false, entry)
 	}
 	resample := filter(layout, "resample")
 	defer wgpu.RenderPipelineRelease(resample)

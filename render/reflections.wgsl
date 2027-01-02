@@ -7,16 +7,11 @@
 @group(0) @binding(0) var environment: texture_cube<f32>;
 @group(0) @binding(1) var smooth_sampler: sampler;
 
-const PI = 3.141592653589793;
 // Match `CUBE_FACES` in reflections.odin.
 const FORWARD = array(vec3f(-1, 0, 0), vec3f(1, 0, 0), vec3f(0, 1, 0), vec3f(0, -1, 0), vec3f(0, 0, 1), vec3f(0, 0, -1));
 const UP = array(vec3f(0, 1, 0), vec3f(0, 1, 0), vec3f(0, 0, -1), vec3f(0, 0, 1), vec3f(0, 1, 0), vec3f(0, 1, 0));
 // Matches `REFLECTION_LEVELS` in reflections.odin.
 const ROUGHEST = 5.;
-const SAMPLES = 256u;
-// Rough levels weigh every texel of this small source level instead of sampling.
-const COARSE_SIZE = 16;
-
 struct Varyings {
   @builtin(position) clip: vec4f,
   @location(0) direction: vec3f,
@@ -34,67 +29,26 @@ fn vertex(@builtin(vertex_index) i: u32, @builtin(instance_index) target_index: 
   return Varyings(vec4f(at, 0, 1), f + cross(f, u) * at.x + u * at.y, target_index / 6);
 }
 
-fn light_from(direction: vec3f, level: f32) -> vec3f {
+fn cubeLight_0(direction: vec3f, level: f32) -> vec3f {
   return textureSampleLevel(environment, smooth_sampler, vec3f(-direction.x, direction.yz), level).rgb;
 }
 
-fn level_roughness(level: u32) -> f32 {
-  return 1 - sqrt(1 - f32(level) / ROUGHEST);
+fn filtered(in: Varyings, integrate: bool) -> vec4f {
+  let size = f32(textureDimensions(environment).x);
+  return vec4f(stationPrefilter_0(in.direction, f32(in.level) / ROUGHEST, size, integrate), 1);
 }
 
 @fragment
 fn resample(in: Varyings) -> @location(0) vec4f {
-  return vec4f(light_from(in.direction, 0), 1);
+  return vec4f(cubeLight_0(in.direction, 0), 1);
 }
 
-// Samples the GGX lobe around the normal, seen head on. Each sample reads the
-// source level whose texels cover its share of the lobe, which hides the noise.
 @fragment
 fn sample_lobe(in: Varyings) -> @location(0) vec4f {
-  let n = normalize(in.direction);
-  let roughness = level_roughness(in.level);
-  let alpha = roughness * roughness;
-  let a2 = alpha * alpha;
-  let size = f32(textureDimensions(environment).x);
-  var light = vec3f();
-  var total = 0.;
-  for (var i = 0u; i < SAMPLES; i += 1) {
-    let x = f32(i) / f32(SAMPLES);
-    let phi = f32(reverseBits(i)) * 2.3283064365386963e-10 * 2 * PI;
-    let ray = stationGGX_0(n, x, phi, a2);
-    if (ray.w > 0) {
-      light += light_from(ray.xyz, stationFilterLevel_0(x, a2, size, f32(SAMPLES))) * ray.w;
-      total += ray.w;
-    }
-  }
-  return vec4f(light / total, 1);
+  return filtered(in, false);
 }
 
-// Weighs every texel by the GGX lobe and its solid angle. Opposite texels are
-// visited together, since only one of them faces the normal.
 @fragment
 fn integrate_lobe(in: Varyings) -> @location(0) vec4f {
-  let n = normalize(in.direction);
-  let roughness = level_roughness(in.level);
-  let alpha = roughness * roughness;
-  let a2 = alpha * alpha;
-  let level = log2(f32(textureDimensions(environment).x) / f32(COARSE_SIZE));
-  var light = vec3f();
-  var total = 0.;
-  for (var face = 0; face < 3; face += 1) {
-    for (var y = 0; y < COARSE_SIZE; y += 1) {
-      for (var x = 0; x < COARSE_SIZE; x += 1) {
-        let at = (vec2f(vec2i(x, y)) + .5) * 2 / f32(COARSE_SIZE) - 1;
-        var direction = select(select(vec3f(at, 1), vec3f(at.x, 1, at.y), face == 1), vec3f(1, at), face == 0);
-        let nearness = inverseSqrt(dot(at, at) + 1);
-        let facing = dot(n, direction);
-        direction *= select(1., -1., facing < 0);
-        let nl = abs(facing) * nearness;
-        let weight = stationWeight_0(nl, nearness, a2);
-        light += light_from(direction, level) * weight;
-        total += weight;
-      }
-    }
-  }
-  return vec4f(light / total, 1);
+  return filtered(in, true);
 }

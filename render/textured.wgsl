@@ -66,56 +66,24 @@ fn swing(v: vec3f) -> vec3f {
 struct Place {
   uv: vec2f,
   turn: vec2f, // Minus one for each axis along which they are mirrored.
-  height: f32,
   depth: f32, // How much deeper than usual.
 }
 
 fn plain(uv: vec2f) -> Place {
-  return Place(uv, vec2f(1), 1, 1);
+  return Place(uv, vec2f(1), 1);
 }
 
 // The picture that a screen shows now. The next one pushes it out to the left. In 2126 nothing moves.
 fn slide(uv: vec2f) -> Place {
   let slide_uv = stationSlide_0(uv, finish.slides, frame.time, frame.is_future != 0);
-  return Place(slide_uv.xy, vec2f(slide_uv.z, 1), 1, 1);
+  return Place(slide_uv.xy, vec2f(slide_uv.z, 1), 1);
 }
 
-// The part of a map with depth that belongs at `uv`. No two parts of a surface get the same. Of tiles,
-// each is one from its row, mirrored and pressed into its bed in its own way. Of stones and bark,
-// patches meet where one stands out over the other.
-fn place_at(uv: vec2f, varies: Variation, dx: vec2f, dy: vec2f) -> Place {
-  if (finish.cells.x > 0) {
-    let grid = uv * finish.cells;
-    let cell = floor(grid);
-    let random = stationSeeded_0(cell);
-    let column = floor(random.x * finish.cells.x);
-    let turn = sign(random.yz - .5);
-    let own = (vec2f(column, cell.y) + (grid - cell - .5) * turn + .5) / finish.cells;
-    let height = textureSampleGrad(roughness_map, texels, own, dx * turn, dy * turn).r;
-    return Place(own, turn, height * mix(.86, 1., random.w), 1);
-  }
-  var first = Place(uv + varies.first, vec2f(1), -1, varies.depth);
-  var second = Place(uv + varies.second, vec2f(1), -1, varies.depth);
-  if (varies.share < 1) {
-    first.height = textureSampleGrad(roughness_map, texels, first.uv, dx, dy).r;
-  }
-  if (varies.share > 0) {
-    second.height = textureSampleGrad(roughness_map, texels, second.uv, dx, dy).r;
-  }
-  if (first.height + 1 - varies.share >= second.height + varies.share) {
-    return first;
-  }
-  return second;
+fn materialRead_0(uv: vec2f, dx: vec2f, dy: vec2f) -> f32 {
+  return textureSampleGrad(roughness_map, texels, uv, dx, dy).r;
 }
 
-// Where the view meets the surface when that has depth. The sun goes on into it too.
 fn sunk_in(in: Varyings) -> Place {
-  const MOST_STEPS = 14.;
-  const MOST_SUN_STEPS = 8.;
-  let dx = dpdx(in.uv);
-  let dy = dpdy(in.uv);
-  let right = dpdx(in.position);
-  let down = dpdy(in.position);
   if (finish.slides > 0) {
     return slide(in.uv);
   }
@@ -126,49 +94,12 @@ fn sunk_in(in: Varyings) -> Place {
   if (finish.cells.x == 0) {
     varies = varied(in.position - placement.origin, 0);
   }
-  let pixel = min(length(right), length(down));
-  let near = select(1 - smoothstep(finish.depth * .3, finish.depth * .9, pixel), 0., is_reflection());
-  let to_eye = normalize(frame.eye - in.position);
-  let normal = faceForward(normalize(in.normal), -to_eye, in.normal);
-  // How the maps move for each meter along the surface.
-  let along = cross(down, normal);
-  let across = cross(normal, right);
-  let size = dot(right, along);
-  if (near == 0 || abs(size) < 1e-12) {
-    return place_at(in.uv, varies, dx, dy);
-  }
-  let u = (along * dx.x + across * dy.x) / size;
-  let v = (along * dx.y + across * dy.y) / size;
-  let depth = finish.depth * varies.depth * near;
-  let ray = -to_eye / max(dot(to_eye, normal), .25) * depth;
-  let whole = vec2f(dot(u, ray), dot(v, ray));
-  // No more than the pixels that lie on the way.
-  let steps = clamp(ceil(length(cross(ray, normal)) / pixel), 2., MOST_STEPS);
-  var share = 1.;
-  var above = 1 - place_at(in.uv, varies, dx, dy).height;
-  for (var k = 1.; k <= steps; k += 1) {
-    let next = k / steps;
-    let below = 1 - place_at(in.uv + whole * next, varies, dx, dy).height - next;
-    if (below <= 0) {
-      share = next - 1 / steps * below / min(below - above, -.0001);
-      break;
-    }
-    above = below;
-  }
-  let uv = in.uv + whole * share;
-  let sun = dot(frame.sun, normal);
-  if (sun > 0 && share > .02) {
-    let beam = frame.sun / max(sun, .15) * depth;
-    let rise = vec2f(dot(u, beam), dot(v, beam));
-    let sun_steps = clamp(ceil(share * length(cross(beam, normal)) / pixel), 2., MOST_SUN_STEPS);
-    var most = 0.;
-    for (var k = .5; k < sun_steps; k += 1) {
-      let climb = share * k / sun_steps;
-      most = max(most, place_at(uv + rise * climb, varies, dx, dy).height - (1 - share) - climb);
-    }
-    relief_light = 1 - near * smoothstep(.02, .14, most);
-  }
-  return place_at(uv, varies, dx, dy);
+  var light: f32;
+  let mapped = stationMaterialTrace_0(in.uv, dpdx(in.uv), dpdy(in.uv), dpdx(in.position), dpdy(in.position),
+    normalize(in.normal), normalize(frame.eye - in.position), frame.sun, finish.depth, finish.cells,
+    vec4f(varies.first, varies.second), vec2f(varies.share, varies.depth), is_reflection(), &light);
+  relief_light = light;
+  return Place(mapped.xy, mapped.zw, varies.depth);
 }
 
 // The color map where `sunk_in` has moved it.

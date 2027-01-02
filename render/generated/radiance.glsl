@@ -129,49 +129,10 @@ vec3 stationEntered_0(vec3 direction_0)
     return _S12;
 }
 
-vec4 stationGGX_0(vec3 n_1, float x_2, float phi_0, float a2_0)
-{
-
-    vec3 up_0;
-    if((abs(n_1.z)) < 0.99900001287460327)
-    {
-
-        up_0 = vec3(0.0, 0.0, 1.0);
-
-    }
-    else
-    {
-
-        up_0 = vec3(1.0, 0.0, 0.0);
-
-    }
-    vec3 tangent_0 = normalize(cross(up_0, n_1));
-    float _S13 = 1.0 - x_2;
-
-    float _S14 = a2_0 * x_2;
-
-    float q_0 = 1.0 / (_S13 + _S14);
-    float nl_0 = (_S13 - _S14) * q_0;
-
-    return vec4(n_1 * nl_0 + (tangent_0 * cos(phi_0) + cross(n_1, tangent_0) * sin(phi_0)) * (2.0 * sqrt(_S14 * _S13) * q_0), max(0.0, nl_0));
-}
-
-float stationFilterLevel_0(float x_3, float a2_1, float size_1, float samples_0)
-{
-    return max(log2(a2_1 / (1.0 - x_3 + a2_1 * x_3)) + (log2(size_1) + 0.5 * log2(6.0 / (samples_0 * a2_1)) + 0.5), 0.0);
-}
-
 float stationBlurWeight_0(float gap_0, vec2 offset_0)
 {
 
     return exp(- gap_0 * gap_0 - dot(offset_0, offset_0) * 0.2199999988079071);
-}
-
-float stationWeight_0(float nl_1, float nearness_0, float a2_2)
-{
-
-    float d_0 = a2_2 + 1.0 + (a2_2 - 1.0) * nl_1;
-    return nl_1 * nearness_0 * nearness_0 * nearness_0 / (d_0 * d_0);
 }
 
 float stationSpecularOpen_0(vec3 localLight_0, vec3 capturedLight_0, float rough_1)

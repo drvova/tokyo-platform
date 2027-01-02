@@ -114,7 +114,7 @@ textured_init :: proc(t: ^Textured) {
 		case .Glass, .Two_Sided_Glass: fragment = "glass"
 		}
 		pipeline = create_pipeline(
-			STATION_SHADER + RUIN_SHADER + #load("generated/relief.wgsl", string) + #load("scans.wgsl", string) + #load("leaves.wgsl", string) + #load("generated/foliage.wgsl", string) + #load("textured.wgsl", string),
+			STATION_SHADER + RUIN_SHADER + #load("generated/relief.wgsl", string) + #load("scans.wgsl", string) + #load("leaves.wgsl", string) + #load("generated/foliage.wgsl", string) + #load("generated/material.wgsl", string) + #load("textured.wgsl", string),
 			{r.frame_layout, t.layout},
 			{{
 				stepMode       = .Vertex,

@@ -11,6 +11,14 @@ uniform highp samplerCube reflectionCube;
 uniform sampler2D normalMap,roughMap,marks;
 uniform sampler2D erosion,banks,dfgTable;
 uniform float wear;
+uniform vec3 materialShape;
+uniform bool packedRoughness;
+
+float materialRead_0(vec2 uv,vec2 dx,vec2 dy){
+  return textureGrad(roughMap,uv,dx,dy).r;
+}
+vec4 stationMaterialTrace_0(vec2 uv,vec2 dx,vec2 dy,vec3 across,vec3 down,vec3 normal,
+  vec3 toEye,vec3 sunDir,float depth,vec2 cells,vec4 shifts,vec2 variation,bool mirror,out float light);
 uniform highp sampler2D avatarDepth;
 uniform bool painted;
 uniform mat4 sunMatrix;
@@ -132,12 +140,25 @@ void main(){
     return;
   }
   if(reflectionPass&&world.y<clipHeight)discard;
-  vec4 tex=vec4(1);
+  float reliefLight=1.,normalScale=strength;
+  vec2 dx=dFdx(st),dy=dFdy(st);
+  vec4 mapped=vec4(st,1,1);
   if(slides>0.){
-    vec3 panel=stationSlide_0(st,slides,time,summer);
-    vec2 turn=vec2(panel.z,1);
-    tex=textureGrad(picture,panel.xy,dFdx(st)*turn,dFdy(st)*turn);
-  }else if(distant==0)tex=texture(picture,st);
+    mapped=vec4(stationSlide_0(st,slides,time,summer),1);
+  }else if(materialShape.x>0.){
+    vec3 patchData=vec3(0,0,1);
+    vec4 shifts=vec4(0);
+    if(materialShape.y==0.){
+      patchData=stationVariation_0(world-offset,0.,2026.);
+      shifts=vec4(stationSeeded_0(vec2(patchData.x,0)).xy,stationSeeded_0(vec2(patchData.x+1.,0)).xy);
+    }
+    mapped=stationMaterialTrace_0(st,dx,dy,dFdx(world),dFdy(world),normalize(direction),
+      normalize(eye-world),sun,materialShape.x,materialShape.yz,shifts,patchData.yz,reflectionPass,reliefLight);
+    normalScale*=patchData.z;
+  }
+  vec2 mapDx=dx*mapped.zw,mapDy=dy*mapped.zw;
+  vec4 tex=vec4(1);
+  if(distant==0)tex=textureGrad(picture,mapped.xy,mapDx,mapDy);
   vec3 n=normalize(direction)*(gl_FrontFacing||distant!=0?1.:-1.);
   vec3 path=world-eye;
   vec3 color=albedo*tint.rgb*tex.rgb;
@@ -152,17 +173,17 @@ void main(){
     n=normalize(n+cross(vec3(0,0,1),n)*brushed.z);
   }
   if(tile==0&&strength>0.){
-    vec2 tilt=texture(normalMap,st).xy*2.-1.;
-    vec3 slope=vec3(tilt*strength,sqrt(max(.001,1.-dot(tilt,tilt))));
+    vec2 tilt=(textureGrad(normalMap,mapped.xy,mapDx,mapDy).xy*2.-1.)*mapped.zw;
+    vec3 slope=vec3(tilt*normalScale,sqrt(max(0.,1.-dot(tilt,tilt))));
     n=stationTilt_0(n,dFdx(world),dFdy(world),dFdx(st),dFdy(st),slope);
   }
   vec2 material=vec2(1);
-  if(tile==0&&measured)material=texture(roughMap,st).gb;
+  if(tile==0&&measured)material=textureGrad(roughMap,mapped.xy,mapDx,mapDy).gb;
+  if(tile==0&&packedRoughness)material.x=tex.a;
   roughness*=material.x;
   float metal=finish.y*(facade?material.y:1.);
   vec3 varies=vec3(0,0,1);
   if(painted||scan>0.)varies=stationVariation_0(world-offset,scan,2026.);
-  float reliefLight=1.;
   if(scan>0.&&plant<0.&&tile==0)reliefLight=scanned(varies,geometric,metal,color,n,roughness);
   if(plant==3.&&distant==0){
     vec4 lily=stationLily_0(color,texture(erosion,world.xz*4.47).rb);
@@ -196,11 +217,9 @@ void main(){
     vec2 castFrom=stationSeeded_0(cell).zw;
     bool farPlatform=world.x< -8.35;
     float repeatSize=farPlatform?2.94:(tile==1?3.54:2.32);
-    vec2 ground=vec2(world.x+(farPlatform?12.075:0.),-world.z)/repeatSize;
-    vec2 uv=ground+(hit.xy-world.xz)*vec2(1,-1)/repeatSize+castFrom;
-    vec2 dx=dFdx(ground),dy=dFdy(ground);
+    vec2 uv=st+(hit.xy-world.xz)*vec2(1,-1)/repeatSize+castFrom;
     vec2 slope=textureGrad(normalMap,uv,dx,dy).xy*2.-1.;
-    vec3 bump=vec3(slope*(tile==1?.6:.74),sqrt(max(.001,1.-dot(slope,slope))));
+    vec3 bump=vec3(slope*strength,sqrt(max(0.,1.-dot(slope,slope))));
     n=stationTilt_0(n,dFdx(world),dFdy(world),dx,dy,bump);
     n=normalize(n-vec3(tilt.x,0,tilt.y));
     float pits=textureGrad(groundMaps,vec3(world.xz*.525+castFrom,0),dFdx(world.xz)*.525,dFdy(world.xz)*.525).g;

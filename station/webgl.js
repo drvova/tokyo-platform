@@ -6,6 +6,7 @@ import {detailsGL,unpackBC5} from './detail-gl.js'
 import bloomShader from '../render/generated/bloom.glsl?raw'
 import singularity from '../render/generated/singularity.glsl?raw'
 import watertrace from '../render/generated/watertrace.glsl?raw'
+import materialShader from '../render/generated/material.glsl?raw'
 import reliefShader from '../render/generated/relief.glsl?raw'
 import bounces from '../render/generated/bounces.glsl?raw'
 import meterShader from '../render/generated/meter.glsl?raw'
@@ -169,32 +170,32 @@ export function startWebGL(canvas,memory){
     vec4 eddy_0(vec2 at){return textureLod(picture,at/256.,0.);}
     float cloudSample_0(vec2 at){return texture(picture,at/256.).r;}
   `
-  const program=link(gl,vertex,shared+skyNoise+singularity+surface+reliefShader)
+  const program=link(gl,vertex,shared+skyNoise+singularity+surface+reliefShader+materialShader)
   gl.useProgram(program)
   const u={}
-  for(const name of ['eye','view','offset','studs','drifter','alternateView','scans','tiles','jitter','right','up','forward','scale','tint','skyPass','sunMatrix','sun','power','fogColor','glow','density','fall','summer','night','lamps','shadow','probes','panorama','tile','plant','steel','crown','strength','measured','materialScan','facade','slides','transparent','cutoff','time','viewport','terrain','feet','wake','clipHeight','reflectionPass','linearFrames','mirrorStrength','trainNose','isTrain','eclipse','groundMaps','compressedTerrain','marks','normalMap','roughMap','painted','erosion','banks','dfgTable','avatarDepth','castsShadow','avatarProjection','wear','reflectionCube']){
+  for(const name of ['eye','view','offset','studs','drifter','alternateView','scans','tiles','jitter','right','up','forward','scale','tint','skyPass','sunMatrix','sun','power','fogColor','glow','density','fall','summer','night','lamps','shadow','probes','panorama','tile','plant','steel','crown','strength','measured','materialScan','materialShape','packedRoughness','facade','slides','transparent','cutoff','time','viewport','terrain','feet','wake','clipHeight','reflectionPass','linearFrames','mirrorStrength','trainNose','isTrain','eclipse','groundMaps','compressedTerrain','marks','normalMap','roughMap','painted','erosion','banks','dfgTable','avatarDepth','castsShadow','avatarProjection','wear','reflectionCube']){
     u[name]=gl.getUniformLocation(program,name)
   }
   gl.enable(gl.DEPTH_TEST)
   gl.enable(gl.BLEND)
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
   gl.polygonOffset(0,-4)
+  const bptc=gl.getExtension('EXT_texture_compression_bptc')
   const sources=import.meta.glob('../texture-sources/surfaces/*_diff_*.jpg',{eager:true,import:'default'})
   const surfaces=new Map()
-  for(const [path,url] of Object.entries(sources)){
+  if(!bptc)for(const [path,url] of Object.entries(sources)){
     const image=new Image()
     image.src=url
     surfaces.set(path.split('/').pop().split('_diff_')[0],image)
   }
   const details=import.meta.glob(['../texture-sources/relief/ballast.png','../texture-sources/relief/ballast-normal.png','../texture-sources/wear/paper-normal.png','../texture-sources/wear/marks.png','../texture-sources/surfaces/*_nor_gl_*.jpg','../texture-sources/surfaces/*_rough_*.jpg'],{eager:true,import:'default'})
-  for(const [path,url] of Object.entries(details)){
+  if(!bptc)for(const [path,url] of Object.entries(details)){
     const image=new Image()
     image.src=url
     surfaces.set(path.split('/').pop().replace(/(_[12]k)?\.(jpg|png)$/,''),image)
   }
   const textures=new WeakMap(),colorsSRGB=new WeakMap(),batches=[]
   gl.uniform1i(u.linearFrames,+hdr)
-  const bptc=gl.getExtension('EXT_texture_compression_bptc')
   window.stationBPTC=()=>!!bptc
   const illuminate=daylight(gl,link,program,u,batches,bptc)
   const white=gl.createTexture()
@@ -213,6 +214,7 @@ export function startWebGL(canvas,memory){
   const scratch=document.createElement('canvas')
   const anisotropic=gl.getExtension('EXT_texture_filter_anisotropic')
   const maxTextureSize=gl.getParameter(gl.MAX_TEXTURE_SIZE)
+  window.stationTextureLimit=maxTextureSize
   const maxAnisotropy=anisotropic?gl.getParameter(anisotropic.MAX_TEXTURE_MAX_ANISOTROPY_EXT):1
   function texture(image,srgb=false,anisotropy=1,repeats=true){
     if(!image)return white
@@ -249,7 +251,7 @@ export function startWebGL(canvas,memory){
     return id
   }
   // Typed views must never survive a call back into Wasm (the heap can grow).
-  window.uploadWebGL=(train,ruins,pos,n,normals,colors,uv,indices,count,image,file,r,g,b,a,decal,roughness,metalness,glow,finishes,cutoff,floor,edge,twoSided,wear,casts,plant,normalFile,relief,steel,crown,anisotropy,srgb,repeats,painted,slides,transparent,facadeSurface,facadeLights,materialScan)=>{
+  window.uploadWebGL=(train,ruins,pos,n,normals,colors,uv,indices,count,image,file,r,g,b,a,decal,roughness,metalness,glow,finishes,cutoff,floor,edge,twoSided,wear,casts,plant,normalFile,relief,steel,crown,anisotropy,srgb,repeats,painted,slides,transparent,facadeSurface,facadeLights,materialScan,roughFile,depth,columns,rows,sways)=>{
     const vao=gl.createVertexArray()
     gl.bindVertexArray(vao)
     function upload(target,data){
@@ -268,18 +270,20 @@ export function startWebGL(canvas,memory){
     attribute(2,colors,3)
     attribute(4,finishes,3)
     image??=surfaces.get(file)
-    if((image||plant>=0||steel||normalFile)&&uv)attribute(3,uv,2)
+    if((image||file||plant>=0||steel||normalFile)&&uv)attribute(3,uv,2)
     upload(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(memory.buffer,indices,count))
     // Facades have no normal map. Use that texture unit for the window lights.
     const facade=!!facadeSurface
     const normal=surfaces.get(normalFile)??surfaces.get(file+'_nor_gl')
     const rough=surfaces.get(file+'_rough')
-    const slab=bptc&&(floor||edge)?(floor?0:2):-1
-    const base=slab>=0?paving[slab]:bptc&&file==='marks'?dustMask:texture(image,srgb,anisotropy,plant>=0?false:repeats)
-    batches.push({vao,train,ruins,count,leaves:detailsRenderer.take(),texture:base,tint:[r,g,b,a],finish:[roughness,metalness,glow],
-      normal:facade?texture(facadeLights,true,anisotropy,repeats):slab>=0?paving[slab+1]:texture(normal),
-      rough:facade?texture(facadeSurface,false,anisotropy,repeats):slab>=0?white:texture(rough),
-      strength:normal?relief:0,measured:facade||!!rough,steel,crown,facade,materialScan:facade?materialScan:0,
+    const packed=bptc&&file&&roughFile===file
+    const traced=bptc&&depth>0
+    const base=bptc&&file?fileMap(file):texture(image,srgb,anisotropy,plant>=0?false:repeats)
+    const normalTexture=facade?texture(facadeLights,true,anisotropy,repeats):bptc&&normalFile?fileMap(normalFile):texture(normal)
+    const finishMap=facade?texture(facadeSurface,false,anisotropy,repeats):traced?fileMap(roughFile):packed?white:texture(rough)
+    batches.push({vao,train,ruins,count,detail:detailsRenderer.take(),texture:base,tint:[r,g,b,a],finish:[roughness,metalness,glow],
+      normal:normalTexture,rough:finishMap,strength:normalTexture!==white&&!facade?relief:0,measured:finishMap!==white,
+      steel,crown,facade,materialScan:facade?materialScan:0,sways,packed,depth:traced?depth:0,columns,rows,
       wear,casts,plant,painted,slides,transparent,cutoff,twoSided,tile:floor?1:edge?2:0,decal})
   }
   const eddies=gl.createTexture()
@@ -307,8 +311,12 @@ export function startWebGL(canvas,memory){
   }
   const illuminateSurfaces=radianceGL(gl,link,screen,program,u,hdr)
   // Asphalt and mud are 1K, moss and rust 2K. The alpha channel stores surface height.
-  const paving=bptc?Array.from({length:4},()=>gl.createTexture()):[]
-  const dustMask=bptc?gl.createTexture():null
+  // Mesh construction and KTX2 downloads can complete in either order.
+  const fileMaps=new Map()
+  function fileMap(name){
+    if(!fileMaps.has(name))fileMaps.set(name,gl.createTexture())
+    return fileMaps.get(name)
+  }
   const terrain=[gl.createTexture(),gl.createTexture()]
   function filterSurface(target){
     gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
@@ -321,11 +329,11 @@ export function startWebGL(canvas,memory){
     const format=bptc.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT
     const rgtc=gl.getExtension('EXT_texture_compression_rgtc')
     const allocated=new Set()
-    window.stationTerrain=(index,level,count,width,height,blocks)=>{
-      if(index>=4){
-        const target=gl.TEXTURE_2D,normal=index%2===1
-        const storage=normal?(rgtc?.COMPRESSED_RED_GREEN_RGTC2_EXT??gl.RG8):format
-        gl.bindTexture(target,index===4+paving.length?dustMask:paving[index-4])
+    window.stationTerrain=(name,channels,index,level,count,width,height,blocks)=>{
+      if(index===0||index>=4){
+        const target=gl.TEXTURE_2D
+        const storage=channels?(rgtc?.COMPRESSED_RED_GREEN_RGTC2_EXT??gl.RG8):format
+        gl.bindTexture(target,fileMap(name))
         if(level===0){
           gl.texStorage2D(target,count,storage,width,height)
           filterSurface(target)
@@ -337,7 +345,7 @@ export function startWebGL(canvas,memory){
           gl.pixelStorei(gl.UNPACK_ALIGNMENT,4)
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
         }else gl.compressedTexSubImage2D(target,level,0,0,width,height,storage,blocks)
-        return
+        if(index>=4)return
       }
       const map=terrain[index>>1]
       gl.bindTexture(array,map)
@@ -560,7 +568,7 @@ export function startWebGL(canvas,memory){
     const up=[view[1],view[5],view[9]]
     const forward=[-view[2],-view[6],-view[10]]
     function scene(reflected,level=plane,face=null){
-      const plantView=face?'cube':!reflected?'main':level===plane?'mirror':'puddles'
+      const detailView=face?'cube':!reflected?'main':level===plane?'mirror':'puddles'
       gl.uniform2fv(u.jitter,reflected?[0,0]:jitter)
       gl.uniform1f(u.clipHeight,level)
       const sign=reflected?-1:1
@@ -620,6 +628,8 @@ export function startWebGL(canvas,memory){
           gl.uniform1f(u.cutoff,batch.cutoff)
           gl.uniform1f(u.strength,batch.strength??0)
           gl.uniform1f(u.materialScan,batch.materialScan??0)
+          gl.uniform3f(u.materialShape,batch.depth??0,batch.columns??0,batch.rows??0)
+          gl.uniform1i(u.packedRoughness,+!!batch.packed)
           gl.uniform1i(u.facade,batch.facade?1:0)
           gl.uniform1i(u.measured,batch.measured?1:0)
           gl.uniform1i(u.crown,batch.crown?1:0)
@@ -635,7 +645,7 @@ export function startWebGL(canvas,memory){
           gl.bindVertexArray(batch.vao)
           gl.uniform1i(u.studs,batch.instances?1:0)
           gl.uniform1i(u.drifter,+!!batch.poses)
-          if(batch.leaves)detailsRenderer.draw(batch.leaves,plantView)
+          if(batch.detail)detailsRenderer.draw(batch.detail,detailView)
           else gl.drawElementsInstanced(gl.TRIANGLES,batch.count,batch.poses?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT,0,batch.instances??1)
           if(batch.decal)gl.disable(gl.POLYGON_OFFSET_FILL)
         }

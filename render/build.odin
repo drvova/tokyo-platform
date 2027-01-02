@@ -42,7 +42,7 @@ build :: proc(train_nose: f32, obstacle: proc(model.Obstacle), webgl := false) -
 	case .Station:
 		if b.step == 0 {
 			model.painter = art.PAINTER
-			if webgl || .Memory in r.limits {
+			if .Memory in r.limits || webgl && web.get_number(web.global, "stationTextureLimit") < f64(model.atlas_size) {
 				model.atlas_size = 4096
 			}
 			b.pictures = make(map[model.Picture_Id]Texture_Id, runtime.arena_allocator(&b.arena))

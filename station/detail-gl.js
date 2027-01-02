@@ -101,10 +101,13 @@ export function detailsGL(gl,batches,white,filterSurface){
   }
   const groups=[]
   let pending
-  window.stationLeaves=(data,near,far)=>{
-    const vao=gl.createVertexArray()
-    gl.bindVertexArray(vao)
-    pending={vao,buffer:upload(gl.ARRAY_BUFFER,data),cube:{near,far}}
+  window.stationDetail=(data,near,far,shadow)=>{
+    pending={cube:{near,far},shadow}
+    if(data.length){
+      pending.vao=gl.createVertexArray()
+      gl.bindVertexArray(pending.vao)
+      pending.buffer=upload(gl.ARRAY_BUFFER,data)
+    }
     groups.push(pending)
   }
   window.stationRanges=(i,view,near,far)=>{
@@ -119,7 +122,7 @@ export function detailsGL(gl,batches,white,filterSurface){
     },
     draw(group,view){
       const {near,far}=group[view]
-      for(let i=0;i<near.length;i+=2)gl.drawElements(gl.TRIANGLES,near[i+1],gl.UNSIGNED_INT,near[i]*4)
+      drawRanges(gl,near)
       if(!far.length)return
       gl.bindVertexArray(group.vao)
       gl.bindBuffer(gl.ARRAY_BUFFER,group.buffer)
@@ -133,4 +136,9 @@ export function detailsGL(gl,batches,white,filterSurface){
       }
     }
   }
+}
+
+// Ranges are in index units. Shadow and color passes select different levels of detail.
+export function drawRanges(gl,ranges){
+  for(let i=0;i<ranges.length;i+=2)gl.drawElements(gl.TRIANGLES,ranges[i+1],gl.UNSIGNED_INT,ranges[i]*4)
 }

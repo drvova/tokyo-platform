@@ -106,10 +106,8 @@ paint_draw :: proc(paint: ^Paint, pass: wgpu.RenderPassEncoder, views: Views) {
 	}
 }
 
-// Add a painted mesh to every later frame with `body` in it. Takes ownership of the
-// arrays. The train's meshes stand relative to its nose.
-@(private)
-paint_add :: proc(paint: ^Paint, vertices: []Paint_Vertex, indices: []u32, body: Body, two_sided: bool) {
+@(private, require_results)
+paint_clusters :: proc(vertices: []Paint_Vertex, indices: []u32, body: Body, two_sided: bool) -> ([]cull.Chunk, []u32) {
 	// Paint does not run into other paint.
 	alike :: proc(a, b: Paint_Vertex) -> f32 {
 		if a.color_roughness != b.color_roughness || a.normal_metalness.w != b.normal_metalness.w || a.glow != b.glow {
@@ -118,7 +116,14 @@ paint_add :: proc(paint: ^Paint, vertices: []Paint_Vertex, indices: []u32, body:
 		n, m := linalg.array_cast(a.normal_metalness.xyz, f32), linalg.array_cast(b.normal_metalness.xyz, f32)
 		return 2 + linalg.dot(n, m) / (32767 * 32767)
 	}
-	chunks, sorted := cull.clusters(vertices, indices, alike, can_turn_away = !two_sided && body != .Train)
+	return cull.clusters(vertices, indices, alike, can_turn_away = !two_sided && body != .Train)
+}
+
+// Add a painted mesh to every later frame with `body` in it. Takes ownership of the
+// arrays. The train's meshes stand relative to its nose.
+@(private)
+paint_add :: proc(paint: ^Paint, vertices: []Paint_Vertex, indices: []u32, body: Body, two_sided: bool) {
+	chunks, sorted := paint_clusters(vertices, indices, body, two_sided)
 	delete(indices)
 	append(&paint.meshes, Paint_Mesh{
 		vertices  = upload_buffer({.Vertex}, vertices),

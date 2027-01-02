@@ -19,6 +19,7 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 	m := mesh.material
 	file, _ := m.color_map.(model.File)
 	normal, _ := m.normal_map.(model.File)
+	rough, _ := m.roughness_map.(model.File)
 	texture, facade_surface, facade_lights: web.Value
 	if m.look == .Facade {
 		facade_surface = art.element(m.roughness_map.(model.Picture).id)
@@ -36,17 +37,23 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 	}
 	colors := mesh.colors
 	finishes: [][3]f32
-	painted := mesh.painted || m.colored_vertices
-	defer if mesh.painted {
+	kind, plant := plant_kind(m)
+	painted := !plant && (mesh.painted || m.colored_vertices)
+	indices := mesh.indices
+	defer if painted {
+		delete(indices)
 		delete(colors)
 	}
 	defer if finishes != nil {
 		delete(finishes)
 	}
-	if mesh.painted {
+	if painted {
 		// Apply the same paint quantization as the WebGPU vertex buffer.
 		vertices := paint_vertices(mesh)
 		defer delete(vertices)
+		chunks, sorted := paint_clusters(vertices, mesh.indices, body, m.two_sided)
+		indices = sorted
+		webgl_detail(body, chunks, nil, nil)
 		colors = make([][3]f32, len(vertices))
 		finishes = make([][3]f32, len(vertices))
 		for v, i in vertices {
@@ -65,7 +72,6 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 			at += run.vertices
 		}
 	}
-	kind, plant := plant_kind(m)
 	if plant {
 		color, mapped := m.color_map.(model.Picture)
 		rgba := art.read(color.id) if mapped else nil
@@ -76,10 +82,7 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 		chunks := cull.chop(vertices, mesh.indices, .3, can_turn_away = false)
 		cells, far := plants_fill(vertices, mesh.indices, chunks, rgba, color.size, f32(m.cutoff) if mapped else -1)
 		defer delete(cells)
-		append(&webgl_plants, WebGL_Plants{chunks, far[:]})
-		// All six cube faces share a fixed eye and a 90-degree projection.
-		capture := cull.View{eye = CAPTURE_EYE, tolerance = 2.0 / CAPTURE_SIZE, floor = min(f32)}
-		web.call(web.global, "stationLeaves", slice.to_bytes(cells[:]), webgl_ranges(capture, chunks), webgl_ranges(capture, far[:]))
+		webgl_detail(body, chunks, far[:], slice.to_bytes(cells[:]))
 	}
 	foliage := f64(kind) if plant || m.look == .Crown else -1.0
 	tint := m.tint
@@ -89,20 +92,32 @@ webgl_mesh :: proc(mesh: model.Mesh, body: Body) {
 	web.call(web.global, "uploadWebGL", body == .Train, body == .Ruins,
 	         f64(uintptr(raw_data(mesh.positions))), f64(len(mesh.positions)),
 	         f64(uintptr(raw_data(mesh.normals))), f64(uintptr(raw_data(colors))),
-	         f64(uintptr(raw_data(mesh.uvs))), f64(uintptr(raw_data(mesh.indices))), f64(len(mesh.indices)),
+	         f64(uintptr(raw_data(mesh.uvs))), f64(uintptr(raw_data(indices))), f64(len(indices)),
 	         texture, string(file), tint.r, tint.g, tint.b, m.opacity if m.transparent else 1.0, m.decal, m.roughness, m.metalness, m.glow if m.glow > 0 else -f64(m.scan),
 	         f64(uintptr(raw_data(finishes))), m.cutoff, m.look == .Floor, m.look == .Edge, m.two_sided,
 	         f64(material_wear(m, body)), !m.transparent && m.look != .River_Grass, foliage,
-	         string(normal), m.relief, m.look == .Steel, m.look == .Crown && !plant, f64(anisotropy), srgb, repeats, painted, f64(m.slides), m.transparent, facade_surface, facade_lights, f64(m.scan))
+	         string(normal), m.relief, m.look == .Steel, m.look == .Crown && !plant, f64(anisotropy), srgb, repeats, painted, f64(m.slides), m.transparent, facade_surface, facade_lights, f64(m.scan),
+	         string(rough), m.depth, m.cells.x, m.cells.y, m.sways)
 }
 
 @(private)
-WebGL_Plants :: struct {
+WebGL_Detail :: struct {
+	body:      Body,
 	near, far: []cull.Chunk,
 }
 
 @(private)
-webgl_plants: [dynamic]WebGL_Plants
+webgl_details: [dynamic]WebGL_Detail
+
+@(private)
+webgl_detail :: proc(body: Body, near, far: []cull.Chunk, cells: []byte) {
+	append(&webgl_details, WebGL_Detail{body, near, far})
+	// All cube faces share a fixed eye. Static shadows always use the finest triangles.
+	capture := cull.View{eye = CAPTURE_EYE, tolerance = 2.0 / CAPTURE_SIZE, floor = min(f32)}
+	shadow := cull.View{floor = min(f32)}
+	web.call(web.global, "stationDetail", cells, webgl_ranges(capture, near), webgl_ranges(capture, far),
+	         webgl_ranges(shadow, near))
+}
 
 // Each pair addresses either triangle indices or distant leaf instances.
 @(private)
@@ -161,8 +176,12 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 	pending, on_ready, on_failure = 2 * len(Era) + 2, ready, failed
 	web.call(web.global, "stationProjection", slice.reinterpret([]f32, jitters[:]), f64(NEAR), f64(FAR))
 	if web.ask_bool(web.global, "stationBPTC") {
-		// Two terrain arrays followed by the platform and edge color/normal pairs, then the dust mask.
-		@(static, rodata) maps := [?]Asset{.Asphalt, .Mud, .Moss, .Rust, .Concrete, .Concrete_Normal, .Worn_Concrete, .Worn_Concrete_Normal, .Marks}
+		// The first four layers form two terrain arrays. Asphalt is also used on its own.
+		@(static, rodata) maps := [?]Asset{
+			.Asphalt, .Mud, .Moss, .Rust, .Concrete, .Concrete_Normal, .Worn_Concrete, .Worn_Concrete_Normal,
+			.Marks, .Bark, .Bark_Normal, .Bark_Depth, .Ballast, .Ballast_Normal, .Ballast_Depth,
+			.Wall_Tiles, .Wall_Tiles_Normal, .Wall_Tiles_Depth, .Paper_Normal, .Asphalt_Normal, .Corrugated_Iron,
+		}
 		pending += len(maps)
 		for asset, layer in maps {
 			web.load(asset_names[asset], rawptr(uintptr(layer)), proc(data: rawptr, file: web.Value) {
@@ -176,15 +195,20 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 				}
 				defer ktx2.destroy(source)
 				index := int(uintptr(data))
-				is_normal := maps[index] == .Concrete_Normal || maps[index] == .Worn_Concrete_Normal
-				expected := ktx2.Format.BC5_Unorm if is_normal else ktx2.Format.BC7_sRGB
+				path := asset_names[maps[index]]
+				name := path[len("textures/"):len(path) - len(".ktx2")]
+				channels := maps[index] in bit_set[Asset]{
+					.Concrete_Normal, .Worn_Concrete_Normal, .Bark_Normal, .Bark_Depth, .Ballast_Normal,
+					.Ballast_Depth, .Wall_Tiles_Normal, .Wall_Tiles_Depth, .Paper_Normal, .Asphalt_Normal,
+				}
+				expected := ktx2.Format.BC5_Unorm if channels else ktx2.Format.BC7_sRGB
 				if source.format != expected || source.layers != 1 {
 					web.warn("Unexpected terrain format", file)
 					on_failure()
 					return
 				}
 				for blocks, i in source.levels {
-					web.call(web.global, "stationTerrain", f64(uintptr(data)), f64(i), f64(len(source.levels)),
+					web.call(web.global, "stationTerrain", name, channels, f64(index), f64(i), f64(len(source.levels)),
 					         f64(ktx2.mip_extent(source.width, i)), f64(ktx2.mip_extent(source.height, i)), blocks)
 				}
 				pending -= 1
@@ -321,31 +345,35 @@ webgl_avatar :: proc(a: ^Avatar, images: web.Value) {
 	}
 }
 
-// A leaf can be a full mesh in the scene but a single cell in a smaller reflection.
+// Detail depends on the eye and resolution of the pass that draws it.
 @(private)
-webgl_plant_view :: proc(name: string, eye: [3]f32, level: f32, scale: f64, vertical: f32) {
+webgl_detail_view :: proc(name: string, eye: [3]f32, level: f32, scale: f64, vertical: f32, future: bool, nose: f32 = 0) {
 	height := f32(math.ceil(f64(r.target.size.y) * scale))
 	view := cull.View{eye = eye, tolerance = 2 / (vertical * height), floor = level}
 	if level != min(f32) {
 		view.eye.y = 2 * level - eye.y
 	}
-	for plants, i in webgl_plants {
-		web.call(web.global, "stationRanges", f64(i), name, webgl_ranges(view, plants.near), webgl_ranges(view, plants.far))
+	for mesh, i in webgl_details {
+		if (mesh.body == .Ruins) != future {
+			continue
+		}
+		local := cull.moved(view, {model.TRAIN_X, 0, nose}) if mesh.body == .Train else view
+		web.call(web.global, "stationRanges", f64(i), name, webgl_ranges(local, mesh.near), webgl_ranges(local, mesh.far))
 	}
 }
 
-webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age, time: f64, mirrors: bool) -> [16]f32 {
+webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age, time, nose: f64, mirrors: bool) -> [16]f32 {
 	position := linalg.array_cast(eye, f32)
 	camera := view_matrix(position, f32(yaw), f32(pitch), f32(roll))
+	vertical := 1 / math.tan(r.fov / 2)
+	webgl_detail_view("main", position, min(f32), 1, vertical, age >= .5, f32(nose))
 	if age >= .5 {
 		webgl_drifters(f32(time))
-		vertical := 1 / math.tan(r.fov / 2)
-		webgl_plant_view("main", position, min(f32), 1, vertical)
 		if mirrors {
 			level := HALL_LEVEL if eye.y < 0 else TRACK_LEVEL
-			webgl_plant_view("mirror", position, f32(level), TRACK_MIRROR, vertical)
+			webgl_detail_view("mirror", position, f32(level), TRACK_MIRROR, vertical, true)
 			if eye.y >= 0 {
-				webgl_plant_view("puddles", position, PUDDLE_LEVEL, PUDDLE_MIRROR, vertical)
+				webgl_detail_view("puddles", position, PUDDLE_LEVEL, PUDDLE_MIRROR, vertical, true)
 			}
 		}
 	}

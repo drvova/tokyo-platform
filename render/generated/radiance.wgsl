@@ -83,39 +83,9 @@ fn stationEntered_0( direction_0 : vec3<f32>) -> vec3<f32>
     return _S14;
 }
 
-fn stationGGX_0( n_1 : vec3<f32>,  x_0 : f32,  phi_0 : f32,  a2_0 : f32) -> vec4<f32>
-{
-    var up_0 : vec3<f32>;
-    if(((abs(n_1.z)) < 0.99900001287460327f))
-    {
-        up_0 = vec3<f32>(0.0f, 0.0f, 1.0f);
-    }
-    else
-    {
-        up_0 = vec3<f32>(1.0f, 0.0f, 0.0f);
-    }
-    var tangent_0 : vec3<f32> = normalize(cross(up_0, n_1));
-    var _S15 : f32 = 1.0f - x_0;
-    var _S16 : f32 = a2_0 * x_0;
-    var q_0 : f32 = 1.0f / (_S15 + _S16);
-    var nl_0 : f32 = (_S15 - _S16) * q_0;
-    return vec4<f32>(n_1 * vec3<f32>(nl_0) + (tangent_0 * vec3<f32>(cos(phi_0)) + cross(n_1, tangent_0) * vec3<f32>(sin(phi_0))) * vec3<f32>((2.0f * sqrt(_S16 * _S15) * q_0)), max(0.0f, nl_0));
-}
-
-fn stationFilterLevel_0( x_1 : f32,  a2_1 : f32,  size_1 : f32,  samples_0 : f32) -> f32
-{
-    return max(log2(a2_1 / (1.0f - x_1 + a2_1 * x_1)) + (log2(size_1) + 0.5f * log2(6.0f / (samples_0 * a2_1)) + 0.5f), 0.0f);
-}
-
 fn stationBlurWeight_0( gap_0 : f32,  offset_0 : vec2<f32>) -> f32
 {
     return exp(- gap_0 * gap_0 - dot(offset_0, offset_0) * 0.2199999988079071f);
-}
-
-fn stationWeight_0( nl_1 : f32,  nearness_0 : f32,  a2_2 : f32) -> f32
-{
-    var d_0 : f32 = a2_2 + 1.0f + (a2_2 - 1.0f) * nl_1;
-    return nl_1 * nearness_0 * nearness_0 * nearness_0 / (d_0 * d_0);
 }
 
 fn stationSpecularOpen_0( localLight_0 : vec3<f32>,  capturedLight_0 : vec3<f32>,  rough_1 : f32) -> f32

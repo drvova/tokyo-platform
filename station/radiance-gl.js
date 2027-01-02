@@ -1,4 +1,4 @@
-import radiance from '../render/generated/radiance.glsl?raw'
+import reflections from '../render/generated/reflections.glsl?raw'
 
 // Right, up and forward in WebGL cube face order.
 const faces=[
@@ -10,54 +10,26 @@ const faces=[
 export function radianceGL(gl,link,screen,program,u,hdr){
   const filter=link(gl,screen,`#version 300 es
     precision highp float;
-    ${radiance}
+    precision highp int;
     in vec2 uv;
     out vec4 pixel;
     uniform highp samplerCube source;
     const bool hdr=${hdr};
     uniform mat3 basis;
-    uniform float rough;
+    uniform float fraction;
     uniform bool integrate;
-    vec3 sampleLight(vec3 dir,float lod){
+    vec3 cubeLight_0(vec3 dir,float lod){
       vec3 c=textureLod(source,dir,lod).rgb;
       return hdr?c:c/max(vec3(.005),1.-c);
     }
+    ${reflections}
     void main(){
-      vec3 n=normalize(basis*vec3(uv*2.-1.,1));
-      if(rough==0.){pixel=textureLod(source,n,0.);return;}
-      vec3 sum=vec3(0);
-      float weight=0.;
-      float a2=pow(rough,4.);
-      float size=float(textureSize(source,0).x);
-      if(integrate){
-        // Opposite faces have the same solid angle. Only the facing sample contributes.
-        for(int face=0;face<3;face++)for(int y=0;y<16;y++)for(int x=0;x<16;x++){
-          vec2 at=(vec2(x,y)+.5)/8.-1.;
-          vec3 dir=face==0?vec3(1.,at):face==1?vec3(at.x,1.,at.y):vec3(at,1.);
-          float nearScale=inversesqrt(dot(at,at)+1.);
-          float facing=dot(n,dir);
-          float w=stationWeight_0(abs(facing)*nearScale,nearScale,a2);
-          sum+=sampleLight(facing<0.?-dir:dir,log2(size/16.))*w;
-          weight+=w;
-        }
-      }else{
-        for(int i=0;i<256;i++){
-          float x=float(i)/256.;
-          // Reverse the eight sample bits for the second Hammersley coordinate.
-          int bits=((i&85)<<1)|((i&170)>>1);
-          bits=((bits&51)<<2)|((bits&204)>>2);
-          bits=((bits&15)<<4)|(bits>>4);
-          vec4 ray=stationGGX_0(n,x,float(bits)*6.28318530718/256.,a2);
-          if(ray.w>0.){
-            sum+=ray.w*sampleLight(ray.xyz,stationFilterLevel_0(x,a2,size,256.));
-            weight+=ray.w;
-          }
-        }
-      }
-      pixel=vec4(hdr?sum/weight:sum/(weight+sum),1.);
+      vec3 dir=basis*vec3(uv*2.-1.,1);
+      vec3 color=stationPrefilter_0(dir,fraction,float(textureSize(source,0).x),integrate);
+      pixel=vec4(hdr?color:color/(1.+color),1.);
     }`)
   const integrate=gl.getUniformLocation(filter,'integrate')
-  const basis=gl.getUniformLocation(filter,'basis'),rough=gl.getUniformLocation(filter,'rough')
+  const basis=gl.getUniformLocation(filter,'basis'),fraction=gl.getUniformLocation(filter,'fraction')
   const volumes=[],captures=[],dfg=gl.createTexture(),cube=gl.TEXTURE_CUBE_MAP
   let eye,size,levels,captureSize,integratedLevel,strength
   gl.uniform1i(u.dfgTable,13)
@@ -127,7 +99,7 @@ export function radianceGL(gl,link,screen,program,u,hdr){
       gl.bindTexture(cube,input)
       gl.viewport(0,0,size>>j,size>>j)
       gl.uniform1i(integrate,+(j>=integratedLevel))
-      gl.uniform1f(rough,1-Math.sqrt(1-j/(levels-1)))
+      gl.uniform1f(fraction,j/(levels-1))
       faces.forEach((axes,i)=>{
         gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_CUBE_MAP_POSITIVE_X+i,output,j)
         gl.uniformMatrix3fv(basis,false,axes.flat())
