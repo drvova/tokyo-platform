@@ -30,8 +30,14 @@ STUD_TOP, STUD_BOTTOM, STUD_HEIGHT :: .0105, .013, .0055
 // Each side takes two vertices around the wall, one around the top, and three triangles.
 @(private, require_results)
 create_stud_indices :: proc() -> wgpu.Buffer {
-	indices := make([dynamic]u16)
+	indices := stud_indices()
 	defer delete(indices)
+	return wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Index}}, indices[:])
+}
+
+@(private, require_results)
+stud_indices :: proc() -> [dynamic]u16 {
+	indices := make([dynamic]u16)
 	first: u16
 	for level in STUD_LEVELS {
 		sides := u16(level.sides)
@@ -49,20 +55,37 @@ create_stud_indices :: proc() -> wgpu.Buffer {
 	if len(indices) % 2 == 1 {
 		append(&indices, 0)
 	}
-	return wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Index}}, indices[:])
+	return indices
 }
 
 // Add a row of studs, which stand on their `instances`, to every later frame with `body`
 // in it. They are left out of what the water reflects.
 @(private)
 studs_add :: proc(paint: ^Paint, instances: []matrix[4, 4]f32, tint: [3]f32, roughness, metalness: f32, body: Body) {
+	vertices := stud_vertices(tint, roughness, metalness)
+	defer delete(vertices)
+	append(&paint.studs, Stud_Row{
+		vertices  = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Vertex}}, vertices[:]),
+		instances = copy_buffer({.Vertex}, instances),
+		copies    = u32(len(instances)),
+		bounds    = stud_bounds(instances),
+		body      = body,
+	})
+}
+
+@(private, require_results)
+stud_bounds :: proc(instances: []matrix[4, 4]f32) -> cull.Bounds {
 	bounds := cull.NOWHERE
 	for m in instances {
 		bounds = cull.include(bounds, m[3].xyz - STUD_BOTTOM)
 		bounds = cull.include(bounds, m[3].xyz + STUD_BOTTOM)
 	}
+	return bounds
+}
+
+@(private, require_results)
+stud_vertices :: proc(tint: [3]f32, roughness, metalness: f32) -> [dynamic]Paint_Vertex {
 	vertices := make([dynamic]Paint_Vertex)
-	defer delete(vertices)
 	color := [4]u16{unorm(tint.r), unorm(tint.g), unorm(tint.b), unorm(roughness)}
 	SLOPE :: (STUD_BOTTOM - STUD_TOP) / STUD_HEIGHT
 	scale := 1 / math.sqrt(f32(1 + SLOPE * SLOPE))
@@ -83,13 +106,20 @@ studs_add :: proc(paint: ^Paint, instances: []matrix[4, 4]f32, tint: [3]f32, rou
 			)
 		}
 	}
-	append(&paint.studs, Stud_Row{
-		vertices  = wgpu.DeviceCreateBufferWithData(r.device, &{usage = {.Vertex}}, vertices[:]),
-		instances = copy_buffer({.Vertex}, instances),
-		copies    = u32(len(instances)),
-		bounds    = bounds,
-		body      = body,
-	})
+	return vertices
+}
+
+@(private, require_results)
+stud_range :: proc(bounds: cull.Bounds, eye: [3]f32, vertical, height: f32) -> (first, count: u32) {
+	size := vertical * max(1, height / 1080) / cull.distance_to(bounds, eye)
+	for level in STUD_LEVELS {
+		count = u32(level.sides * 9 - 6)
+		if size > level.size {
+			break
+		}
+		first += count
+	}
+	return
 }
 
 @(private)
@@ -102,15 +132,7 @@ studs_draw :: proc(paint: ^Paint, pass: wgpu.RenderPassEncoder, views: Views, sc
 		if !cull.sees(view, row.bounds) {
 			continue
 		}
-		size := scene.projection[1, 1] * max(1, scene.size.y / 1080) / cull.distance_to(row.bounds, scene.eye)
-		first, count: u32
-		for level in STUD_LEVELS {
-			count = u32(level.sides * 9 - 6)
-			if size > level.size {
-				break
-			}
-			first += count
-		}
+		first, count := stud_range(row.bounds, scene.eye, scene.projection[1, 1], scene.size.y)
 		wgpu.RenderPassEncoderSetBindGroup(pass, 0, r.frame_bindings[row.body])
 		wgpu.RenderPassEncoderSetVertexBuffer(pass, 0, row.vertices, 0, wgpu.BufferGetSize(row.vertices))
 		wgpu.RenderPassEncoderSetVertexBuffer(pass, 1, row.instances, 0, wgpu.BufferGetSize(row.instances))

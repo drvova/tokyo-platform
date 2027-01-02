@@ -699,8 +699,13 @@ vec3 stationWater_0(vec3 base_1, vec3 reflection_0, vec3 ray_1, vec3 n_0, vec3 s
     return mix(color_0 + vec3(1.0, 0.99000000953674316, 0.9100000262260437) * visibility_0 * wet_0 * (pow(_S30, 1860.0) * 17.0 + pow(_S30, 140.0) * 0.67000001668930054), fog_1, vec3(1.0 - exp(range_2 * range_2 * -4.5000000682193786e-05)));
 }
 
-vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u_2, vec3 b_3, vec3 viewer_0, vec2 heights_0, float seconds_1, vec3 key_0, vec3 haze_0, bool flatMirror_0, vec2 size_1, vec2 share_0)
+vec4 stationFlood_0(vec2 pixel_0, vec2 extent_0, vec2 halfView_0, vec2 shift_1, vec3 r_2, vec3 u_2, vec3 b_3, vec3 viewer_0, vec2 heights_0, float seconds_1, vec3 key_0, vec3 haze_0, bool flatMirror_0, vec2 size_1, vec2 share_0)
 {
+    vec2 _S31 = pixel_0 / extent_0;
+
+    vec2 uv_5 = _S31;
+    uv_5[1] = 1.0 - _S31.y;
+    vec2 projection_2 = 1.0 / halfView_0;
     float away_1 = screenDistance_0(uv_5);
 
 
@@ -726,9 +731,9 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
         deep_2 = hall_3;
 
     }
-    float _S31 = crossing_1.y;
+    float _S32 = crossing_1.y;
 
-    vec3 hit_1 = viewer_0 + delta_1 * _S31;
+    vec3 hit_1 = viewer_0 + delta_1 * _S32;
 
     float margin_1;
     if(deep_2)
@@ -743,11 +748,11 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
         margin_1 = (bankRead_0(hit_1.xz / vec2(8.5, 108.0) + 0.5) - 0.5) * 1.2439999580383301;
 
     }
-    vec2 _S32 = hit_1.xz;
+    vec2 _S33 = hit_1.xz;
 
-    float _S33 = viewer_0.y;
+    float _S34 = viewer_0.y;
 
-    float wet_1 = stationWet_0(crossing_1, _S32, _S33, bed_1.y, margin_1);
+    float wet_1 = stationWet_0(crossing_1, _S33, _S34, bed_1.y, margin_1);
     if(wet_1 <= 0.0)
     {
 
@@ -755,10 +760,10 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
     }
     vec3 ray_2 = normalize(delta_1);
     float range_3 = distance(viewer_0, hit_1);
-    vec3 n_1 = stationWaves_0(_S32, seconds_1, track_2, range_3);
+    vec3 n_1 = stationWaves_0(_S33, seconds_1, track_2, range_3);
     vec3 reflected_0 = reflect(ray_2, n_1);
 
-    bool _S34;
+    bool _S35;
 
     if(flatMirror_0)
     {
@@ -766,13 +771,13 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
         if(!hall_3)
         {
 
-            _S34 = true;
+            _S35 = true;
 
         }
         else
         {
 
-            _S34 = _S33 < 0.0;
+            _S35 = _S34 < 0.0;
 
         }
 
@@ -780,7 +785,7 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
     else
     {
 
-        _S34 = false;
+        _S35 = false;
 
     }
 
@@ -788,9 +793,9 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
 
     vec2 at_10;
 
-    if(_S34)
+    if(_S35)
     {
-        vec2 _S35 = stationProject_0(stationView_0(reflected_0 * vec3(1.0, -1.0, 1.0), r_2, u_2, b_3), projection_2);
+        vec2 _S36 = stationProject_0(stationView_0(reflected_0 * vec3(1.0, -1.0, 1.0), r_2, u_2, b_3), projection_2);
 
         if(deep_2)
         {
@@ -805,24 +810,24 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
 
         }
 
-        reflection_1 = mirrorRead_0(stationMirrorUV_0(_S35, size_1, at_10), deep_2);
+        reflection_1 = mirrorRead_0(stationMirrorUV_0(_S36, size_1, at_10), deep_2);
 
     }
     else
     {
 
 
-        vec3 _S36 = vec3(ivec3(0));
+        vec3 _S37 = vec3(ivec3(0));
         if((reflected_0.y) > 0.0)
         {
 
-            reflection_1 = stationTrace_0(p_3 * _S31, stationView_0(reflected_0, r_2, u_2, b_3), projection_2, shift_1);
+            reflection_1 = stationTrace_0(p_3 * _S32, stationView_0(reflected_0, r_2, u_2, b_3), projection_2, shift_1);
 
         }
         else
         {
 
-            reflection_1 = _S36;
+            reflection_1 = _S37;
 
         }
 
@@ -840,25 +845,25 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
         vec3 bent_2 = stationBend_0(ray_2, n_1, hall_3);
 
         vec2 there_0 = stationThrough_0(uv_5, stationProject_0(stationView_0(hit_1 + bent_2 - viewer_0, r_2, u_2, b_3), projection_2) - shift_1 * 0.5, n_1.xz / n_1.y);
-
+        vec2 _S38 = uv_5;
 
 
         if((all(bvec2((greaterThan(there_0,vec2(0.0010000000474974513)))))))
         {
 
-            _S34 = (all(bvec2((lessThan(there_0,vec2(0.99900001287460327))))));
+            _S35 = (all(bvec2((lessThan(there_0,vec2(0.99900001287460327))))));
 
         }
         else
         {
 
-            _S34 = false;
+            _S35 = false;
 
         }
 
         float bedDepth_0;
 
-        if(_S34)
+        if(_S35)
         {
 
             float d_0 = screenDistance_0(there_0);
@@ -867,17 +872,17 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
             if((candidate_0.y) < level_2)
             {
 
-                _S34 = (abs(candidate_0.x)) <= 8.3599996566772461;
+                _S35 = (abs(candidate_0.x)) <= 8.3599996566772461;
 
             }
             else
             {
 
-                _S34 = false;
+                _S35 = false;
 
             }
 
-            if(_S34)
+            if(_S35)
             {
 
                 below_0 = candidate_0;
@@ -892,7 +897,7 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
 
                 below_0 = bed_1;
 
-                at_10 = uv_5;
+                at_10 = _S38;
 
                 bedDepth_0 = away_1;
 
@@ -904,7 +909,7 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
 
             below_0 = bed_1;
 
-            at_10 = uv_5;
+            at_10 = _S38;
 
             bedDepth_0 = away_1;
 
@@ -913,7 +918,7 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
         float depth_1 = clamp(level_2 - below_0.y, 0.0, 2.0);
         vec4 coords_1 = stationCausticUV_0(below_0.xz + key_0.xz * depth_1 * 0.72000002861022949, seconds_1);
 
-        below_0 = stationBed_0(bedRead_0(at_10, bedDepth_0), depth_1, bent_2, min(2.5999999046325684, stationCaustic_0(waveRead_0(coords_1.xy).z, waveRead_0(coords_1.zw).z) * 1.4299999475479126) * waterLight_0(below_0 + vec3(0.0, 0.045000001788139343, 0.0)), lit_0, stainRead_0(_S32 * 0.12300000339746475));
+        below_0 = stationBed_0(bedRead_0(at_10, bedDepth_0), depth_1, bent_2, min(2.5999999046325684, stationCaustic_0(waveRead_0(coords_1.xy).z, waveRead_0(coords_1.zw).z) * 1.4299999475479126) * waterLight_0(below_0 + vec3(0.0, 0.045000001788139343, 0.0)), lit_0, stainRead_0(_S33 * 0.12300000339746475));
 
     }
     else
@@ -923,5 +928,5 @@ vec4 stationFlood_0(vec2 uv_5, vec2 projection_2, vec2 shift_1, vec3 r_2, vec3 u
 
     }
 
-    return vec4(stationWater_0(below_0, reflection_1, ray_2, n_1, key_0, lit_0, wet_1, deep_2, range_3, haze_0), max(1.0, away_1 * _S31));
+    return vec4(stationWater_0(below_0, reflection_1, ray_2, n_1, key_0, lit_0, wet_1, deep_2, range_3, haze_0), max(1.0, away_1 * _S32));
 }

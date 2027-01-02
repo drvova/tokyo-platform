@@ -57,7 +57,7 @@ fn bedRead_0(uv: vec2f, away: f32) -> vec3f {
 
 @fragment
 fn fragment(@builtin(position) at: vec4f) -> @location(0) vec4f {
-  return stationFlood_0(flip(at.xy / frame.viewport), 1 / post.half_extent, post.jitter,
+  return stationFlood_0(at.xy, frame.viewport, post.half_extent, post.jitter,
     post.camera[0].xyz, post.camera[1].xyz, post.camera[2].xyz, frame.eye,
     vec2f(TRACK_LEVEL, HALL_LEVEL), frame.time, frame.sun, frame.fog_color,
     frame.uses_mirrors != 0, vec2f(textureDimensions(mirrors)), frame.mirror_share);

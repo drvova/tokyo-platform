@@ -31,7 +31,7 @@ plants_far_pipeline :: proc() -> wgpu.RenderPipeline {
 		{format = .Snorm8x4, offset = u64(offset_of(Plant_Cell, normal)), shaderLocation = 2},
 	}
 	return create_pipeline(
-		STATION_SHADER + #load("leaves.wgsl", string) + #load("plants_far.wgsl", string),
+		STATION_SHADER + #load("leaves.wgsl", string) + #load("generated/foliage.wgsl", string) + #load("plants_far.wgsl", string),
 		{r.frame_layout},
 		{{
 			stepMode       = .Instance,

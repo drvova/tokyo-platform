@@ -39,11 +39,17 @@ float3 stationSwim(float3 position,float index,float time) {
     position.x+=(.014+back*back*.158)*sin(beat-back*4.6);
     return position;
 }
+// Six vertices form a camera-facing square for one distant foliage cell.
+float3 stationPlantCell(float3 center,float side,uint vertex,float3 right,float3 up) {
+    float2 corner=float2(vertex==1||vertex>=4?1.:0.,vertex==2||vertex==3||vertex==5?1.:0.)-.5;
+    return center+(right*corner.x+up*corner.y)*side;
+}
 cbuffer Wind { float4 feetTime; float4 wakeKind; float4 rows[4]; };
 [shader("vertex")]
-float4 foliageVertex(float3 position:POSITION,float2 uv:TEXCOORD0,uint index:SV_InstanceID):SV_Position {
+float4 foliageVertex(float3 position:POSITION,float2 uv:TEXCOORD0,uint index:SV_InstanceID,uint vertex:SV_VertexID):SV_Position {
     float3 world=wakeKind.w==5?stationSwim(position,float(index),feetTime.w):
         stationPlant(position,uv.y,feetTime.w,wakeKind.w,feetTime.xyz,wakeKind.xyz);
+    if(wakeKind.w==6)world=stationPlantCell(position,uv.x,vertex%6,normalize(rows[0].xyz),normalize(rows[1].xyz));
     float4 p=float4(world,1);
     return float4(dot(rows[0],p),dot(rows[1],p),dot(rows[2],p),dot(rows[3],p));
 }

@@ -5,7 +5,6 @@ import "../model"
 import "../web"
 import "base:runtime"
 import "core:math"
-import "core:slice"
 
 // Builds the station, its ruins and the train from model/, a little for each call so that
 // the page can breathe.
@@ -200,9 +199,7 @@ add_studs :: proc(rows: []model.Part, body: Body, webgl: bool) {
 		color := model.linear(paint.color)
 		tint := [3]f32{f32(color.r), f32(color.g), f32(color.b)}
 		if webgl {
-			g := row.node.geometry
-			web.call(web.global, "stationStuds", slice.reinterpret([]f32, g.positions), slice.reinterpret([]f32, g.normals),
-			         slice.to_bytes(g.indices), slice.reinterpret([]f32, instances), tint[:], paint.roughness, paint.metalness, body == .Ruins)
+			webgl_studs(row.node.geometry, instances, tint, f32(paint.roughness), f32(paint.metalness), body)
 			continue
 		}
 		studs_add(&r.paint, instances, tint, f32(paint.roughness), f32(paint.metalness), body)

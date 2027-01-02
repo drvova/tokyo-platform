@@ -132,6 +132,25 @@ webgl_ranges :: proc(view: cull.View, chunks: []cull.Chunk) -> []f32 {
 }
 
 @(private)
+webgl_rows: [dynamic]cull.Bounds
+
+// The original cylinder casts the shadow. The color pass uses the same packed
+// wall and top vertices and distance thresholds as the WebGPU stud pipeline.
+@(private)
+webgl_studs :: proc(g: ^model.Geometry, instances: []matrix[4, 4]f32, tint: [3]f32, rough, metal: f32, body: Body) {
+	bounds := stud_bounds(instances)
+	append(&webgl_rows, bounds)
+	vertices := stud_vertices(tint, rough, metal)
+	defer delete(vertices)
+	first, count := stud_range(bounds, CAPTURE_EYE, 1, CAPTURE_SIZE)
+	v := vertices[0]
+	color := linalg.array_cast(v.color_roughness, f32) / 65535
+	web.call(web.global, "stationStuds", slice.reinterpret([]f32, g.positions), slice.to_bytes(g.indices),
+	         slice.reinterpret([]f32, instances), slice.to_bytes(vertices[:]), f64(size_of(Paint_Vertex)),
+	         color[:], f64(v.normal_metalness.w) / 32767, body == .Ruins, f64(first), f64(count))
+}
+
+@(private)
 webgl_flock :: proc(kind: string, vertices: []Drifter_Vertex, indices: []u16, count: int) {
 	web.call(web.global, "stationFlock", kind, slice.to_bytes(vertices), slice.to_bytes(indices), f64(count),
 	         f64(size_of(Drifter_Vertex)), f64(size_of(Drifter)), f64(offset_of(Drifter, tint)))
@@ -147,6 +166,9 @@ webgl_drifters :: proc(time: f32) {
 
 webgl_init :: proc(ready: proc(), failed: proc()) {
 	r.avatar.webgl = true
+	indices := stud_indices()
+	defer delete(indices)
+	web.call(web.global, "stationStudIndices", slice.to_bytes(indices[:]))
 	drifters_init(&r.drifters, webgl = true)
 	webgl_drifters(0)
 	r.bounces.enabled = true
@@ -158,7 +180,9 @@ webgl_init :: proc(ready: proc(), failed: proc()) {
 	defer delete(banks)
 	defer delete(erosion)
 	defer delete(scuffs)
-	web.call(web.global, "stationWear", banks, BANK_WIDTH, BANK_LENGTH, erosion, art.EROSION_SIZE, scuffs, art.SCUFFS_SIZE)
+	marks := canvas_channel(scuffs, art.SCUFFS_SIZE, art.SCUFFS_SIZE, 0)
+	defer delete(marks)
+	web.call(web.global, "stationWear", banks, BANK_WIDTH, BANK_LENGTH, erosion, art.EROSION_SIZE, marks, art.SCUFFS_SIZE)
 	art.forget()
 	eddies := eddy_texels()
 	defer delete(eddies)
@@ -362,10 +386,19 @@ webgl_detail_view :: proc(name: string, eye: [3]f32, level: f32, scale: f64, ver
 	}
 }
 
-webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age, time, nose: f64, mirrors: bool) -> [16]f32 {
+webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age, time, nose: f64, mirrors: bool) -> [48]f32 {
 	position := linalg.array_cast(eye, f32)
 	camera := view_matrix(position, f32(yaw), f32(pitch), f32(roll))
-	vertical := 1 / math.tan(r.fov / 2)
+	// Use the same inverse and unjittered clip transform as write_post_frame.
+	lens := projection_matrix(r.fov, r.target.size.x / r.target.size.y, NEAR, FAR)
+	transforms := [3]matrix[4, 4]f32{camera, linalg.inverse(camera), lens * camera}
+	vertical := lens[1, 1]
+	ranges := make([][2]f32, len(webgl_rows), context.temp_allocator)
+	for bounds, i in webgl_rows {
+		first, count := stud_range(bounds, position, vertical, r.target.size.y)
+		ranges[i] = {f32(first), f32(count)}
+	}
+	web.call(web.global, "stationStudRanges", slice.reinterpret([]f32, ranges))
 	webgl_detail_view("main", position, min(f32), 1, vertical, age >= .5, f32(nose))
 	if age >= .5 {
 		webgl_drifters(f32(time))
@@ -384,7 +417,7 @@ webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age, time, nose: f64, mirrors:
 	web.call(gl, "begin", f64(a.pose.opacity), slice.reinterpret([]f32, projection[:]),
 	         frame.avatar_key[:], f64(frame.avatar_fill), r.feet[:], r.wake[:], frame.eyes[:], frame.neck[:])
 	if a.model == nil {
-		return transmute([16]f32)camera
+		return transmute([48]f32)transforms
 	}
 	numbers := make([]Toon, len(a.model.materials), context.temp_allocator)
 	for m, i in a.model.materials {
@@ -396,5 +429,5 @@ webgl_pose :: proc(eye: [3]f64, yaw, pitch, roll, age, time, nose: f64, mirrors:
 	} else if a.pose.opacity > 0 && !a.is_sleeves {
 		web.call(gl, "pose", 0.0, slice.reinterpret([]f32, a.pose.joints))
 	}
-	return transmute([16]f32)camera
+	return transmute([48]f32)transforms
 }

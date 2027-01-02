@@ -11,11 +11,10 @@ struct Varyings {
 @vertex
 fn vertex(@builtin(vertex_index) i: u32, @location(0) position: vec3f, @location(1) color_side: vec4f,
           @location(2) normal: vec4f) -> Varyings {
-  let corner = vec2f(array(0., 1., 0., 0., 1., 1.)[i], array(0., 0., 1., 1., 0., 1.)[i]) - .5;
   // The rows of the view are the camera's axes in the world.
   let across = vec3f(frame.view[0].x, frame.view[1].x, frame.view[2].x);
   let up = vec3f(frame.view[0].y, frame.view[1].y, frame.view[2].y);
-  let world = position + (across * corner.x + up * corner.y) * color_side.a;
+  let world = stationPlantCell_0(position, color_side.a, i, across, up);
   return Varyings(project(world), world, normal.xyz, color_side.rgb);
 }
 

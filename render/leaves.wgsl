@@ -8,10 +8,11 @@ fn shade_leaf(s: Surface, thickness: f32, mirror_shine: f32, clip: vec4f) -> vec
     return leaving(s, reflected_with(s, sun, mirror_shine));
   }
 
-  let transmission = stationTransmission_0(s.color, thickness);
   let ray = normalize(s.position - frame.eye);
   var light = reflected(s, sun);
-  light.key += sun * stationLeafSun_0(transmission, thickness, s.normal, frame.sun, ray);
-  light.bounce += stationLeafBounce_0(probe_light(s.position, -s.normal), transmission);
+  var bounce: vec3f;
+  light.key += stationLeafLight_0(s.color, thickness, s.normal, frame.sun, ray, sun,
+    probe_light(s.position, -s.normal), &bounce);
+  light.bounce += bounce;
   return leaving(s, light);
 }

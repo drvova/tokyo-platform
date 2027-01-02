@@ -104,7 +104,7 @@ export function daylight(gl,link,program,u,batches,bptc){
         gl.uniform1i(sway,+!!batch.sways)
         gl.uniform1f(threshold,batch.cutoff)
         gl.bindTexture(gl.TEXTURE_2D,batch.texture)
-        gl.bindVertexArray(batch.vao)
+        gl.bindVertexArray(batch.studs?.shadow??batch.vao)
         gl.uniform1i(studs,batch.instances?1:0)
         if(batch.detail)drawRanges(gl,batch.detail.shadow)
         else gl.drawElementsInstanced(gl.TRIANGLES,batch.count,gl.UNSIGNED_INT,0,batch.instances??1)

@@ -36,6 +36,12 @@ fn stationTileSlope_0( heights_0 : vec3<f32>,  reach_0 : vec2<f32>,  tile_0 : ve
     return (heights_0.yz - vec2<f32>(heights_0.x)) * vec2<f32>(0.012000000104308128f) / (reach_0 * tile_0);
 }
 
+fn stationTileNormal_0( mapped_0 : vec3<f32>,  heights_1 : vec3<f32>,  reach_1 : vec2<f32>,  span_0 : vec2<f32>) -> vec3<f32>
+{
+    var slope_1 : vec2<f32> = stationTileSlope_0(heights_1, reach_1, span_0);
+    return normalize(mapped_0 - vec3<f32>(slope_1.x, 0.0f, slope_1.y));
+}
+
 fn stationEmboss_0( n_1 : vec3<f32>,  across_1 : vec3<f32>,  along_0 : vec3<f32>,  gradient_0 : vec2<f32>) -> vec3<f32>
 {
     var a_0 : vec3<f32> = cross(along_0, n_1);
@@ -356,23 +362,23 @@ fn stationScan_0( scan_2 : f32,  sampleHeights_0 : vec3<f32>,  fine_1 : vec3<f32
     var relief_2 : f32 = stationRelief_0(scan_2);
     var _S25 : f32 = sampleHeights_0.x;
     var detail_0 : f32 = _S25 - 0.5f;
-    var slope_1 : vec2<f32> = sampleHeights_0.yz - vec2<f32>(_S25);
+    var slope_2 : vec2<f32> = sampleHeights_0.yz - vec2<f32>(_S25);
     var _S26 : bool = (scan_2 >= 105.0f);
-    var slope_2 : vec2<f32>;
+    var slope_3 : vec2<f32>;
     var detail_1 : f32;
     if(_S26)
     {
-        slope_2 = slope_1 * vec2<f32>(3.2914285659790039f);
+        slope_3 = slope_2 * vec2<f32>(3.2914285659790039f);
         detail_1 = detail_0;
     }
     else
     {
         var _S27 : f32 = fine_1.x;
         var detail_2 : f32 = detail_0 + (_S27 - 0.5f) * 0.44999998807907104f * near_1 * relief_2;
-        slope_2 = slope_1 * vec2<f32>((0.40000000596046448f + near_1 * relief_2 * 1.6000000238418579f)) + (fine_1.yz - vec2<f32>(_S27)) * vec2<f32>(0.69999998807907104f) * vec2<f32>(near_1) * vec2<f32>(relief_2);
+        slope_3 = slope_2 * vec2<f32>((0.40000000596046448f + near_1 * relief_2 * 1.6000000238418579f)) + (fine_1.yz - vec2<f32>(_S27)) * vec2<f32>(0.69999998807907104f) * vec2<f32>(near_1) * vec2<f32>(relief_2);
         detail_1 = detail_2;
     }
-    var slope_3 : vec2<f32> = slope_2 * vec2<f32>((strength_1 * (1.0f - metal_3 * 0.60000002384185791f)));
+    var slope_4 : vec2<f32> = slope_3 * vec2<f32>((strength_1 * (1.0f - metal_3 * 0.60000002384185791f)));
     var hollow_0 : f32 = 1.0f - near_1 * relief_2 * strength_1 * 0.5f * smoothstep(0.019999999552965164f, 0.30000001192092896f, - detail_1) * (1.0f - metal_3 * 0.69999998807907104f);
     var contrast_0 : f32;
     if(_S26)
@@ -392,7 +398,7 @@ fn stationScan_0( scan_2 : f32,  sampleHeights_0 : vec3<f32>,  fine_1 : vec3<f32
     }
     var _S28 : f32 = detail_1 * strength_1;
     var gain_0 : f32 = max(1.0f + _S28 * contrast_0, 0.10000000149011612f) * hollow_0;
-    var _S29 : vec2<f32> = slope_3 * vec2<f32>(0.94999998807907104f);
+    var _S29 : vec2<f32> = slope_4 * vec2<f32>(0.94999998807907104f);
     if((scan_2 <= 41.0f))
     {
         detail_1 = 0.89999997615814209f;
@@ -844,22 +850,29 @@ fn stationTransmission_0( color_9 : vec3<f32>,  thickness_0 : f32) -> vec3<f32>
     return mix(pigment_0, sqrt(pigment_0), vec3<f32>(0.54000002145767212f)) * exp(- vec3<f32>(0.81999999284744263f, 0.73000001907348633f, 1.9500000476837158f) * vec3<f32>(thickness_0));
 }
 
-fn stationLeaf_0( transmission_0 : vec3<f32>,  thickness_1 : f32,  behind_0 : f32,  ahead_0 : f32) -> vec3<f32>
+fn stationLeafBounce_0( light_2 : vec3<f32>,  transmission_0 : vec3<f32>) -> vec3<f32>
 {
-    return transmission_0 * exp(- vec3<f32>(0.81999999284744263f, 0.73000001907348633f, 1.9500000476837158f) * vec3<f32>(thickness_1) * vec3<f32>(0.41999998688697815f) * vec3<f32>((1.0f - abs(behind_0)))) * vec3<f32>(max(0.0f, (behind_0 + 0.23999999463558197f) / 1.2400000095367432f)) * vec3<f32>((0.62999999523162842f + 0.72960001230239868f * pow(max(0.0099999997764825821f, 1.2704000473022461f - ahead_0 * 2.0f * 0.51999998092651367f), -1.5f) * 0.33000001311302185f)) / vec3<f32>(3.1415927410125732f);
+    return light_2 * transmission_0 * vec3<f32>(0.46000000834465027f);
 }
 
-fn stationLeafSun_0( transmission_1 : vec3<f32>,  thickness_2 : f32,  normal_2 : vec3<f32>,  sun_1 : vec3<f32>,  ray_2 : vec3<f32>) -> vec3<f32>
+fn stationLeaf_0( transmission_1 : vec3<f32>,  thickness_1 : f32,  behind_0 : f32,  ahead_0 : f32) -> vec3<f32>
 {
-    return stationLeaf_0(transmission_1, thickness_2, - dot(normal_2, sun_1), dot(ray_2, sun_1));
+    return transmission_1 * exp(- vec3<f32>(0.81999999284744263f, 0.73000001907348633f, 1.9500000476837158f) * vec3<f32>(thickness_1) * vec3<f32>(0.41999998688697815f) * vec3<f32>((1.0f - abs(behind_0)))) * vec3<f32>(max(0.0f, (behind_0 + 0.23999999463558197f) / 1.2400000095367432f)) * vec3<f32>((0.62999999523162842f + 0.72960001230239868f * pow(max(0.0099999997764825821f, 1.2704000473022461f - ahead_0 * 2.0f * 0.51999998092651367f), -1.5f) * 0.33000001311302185f)) / vec3<f32>(3.1415927410125732f);
 }
 
-fn stationLeafBounce_0( light_2 : vec3<f32>,  transmission_2 : vec3<f32>) -> vec3<f32>
+fn stationLeafSun_0( transmission_2 : vec3<f32>,  thickness_2 : f32,  normal_2 : vec3<f32>,  sun_1 : vec3<f32>,  ray_2 : vec3<f32>) -> vec3<f32>
 {
-    return light_2 * transmission_2 * vec3<f32>(0.46000000834465027f);
+    return stationLeaf_0(transmission_2, thickness_2, - dot(normal_2, sun_1), dot(ray_2, sun_1));
 }
 
-fn stationShafts_0( origin_0 : vec3<f32>,  stride_0 : vec3<f32>,  pixel_4 : vec2<f32>,  reach_1 : f32,  alignment_0 : f32,  summer_2 : bool) -> vec3<f32>
+fn stationLeafLight_0( color_10 : vec3<f32>,  thickness_3 : f32,  n_5 : vec3<f32>,  sun_2 : vec3<f32>,  ray_3 : vec3<f32>,  arriving_0 : vec3<f32>,  probe_0 : vec3<f32>,  bounce_0 : ptr<function, vec3<f32>>) -> vec3<f32>
+{
+    var through_0 : vec3<f32> = stationTransmission_0(color_10, thickness_3);
+    (*bounce_0) = stationLeafBounce_0(probe_0, through_0);
+    return arriving_0 * stationLeafSun_0(through_0, thickness_3, n_5, sun_2, ray_3);
+}
+
+fn stationShafts_0( origin_0 : vec3<f32>,  stride_0 : vec3<f32>,  pixel_4 : vec2<f32>,  reach_2 : f32,  alignment_0 : f32,  summer_2 : bool) -> vec3<f32>
 {
     var _S64 : vec3<f32> = origin_0 + stride_0 * vec3<f32>(fract(52.982917785644531f * fract(dot(pixel_4, vec2<f32>(0.067110560834407806f, 0.0058371499180793762f)))));
     var i_2 : i32 = i32(0);
@@ -880,7 +893,7 @@ fn stationShafts_0( origin_0 : vec3<f32>,  stride_0 : vec3<f32>,  pixel_4 : vec2
         at_5 = at_6;
         lit_3 = lit_4;
     }
-    var air_0 : f32 = lit_3 / 32.0f * reach_1 * (0.00052000000141561031f + 1.0f / (0.056000001728534698f + max(0.0f, 1.0f - alignment_0)) * 0.00039999998989515007f);
+    var air_0 : f32 = lit_3 / 32.0f * reach_2 * (0.00052000000141561031f + 1.0f / (0.056000001728534698f + max(0.0f, 1.0f - alignment_0)) * 0.00039999998989515007f);
     if(summer_2)
     {
         at_5 = vec3<f32>(0.93999999761581421f, 0.98000001907348633f, 0.88999998569488525f);
@@ -892,12 +905,12 @@ fn stationShafts_0( origin_0 : vec3<f32>,  stride_0 : vec3<f32>,  pixel_4 : vec2
     return at_5 * vec3<f32>(air_0);
 }
 
-fn stationGlare_0( place_1 : vec2<f32>,  sun_2 : vec2<f32>,  aspect_0 : f32,  visible_0 : f32) -> vec3<f32>
+fn stationGlare_0( place_1 : vec2<f32>,  sun_3 : vec2<f32>,  aspect_0 : f32,  visible_0 : f32) -> vec3<f32>
 {
-    var v_0 : vec2<f32> = (place_1 - sun_2) * vec2<f32>(aspect_0, 1.0f);
+    var v_0 : vec2<f32> = (place_1 - sun_3) * vec2<f32>(aspect_0, 1.0f);
     var l_0 : f32 = length(v_0);
     var _S65 : vec2<f32> = vec2<f32>(0.5f);
-    var ghost_0 : f32 = length(place_1 - _S65 + (sun_2 - _S65) * vec2<f32>(0.63999998569488525f));
+    var ghost_0 : f32 = length(place_1 - _S65 + (sun_3 - _S65) * vec2<f32>(0.63999998569488525f));
     return (vec3<f32>(1.0f, 0.46200001239776611f, 0.10400000214576721f) * vec3<f32>((exp(l_0 * -4.9000000953674316f) * 0.12800000607967377f + exp(l_0 * -24.0f) * 0.51999998092651367f)) + vec3<f32>(1.0f, 0.76999998092651367f, 0.4699999988079071f) * vec3<f32>((pow(abs(cos(atan2(v_0.y, v_0.x) * 5.0f + 0.32499998807907104f)), 68.0f) * exp(l_0 * -47.0f))) * vec3<f32>(3.4000000953674316f) + vec3<f32>(0.0020000000949949026f, 0.0030000000260770321f, 0.0010000000474974513f) * vec3<f32>((smoothstep(0.048000000417232513f, 0.071999996900558472f, ghost_0) * (1.0f - smoothstep(0.071999996900558472f, 0.085000000894069672f, ghost_0))))) * vec3<f32>(visible_0);
 }
 

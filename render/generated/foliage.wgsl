@@ -94,3 +94,52 @@ fn stationPlant_0( p_4 : vec3<f32>,  v_4 : f32,  time_4 : f32,  kind_0 : f32,  f
     }
     return world_1;
 }
+
+fn stationPlantCell_0( center_0 : vec3<f32>,  side_0 : f32,  vertex_0 : u32,  right_0 : vec3<f32>,  up_0 : vec3<f32>) -> vec3<f32>
+{
+    var _S10 : bool;
+    if(vertex_0 == u32(1))
+    {
+        _S10 = true;
+    }
+    else
+    {
+        _S10 = (vertex_0 >= u32(4));
+    }
+    var _S11 : f32;
+    if(_S10)
+    {
+        _S11 = 1.0f;
+    }
+    else
+    {
+        _S11 = 0.0f;
+    }
+    if(vertex_0 == u32(2))
+    {
+        _S10 = true;
+    }
+    else
+    {
+        _S10 = vertex_0 == u32(3);
+    }
+    if(_S10)
+    {
+        _S10 = true;
+    }
+    else
+    {
+        _S10 = vertex_0 == u32(5);
+    }
+    var _S12 : f32;
+    if(_S10)
+    {
+        _S12 = 1.0f;
+    }
+    else
+    {
+        _S12 = 0.0f;
+    }
+    var corner_0 : vec2<f32> = vec2<f32>(_S11, _S12) - vec2<f32>(0.5f);
+    return center_0 + (right_0 * vec3<f32>(corner_0.x) + up_0 * vec3<f32>(corner_0.y)) * vec3<f32>(side_0);
+}

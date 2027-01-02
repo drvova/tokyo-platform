@@ -56,8 +56,7 @@ void main(){
     vec3 squared=vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
     direction=normalize(basis*(normal/squared));
   }else if(distant!=0){
-    vec2 corner=vec2((gl_VertexID==1||gl_VertexID>=4)?1.:0.,(gl_VertexID==2||gl_VertexID==3||gl_VertexID==5)?1.:0.)-.5;
-    world+=(right*corner.x+up*corner.y)*color.a;
+    world=stationPlantCell_0(world,color.a,uint(gl_VertexID),right,up);
   }else if(plant>=0.){
     world=stationPlant_0(world,uv.y,time,crown?4.:plant,feet,wake);
   }
@@ -158,7 +157,7 @@ export function startWebGL(canvas,memory){
   gl.useProgram(post)
   gl.uniform1i(gl.getUniformLocation(post,'linearFrames'),+hdr)
   const c={}
-  for(const name of ['walking','castsShadow','avatarProjection','camera','eye','scale','levels','sunMatrix','sun','fogColor','light','night','summer','time','stage','elapsed','jitter','previousScale','previousEye','previousCamera','firstFrame','train','power','density','fall','eyes','neck','footsteps','puddleShare','planar','bloomLevel','eclipse']){
+  for(const name of ['walking','castsShadow','avatarProjection','camera','eye','scale','levels','sunMatrix','sun','fogColor','light','night','summer','time','stage','elapsed','jitter','previousClipMatrix','firstFrame','train','power','density','fall','eyes','neck','footsteps','puddleShare','planar','bloomLevel','eclipse']){
     c[name]=gl.getUniformLocation(post,name)
   }
   for(const [name,unit] of Object.entries({dry:0,sceneDepth:1,shadow:2,occlusion:3,currentFrame:4,history:5,mirror:6,puddles:7,waves:8,shafts:9,reflectionCube:10,avatarDepthOrBloom:13,erosion:11,banks:12,probes:14,cubes:15})){
@@ -385,17 +384,17 @@ export function startWebGL(canvas,memory){
   let marks,erosionMap,banksMap
   window.stationWear=(banks,width,height,erosion,erosionSize,scuffs,scuffsSize)=>{
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
-    function repeating(data,size){
+    function repeating(data,size,format,channels){
       const map=gl.createTexture()
       gl.bindTexture(gl.TEXTURE_2D,map)
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,data)
+      gl.texImage2D(gl.TEXTURE_2D,0,format,size,size,0,channels,gl.UNSIGNED_BYTE,data)
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
       gl.generateMipmap(gl.TEXTURE_2D)
       return map
     }
-    marks=repeating(scuffs,scuffsSize)
+    marks=repeating(scuffs,scuffsSize,gl.R8,gl.RED)
     filterSurface(gl.TEXTURE_2D)
-    erosionMap=repeating(erosion,erosionSize)
+    erosionMap=repeating(erosion,erosionSize,gl.RGBA8,gl.RGBA)
     banksMap=gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D,banksMap)
     gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,width,height,0,gl.RED,gl.UNSIGNED_BYTE,banks)
@@ -522,7 +521,10 @@ export function startWebGL(canvas,memory){
     vertical=scaleY
     gl.uniform2f(u.scale,sx,vertical)
   }
-  window.drawWebGL=(x,y,z,view,track,nose,age,night,time,planar,seconds,disk,crossingZ,walking)=>{
+  window.drawWebGL=(x,y,z,transforms,track,nose,age,night,time,planar,seconds,disk,crossingZ,walking,trainSpeed)=>{
+    const view=transforms.subarray(0,16)
+    const camera=transforms.subarray(16,32)
+    const clip=transforms.subarray(32)
     const light=1-.85*Math.sin(Math.PI*age)
     if(age>=.5){seconds=-1;night=disk=0}
     const day=illuminate(age>=.5,night)
@@ -609,7 +611,7 @@ export function startWebGL(canvas,memory){
         }
         gl.depthMask(!transparent)
         for(const batch of batches){
-          if(batch.fish&&reflected&&!face)continue
+          if((batch.fish||batch.studs)&&reflected&&!face)continue
           if(batch.ruins!==(age>=.5)||!!batch.transparent!==transparent)continue
           if(face&&batch.train)continue
           gl.uniform1i(u.isTrain,+!!batch.train)
@@ -646,7 +648,10 @@ export function startWebGL(canvas,memory){
           gl.uniform1i(u.studs,batch.instances?1:0)
           gl.uniform1i(u.drifter,+!!batch.poses)
           if(batch.detail)detailsRenderer.draw(batch.detail,detailView)
-          else gl.drawElementsInstanced(gl.TRIANGLES,batch.count,batch.poses?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT,0,batch.instances??1)
+          else if(batch.studs){
+            const row=batch.studs
+            gl.drawElementsInstanced(gl.TRIANGLES,face?row.cubeCount:row.count,gl.UNSIGNED_SHORT,2*(face?row.cubeFirst:row.first),batch.instances)
+          }else gl.drawElementsInstanced(gl.TRIANGLES,batch.count,batch.poses?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT,0,batch.instances??1)
           if(batch.decal)gl.disable(gl.POLYGON_OFFSET_FILL)
         }
       }
@@ -684,24 +689,19 @@ export function startWebGL(canvas,memory){
       ...up.map((v,i)=>v*vertical-forward[i]*jitter[1]),0,
       ...forward,depthRange[0]],avatarDepth)
     const next=frameIndex%2
-    const camera=[...right,...up,...forward]
     const first=!previous||previous.summer!==(age>=.5)||crossing
     gl.useProgram(post)
     gl.bindVertexArray(null)
     gl.uniform3f(c.eye,x,y,z)
-    gl.uniformMatrix3fv(c.camera,false,camera)
+    gl.uniformMatrix4fv(c.camera,false,camera)
     gl.uniform2fv(c.jitter,jitter)
     gl.uniform1i(c.firstFrame,+first)
     gl.uniform1f(c.walking,walking)
     gl.uniform1i(c.castsShadow,+!!projection)
     if(projection)gl.uniformMatrix4fv(c.avatarProjection,false,projection)
-    if(!first){
-      gl.uniform3fv(c.previousEye,previous.eye)
-      gl.uniformMatrix3fv(c.previousCamera,false,previous.camera)
-      gl.uniform2fv(c.previousScale,previous.scale)
-    }
-    gl.uniform3f(c.train,track,nose,nose-(previous?.nose??nose))
-    previous=crossing?null:{nose,eye:[x,y,z],camera,scale:[sx,vertical],summer:age>=.5}
+    if(!first)gl.uniformMatrix4fv(c.previousClipMatrix,false,previous.clip)
+    gl.uniform3f(c.train,track,nose,trainSpeed)
+    previous=crossing?null:{clip,summer:age>=.5}
     if(!crossing)frameIndex++
     gl.uniformMatrix4fv(c.sunMatrix,false,day.projection)
     gl.activeTexture(gl.TEXTURE14)
@@ -723,8 +723,10 @@ export function startWebGL(canvas,memory){
     gl.uniform1f(c.night,night)
     gl.uniform2f(c.eclipse,seconds,disk)
     gl.uniform1i(c.summer,+(age>=.5))
-    gl.uniform1f(c.elapsed,lastTime===undefined?0:time-lastTime)
-    lastTime=time
+    // Hold exposure through the crossing, as post_still does on WebGPU.
+    const now=Math.fround(time)
+    gl.uniform1f(c.elapsed,crossing?0:now-(lastTime??0))
+    lastTime=now
     gl.activeTexture(gl.TEXTURE10)
     gl.bindTexture(gl.TEXTURE_CUBE_MAP,reflectionCube)
     gl.bindFramebuffer(gl.FRAMEBUFFER,shaftTarget)

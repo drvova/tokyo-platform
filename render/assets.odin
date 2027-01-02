@@ -125,17 +125,22 @@ upload_repeating :: proc(texels: []byte, size: u32) -> wgpu.Texture {
 	return texture
 }
 
-// Keep one channel of a canvas, with mipmaps. Rows arrive top first and are
-// stored bottom first.
+// Canvas rows arrive top first. Both renderers sample the bottom row at v = 0.
 @(private, require_results)
-upload_channel :: proc(rgba: []byte, width, height, channel: int) -> wgpu.Texture {
+canvas_channel :: proc(rgba: []byte, width, height, channel: int) -> []u8 {
 	pixels := slice.reinterpret([][4]u8, rgba)
 	level := make([]u8, width * height)
-	defer delete(level)
 	for &texel, i in level {
 		x, y := i % width, i / width
 		texel = pixels[(height - 1 - y) * width + x][channel]
 	}
+	return level
+}
+
+@(private, require_results)
+upload_channel :: proc(rgba: []byte, width, height, channel: int) -> wgpu.Texture {
+	level := canvas_channel(rgba, width, height, channel)
+	defer delete(level)
 	levels := u32(bits.log2(uint(max(width, height)))) + 1
 	texture := create_texture(.R8Unorm, {u32(width), u32(height), 1}, levels)
 	w, h := width, height

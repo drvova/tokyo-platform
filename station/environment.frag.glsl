@@ -210,7 +210,6 @@ void main(){
     vec2 sculpt=sculptAt(grid,gx,gy);
     vec2 reach=max(vec2(1./512.),max(abs(gx),abs(gy)));
     vec3 heights=vec3(sculpt.x,sculptAt(grid+vec2(reach.x,0),gx,gy).x,sculptAt(grid+vec2(0,reach.y),gx,gy).x);
-    vec2 tilt=stationTileSlope_0(heights,reach,span);
     float grout=stationGrout_0(grid,abs(gx)+abs(gy));
     vec2 cell=floor(grid);
     float variation=stationTileVariation_0(cell);
@@ -221,7 +220,7 @@ void main(){
     vec2 slope=textureGrad(normalMap,uv,dx,dy).xy*2.-1.;
     vec3 bump=vec3(slope*strength,sqrt(max(0.,1.-dot(slope,slope))));
     n=stationTilt_0(n,dFdx(world),dFdy(world),dx,dy,bump);
-    n=normalize(n-vec3(tilt.x,0,tilt.y));
+    n=stationTileNormal_0(n,heights,reach,span);
     float pits=textureGrad(groundMaps,vec3(world.xz*.525+castFrom,0),dFdx(world.xz)*.525,dFdy(world.xz)*.525).g;
     float dirt=texture(groundMaps,vec3(world.xz*.089,0)).g;
     float scuffs=texture(marks,world.xz*.126).r;
@@ -334,10 +333,9 @@ void main(){
     }
   }
   if(plant>=0.&&!reflectionPass){
-    float thickness=optics.x;
-    vec3 through=stationTransmission_0(color,thickness);
-    direct+=incoming*stationLeafSun_0(through,thickness,n,sun,ray);
-    bounce+=stationLeafBounce_0(probeLight(world,-n),through);
+    vec3 scatteredLight;
+    direct+=stationLeafLight_0(color,optics.x,n,sun,ray,incoming,probeLight(world,-n),scatteredLight);
+    bounce+=scatteredLight;
   }
   vec3 lit=stationEclipse_0(world,n,color,direct,bounce,eclipse)+emission*stationElectricity_0(world,eclipse);
   vec4 air=stationAir_0(path,eye.y,sun,density,fall);

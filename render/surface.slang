@@ -186,6 +186,12 @@ float2 stationTileSlope(float3 heights,float2 reach,float2 tile) {
     return (heights.yz-heights.x)*.012/(reach*tile);
 }
 
+// Blend the photographed normal with the slope of the sculpted tile underneath.
+float3 stationTileNormal(float3 mapped,float3 heights,float2 reach,float2 span) {
+    float2 slope=stationTileSlope(heights,reach,span);
+    return normalize(mapped-float3(slope.x,0,slope.y));
+}
+
 // Optical thickness and reflected shine. Distant cells represent many overlapping leaves.
 float2 stationLeafOptics(float kind,float2 uv,float3 base,bool distant) {
     if(distant)return float2(.95,1);
@@ -199,6 +205,13 @@ float3 stationLeafSun(float3 transmission,float thickness,float3 normal,float3 s
 }
 float3 stationLeafBounce(float3 light,float3 transmission) {
     return light*transmission*.46;
+}
+// Keep the two contributions separate until the eclipse has attenuated the sun.
+float3 stationLeafLight(float3 color,float thickness,float3 n,float3 sun,float3 ray,
+                        float3 arriving,float3 probe,out float3 bounce) {
+    float3 through=stationTransmission(color,thickness);
+    bounce=stationLeafBounce(probe,through);
+    return arriving*stationLeafSun(through,thickness,n,sun,ray);
 }
 float3 stationCrown(float3 color,float age) {
     return color*lerp(float3(.62,.78,.55),float3(1.42,1.16,.82),smoothstep(.15,.7,age));
@@ -268,8 +281,7 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
     if(slides>0)s.uv=stationSlide(s.uv,slides,time,s.finish.w>=2).xy;
     float3 n=stationTilt(normalize(s.normal),ddx(s.world),-ddy(s.world),ddx(s.uv),-ddy(s.uv),s.slope);
     if(s.finish.w>0&&s.finish.w<2){
-        float2 slope=stationTileSlope(s.wear.xyz,max(fwidth(s.uv),1./512.),float2(.295,.59));
-        n=normalize(n-float3(slope.x,0,slope.y));
+        n=stationTileNormal(n,s.wear.xyz,max(fwidth(s.uv),1./512.),float2(.295,.59));
     }
     if(s.finish.w<0)n=stationEmboss(n,ddx(s.world),ddy(s.world),float2(ddx(s.wear.x),ddy(s.wear.x)));
     float4 p=float4(s.world+n*.008,1);
@@ -345,9 +357,10 @@ float4 surfaceFragment(DetailInput s) : SV_Target {
         float thickness=stationLeafOptics(kind,s.uv,s.albedo,false).x;
         if(kind==1)base=stationCrown(base,s.wear.x);
         if(kind==3)base=stationLily(base,s.wear.xy).rgb;
-        float3 transmission=stationTransmission(s.albedo,thickness);
-        base+=stationLeafSun(transmission,thickness,n,sunDirection.xyz,ray)*visibility;
-        base+=stationLeafBounce(environmentMap.SampleLevel(environmentSampler,-n,5).rgb,transmission);
+        float3 bounce;
+        base+=stationLeafLight(s.albedo,thickness,n,sunDirection.xyz,ray,visibility,
+                               environmentMap.SampleLevel(environmentSampler,-n,5).rgb,bounce);
+        base+=bounce;
     }
     float reach=min(length(path),39.);
     float3 origin=float3(dot(sunRows[0],float4(eyePosition.xyz,1)),dot(sunRows[1],float4(eyePosition.xyz,1)),dot(sunRows[2],float4(eyePosition.xyz,1)));

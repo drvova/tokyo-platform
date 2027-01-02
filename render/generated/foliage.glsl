@@ -144,3 +144,80 @@ vec3 stationPlant_0(vec3 p_4, float v_4, float time_4, float kind_0, vec3 feet_1
 
     return world_1;
 }
+
+vec3 stationPlantCell_0(vec3 center_0, float side_0, uint vertex_0, vec3 right_0, vec3 up_0)
+{
+
+    bool _S10;
+    if(vertex_0 == 1U)
+    {
+
+        _S10 = true;
+
+    }
+    else
+    {
+
+        _S10 = vertex_0 >= 4U;
+
+    }
+
+    float _S11;
+
+    if(_S10)
+    {
+
+        _S11 = 1.0;
+
+    }
+    else
+    {
+
+        _S11 = 0.0;
+
+    }
+
+    if(vertex_0 == 2U)
+    {
+
+        _S10 = true;
+
+    }
+    else
+    {
+
+        _S10 = vertex_0 == 3U;
+
+    }
+
+    if(_S10)
+    {
+
+        _S10 = true;
+
+    }
+    else
+    {
+
+        _S10 = vertex_0 == 5U;
+
+    }
+
+    float _S12;
+
+    if(_S10)
+    {
+
+        _S12 = 1.0;
+
+    }
+    else
+    {
+
+        _S12 = 0.0;
+
+    }
+
+    vec2 corner_0 = vec2(_S11, _S12) - 0.5;
+    return center_0 + (right_0 * corner_0.x + up_0 * corner_0.y) * side_0;
+}

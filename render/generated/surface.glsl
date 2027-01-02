@@ -68,6 +68,13 @@ vec2 stationTileSlope_0(vec3 heights_0, vec2 reach_0, vec2 tile_0)
     return (heights_0.yz - heights_0.x) * 0.012000000104308128 / (reach_0 * tile_0);
 }
 
+vec3 stationTileNormal_0(vec3 mapped_0, vec3 heights_1, vec2 reach_1, vec2 span_0)
+{
+
+    vec2 slope_1 = stationTileSlope_0(heights_1, reach_1, span_0);
+    return normalize(mapped_0 - vec3(slope_1.x, 0.0, slope_1.y));
+}
+
 vec3 stationEmboss_0(vec3 n_1, vec3 across_1, vec3 along_0, vec2 gradient_0)
 {
 
@@ -514,17 +521,17 @@ vec4 stationScan_0(float scan_2, vec3 sampleHeights_0, vec3 fine_1, float streng
     float _S24 = sampleHeights_0.x;
 
     float detail_0 = _S24 - 0.5;
-    vec2 slope_1 = sampleHeights_0.yz - _S24;
+    vec2 slope_2 = sampleHeights_0.yz - _S24;
     bool _S25 = scan_2 >= 105.0;
 
-    vec2 slope_2;
+    vec2 slope_3;
 
     float detail_1;
 
     if(_S25)
     {
 
-        slope_2 = slope_1 * 3.2914285659790039;
+        slope_3 = slope_2 * 3.2914285659790039;
 
         detail_1 = detail_0;
 
@@ -535,13 +542,13 @@ vec4 stationScan_0(float scan_2, vec3 sampleHeights_0, vec3 fine_1, float streng
 
         float detail_2 = detail_0 + (_S26 - 0.5) * 0.44999998807907104 * near_1 * relief_2;
 
-        slope_2 = slope_1 * (0.40000000596046448 + near_1 * relief_2 * 1.6000000238418579) + (fine_1.yz - _S26) * 0.69999998807907104 * near_1 * relief_2;
+        slope_3 = slope_2 * (0.40000000596046448 + near_1 * relief_2 * 1.6000000238418579) + (fine_1.yz - _S26) * 0.69999998807907104 * near_1 * relief_2;
 
         detail_1 = detail_2;
 
     }
 
-    vec2 slope_3 = slope_2 * (strength_1 * (1.0 - metal_3 * 0.60000002384185791));
+    vec2 slope_4 = slope_3 * (strength_1 * (1.0 - metal_3 * 0.60000002384185791));
     float hollow_0 = 1.0 - near_1 * relief_2 * strength_1 * 0.5 * smoothstep(0.019999999552965164, 0.30000001192092896, - detail_1) * (1.0 - metal_3 * 0.69999998807907104);
 
     float contrast_0;
@@ -571,7 +578,7 @@ vec4 stationScan_0(float scan_2, vec3 sampleHeights_0, vec3 fine_1, float streng
     float _S27 = detail_1 * strength_1;
 
     float gain_0 = max(1.0 + _S27 * contrast_0, 0.10000000149011612) * hollow_0;
-    vec2 _S28 = slope_3 * 0.94999998807907104;
+    vec2 _S28 = slope_4 * 0.94999998807907104;
 
     if(scan_2 <= 41.0)
     {
@@ -1228,25 +1235,32 @@ vec3 stationTransmission_0(vec3 color_9, float thickness_0)
     return mix(pigment_0, sqrt(pigment_0), vec3(0.54000002145767212)) * exp(- vec3(0.81999999284744263, 0.73000001907348633, 1.9500000476837158) * thickness_0);
 }
 
-vec3 stationLeaf_0(vec3 transmission_0, float thickness_1, float behind_0, float ahead_0)
+vec3 stationLeafBounce_0(vec3 light_2, vec3 transmission_0)
 {
 
-    return transmission_0 * exp(- vec3(0.81999999284744263, 0.73000001907348633, 1.9500000476837158) * thickness_1 * 0.41999998688697815 * (1.0 - abs(behind_0))) * max(0.0, (behind_0 + 0.23999999463558197) / 1.2400000095367432) * (0.62999999523162842 + 0.72960001230239868 * pow(max(0.0099999997764825821, 1.2704000473022461 - ahead_0 * 2.0 * 0.51999998092651367), -1.5) * 0.33000001311302185) / 3.1415927410125732;
+    return light_2 * transmission_0 * 0.46000000834465027;
 }
 
-vec3 stationLeafSun_0(vec3 transmission_1, float thickness_2, vec3 normal_2, vec3 sun_1, vec3 ray_2)
+vec3 stationLeaf_0(vec3 transmission_1, float thickness_1, float behind_0, float ahead_0)
 {
 
-    return stationLeaf_0(transmission_1, thickness_2, - dot(normal_2, sun_1), dot(ray_2, sun_1));
+    return transmission_1 * exp(- vec3(0.81999999284744263, 0.73000001907348633, 1.9500000476837158) * thickness_1 * 0.41999998688697815 * (1.0 - abs(behind_0))) * max(0.0, (behind_0 + 0.23999999463558197) / 1.2400000095367432) * (0.62999999523162842 + 0.72960001230239868 * pow(max(0.0099999997764825821, 1.2704000473022461 - ahead_0 * 2.0 * 0.51999998092651367), -1.5) * 0.33000001311302185) / 3.1415927410125732;
 }
 
-vec3 stationLeafBounce_0(vec3 light_2, vec3 transmission_2)
+vec3 stationLeafSun_0(vec3 transmission_2, float thickness_2, vec3 normal_2, vec3 sun_1, vec3 ray_2)
 {
 
-    return light_2 * transmission_2 * 0.46000000834465027;
+    return stationLeaf_0(transmission_2, thickness_2, - dot(normal_2, sun_1), dot(ray_2, sun_1));
 }
 
-vec3 stationShafts_0(vec3 origin_0, vec3 stride_0, vec2 pixel_4, float reach_1, float alignment_0, bool summer_2)
+vec3 stationLeafLight_0(vec3 color_10, float thickness_3, vec3 n_5, vec3 sun_2, vec3 ray_3, vec3 arriving_0, vec3 probe_0, out vec3 bounce_0)
+{
+    vec3 through_0 = stationTransmission_0(color_10, thickness_3);
+    bounce_0 = stationLeafBounce_0(probe_0, through_0);
+    return arriving_0 * stationLeafSun_0(through_0, thickness_3, n_5, sun_2, ray_3);
+}
+
+vec3 stationShafts_0(vec3 origin_0, vec3 stride_0, vec2 pixel_4, float reach_2, float alignment_0, bool summer_2)
 {
     vec3 _S62 = origin_0 + stride_0 * fract(52.982917785644531 * fract(dot(pixel_4, vec2(0.067110560834407806, 0.0058371499180793762))));
 
@@ -1279,7 +1293,7 @@ vec3 stationShafts_0(vec3 origin_0, vec3 stride_0, vec2 pixel_4, float reach_1, 
 
     }
 
-    float air_0 = lit_3 / 32.0 * reach_1 * (0.00052000000141561031 + 1.0 / (0.056000001728534698 + max(0.0, 1.0 - alignment_0)) * 0.00039999998989515007);
+    float air_0 = lit_3 / 32.0 * reach_2 * (0.00052000000141561031 + 1.0 / (0.056000001728534698 + max(0.0, 1.0 - alignment_0)) * 0.00039999998989515007);
     if(summer_2)
     {
 
@@ -1296,13 +1310,13 @@ vec3 stationShafts_0(vec3 origin_0, vec3 stride_0, vec2 pixel_4, float reach_1, 
     return at_5 * air_0;
 }
 
-vec3 stationGlare_0(vec2 place_1, vec2 sun_2, float aspect_0, float visible_0)
+vec3 stationGlare_0(vec2 place_1, vec2 sun_3, float aspect_0, float visible_0)
 {
 
-    vec2 v_0 = (place_1 - sun_2) * vec2(aspect_0, 1.0);
+    vec2 v_0 = (place_1 - sun_3) * vec2(aspect_0, 1.0);
     float l_0 = length(v_0);
 
-    float ghost_0 = length(place_1 - 0.5 + (sun_2 - 0.5) * 0.63999998569488525);
+    float ghost_0 = length(place_1 - 0.5 + (sun_3 - 0.5) * 0.63999998569488525);
 
 
     return (vec3(1.0, 0.46200001239776611, 0.10400000214576721) * (exp(l_0 * -4.9000000953674316) * 0.12800000607967377 + exp(l_0 * -24.0) * 0.51999998092651367) + vec3(1.0, 0.76999998092651367, 0.4699999988079071) * (pow(abs(cos((atan((v_0.y),(v_0.x))) * 5.0 + 0.32499998807907104)), 68.0) * exp(l_0 * -47.0)) * 3.4000000953674316 + vec3(0.0020000000949949026, 0.0030000000260770321, 0.0010000000474974513) * (smoothstep(0.048000000417232513, 0.071999996900558472, ghost_0) * (1.0 - smoothstep(0.071999996900558472, 0.085000000894069672, ghost_0)))) * visible_0;

@@ -75,8 +75,7 @@ fn fragment(in: Varyings) -> @location(0) vec4f {
   let reach = max(vec2f(TILE_TEXEL), max(abs(grid_dx), abs(grid_dy)));
   let heights = vec3f(sculpt.x, tile_at(grid + vec2f(reach.x, 0), grid_dx, grid_dy).x,
     tile_at(grid + vec2f(0, reach.y), grid_dx, grid_dy).x);
-  let slope = stationTileSlope_0(heights, reach, finish.tile);
-  let normal = normalize(mapped - vec3f(slope.x, 0, slope.y));
+  let normal = stationTileNormal_0(mapped, heights, reach, finish.tile);
 
   var s = Surface(in.position, geometry_normal, normal, tile.rgb, tile.a, 0, vec3f());
   if (frame.is_future != 0) {

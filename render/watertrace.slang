@@ -150,9 +150,13 @@ float3 stationWaves(float2 at,float seconds,bool track,float range) {
     return stationWaterNormal(slope,range);
 }
 
-// View rays look down -Z. All UVs start at the lower left. Alpha holds the distance to the surface.
-float4 stationFlood(float2 uv,float2 projection,float2 shift,float3 r,float3 u,float3 b,float3 viewer,
+// Pixel centers start at the upper left. All water UVs start at the lower left.
+// Half extents measure the view one meter ahead. Alpha holds surface distance.
+float4 stationFlood(float2 pixel,float2 extent,float2 halfView,float2 shift,float3 r,float3 u,float3 b,float3 viewer,
                     float2 heights,float seconds,float3 key,float3 haze,bool flatMirror,float2 size,float2 share) {
+    float2 uv=pixel/extent;
+    uv.y=1-uv.y;
+    float2 projection=1/halfView;
     float away=screenDistance(uv);
     // Scene depth was rasterized with a subpixel shift. Undo it before comparing
     // the bed to the water plane. The tactile plates are only 1 mm below it.
@@ -210,6 +214,6 @@ float4 stationFlood(float2 uv,float2 projection,float2 shift,float3 r,float3 u,f
 }
 
 [shader("fragment")]
-float4 watertraceFragment(float2 uv:TEXCOORD0):SV_Target {
-    return stationFlood(uv,scale,jitter,right,up,back,eye,levels,time,sun,fog,planar,mirrorSize,puddleShare);
+float4 watertraceFragment(float4 pixel:SV_Position):SV_Target {
+    return stationFlood(pixel.xy,viewport,1/scale,jitter,right,up,back,eye,levels,time,sun,fog,planar,mirrorSize,puddleShare);
 }

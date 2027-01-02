@@ -61,7 +61,7 @@ function kernels(name,required,stage='Fragment'){
 }
 
 kernels('environment',['Air','Lobe','Direct','Inside','Falloff','Room','Passage','LampColor','Lamp','LampShine','Ambient','ProbeCell','ProbeFace','Probe','TrainRange','TrainShadow','DepthWeight','LocalShine','FilmLight','Lens','Encode','Eclipse','Electricity','Sky','Agx','Grade','Panorama'])
-kernels('surface',['Shadow','Spiral','Paint','Paving','Seeded','TileVariation','TileUV','Grout','Decay','Ruin','TrackBed','Weather','WeatherUV','SoilFinish','Window','Growth','PatchIndex','Patches','Moss','Flakes','Soil','Tilt','Mirror','Shafts','Thickness','Lily','Transmission','Leaf','LeafOptics','LeafSun','LeafBounce','Glare','Drowned','Scramble','Noise','Cloud','Exposure','Relief','Variation','Wear','Depth','ScanFrame','ScanRange','Scan','Emboss','TileSlope','Crown','Steel','Coat','Coating','Slide','Glass'])
+kernels('surface',['Shadow','Spiral','Paint','Paving','Seeded','TileVariation','TileUV','Grout','Decay','Ruin','TrackBed','Weather','WeatherUV','SoilFinish','Window','Growth','PatchIndex','Patches','Moss','Flakes','Soil','Tilt','Mirror','Shafts','Thickness','Lily','Transmission','Leaf','LeafOptics','LeafSun','LeafBounce','LeafLight','Glare','Drowned','Scramble','Noise','Cloud','Exposure','Relief','Variation','Wear','Depth','ScanFrame','ScanRange','Scan','Emboss','TileSlope','TileNormal','Crown','Steel','Coat','Coating','Slide','Glass'])
 kernels('reflections',['FilterLevel','GGX','Weight','SampleLobe','IntegrateLobe','Prefilter'])
 kernels('material',['MaterialPlace','MaterialTrace'])
 kernels('relief',['March','TileDepth','ScanDepth'])
@@ -72,6 +72,6 @@ kernels('resolve',['Facing','Towards','ViewNormal','Blocked','Ray','Turn','Block
 kernels('temporal',['Compress','Expand','Cubic','Motion','Temporal','History','Resolve'])
 kernels('film',['Crisp','Toned','Focus','Shutter','Glow','SunVisibility','Grain'])
 kernels('meter',['Meter'])
-kernels('foliage',['Flutter','Push','Stream','Rustle','Plant','Swim'],'Vertex')
+kernels('foliage',['Flutter','Push','Stream','Rustle','Plant','PlantCell','Swim'],'Vertex')
 kernels('bounces',['Follow','Volume','Remember','Recall','BounceAge'])
 kernels('radiance',['Soften','BlurWeight','Rough','Multiple','SpecularOpen','Indirect','BounceRay','Entered','PixelNoise','PackDiffuse','UnpackDiffuse','Relight','Scroll','Ball','Toon'])

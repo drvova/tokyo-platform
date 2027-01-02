@@ -253,7 +253,7 @@ draw :: proc(dt: f64) {
 		camera := render.webgl_pose({o.camera_x, o.camera_y + o.shake_y, o.camera_z},
 		                            o.camera_yaw + o.shake_yaw, o.camera_pitch + o.shake_pitch, o.camera_roll + o.shake_roll, t.age, t.time, t.nose, s.mirrors)
 		web.call(web.global, "drawWebGL", o.camera_x, o.camera_y + o.shake_y, o.camera_z, camera[:],
-		         model.TRAIN_X, t.nose, t.age, t.night, t.time, s.mirrors, t.seconds, t.disk, t.impact_z, o.motion)
+		         model.TRAIN_X, t.nose, t.age, t.night, t.time, s.mirrors, t.seconds, t.disk, t.impact_z, o.motion, t.train_speed)
 		return
 	}
 	render.use_mirrors(s.mirrors)
